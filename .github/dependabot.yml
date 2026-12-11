@@ -16,10 +16,22 @@ updates:
     labels:
       - "dependencies"
     groups:
+      vitest:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
       npm-minor-and-patch:
         update-types:
           - "minor"
           - "patch"
+    # Vitest 5 requires Node >= 21 (Map.groupBy); hold major while engines supports Node 20.
+    ignore:
+      - dependency-name: "vitest"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "@vitest/*"
+        update-types:
+          - "version-update:semver-major"
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
