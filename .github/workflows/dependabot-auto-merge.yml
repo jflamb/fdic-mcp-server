@@ -1,0 +1,67 @@
+name: Dependabot Auto-Merge
+
+on:
+  schedule:
+    - cron: '17 11 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-auto-merge
+  cancel-in-progress: false
+
+jobs:
+  auto-merge:
+    name: Auto-merge passing Dependabot PRs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge passing Dependabot PRs and refresh stale branches
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          prs="$(gh pr list --repo "$REPO" --author "app/dependabot" --state open --limit 30 \
+            --json number,title,headRefOid,mergeable,mergeStateStatus,statusCheckRollup)"
+          count="$(jq 'length' <<<"$prs")"
+          if [[ "$count" -eq 0 ]]; then
+            echo "No open Dependabot PRs."
+            exit 0
+          fi
+
+          while IFS=$'\t' read -r pr_num sha mergeable merge_state passed_cnt failed_cnt pending_cnt pr_title; do
+            if [[ "$mergeable" == "CONFLICTING" ]]; then
+              last_body="$(gh pr view "$pr_num" --repo "$REPO" --json comments --jq '.comments[-1].body // ""' 2>/dev/null || true)"
+              if [[ "$last_body" != "@dependabot rebase" ]]; then
+                echo "Requesting Dependabot rebase for conflicted PR #${pr_num}: ${pr_title}"
+                gh pr comment "$pr_num" --repo "$REPO" --body "@dependabot rebase" || true
+              fi
+              continue
+            fi
+            if [[ "$merge_state" == "BEHIND" && "$failed_cnt" -eq 0 && "$pending_cnt" -eq 0 ]]; then
+              echo "Updating behind branch for PR #${pr_num}: ${pr_title}"
+              gh api "repos/$REPO/pulls/${pr_num}/update-branch" --method PUT >/dev/null || true
+              continue
+            fi
+            if [[ "$mergeable" != "MERGEABLE" || "$merge_state" != "CLEAN" || "$failed_cnt" -gt 0 || "$pending_cnt" -gt 0 || "$passed_cnt" -eq 0 ]]; then
+              echo "::notice::Skipping PR #${pr_num} (mergeable=${mergeable}, state=${merge_state}, pass=${passed_cnt}, fail=${failed_cnt}, pend=${pending_cnt}): ${pr_title}"
+              continue
+            fi
+            echo "Merging PR #${pr_num} (${sha}): ${pr_title}"
+            gh pr merge "$pr_num" --repo "$REPO" --squash --delete-branch --match-head-commit "$sha" || true
+          done < <(jq -r '.[] | [
+            .number,
+            .headRefOid,
+            .mergeable,
+            .mergeStateStatus,
+            ([.statusCheckRollup[]? | select((.conclusion // .state) == "SUCCESS")] | length),
+            ([.statusCheckRollup[]? | select((.conclusion // .state) | IN("FAILURE","ERROR","TIMED_OUT","ACTION_REQUIRED"))] | length),
+            ([.statusCheckRollup[]? | select((.status // .state) | IN("IN_PROGRESS","QUEUED","PENDING","EXPECTED"))] | length),
+            .title
+          ] | @tsv' <<<"$prs")
