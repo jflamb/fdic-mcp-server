@@ -183,26 +183,20 @@ function branchSearchResult(record: Record<string, unknown>): SearchResult | und
 
 function schemaSearchResults(query: string): SearchResult[] {
   const normalized = normalizeQuery(query).toLowerCase();
-  // Exact names come first. Looser matches fill what's left, so a short field name such as LEI,
-  // which is also inside "Raleigh", can't crowd out the schema someone asked for.
-  const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9_]+/g, " ").trim();
-  const words = new Set(plain(query).split(" "));
-  const rank = (endpoint: ReturnType<typeof listEndpointMetadata>[number]): number => {
-    const fields = Object.keys(endpoint.fields).map((field) => field.toLowerCase());
-    if (words.has(endpoint.endpoint.toLowerCase()) || plain(endpoint.title).includes(plain(query))) {
-      return 0;
-    }
-    if (fields.some((field) => words.has(field))) return 1;
-    return normalized.includes(endpoint.endpoint.toLowerCase()) ||
-      fields.some((field) => normalized.includes(field))
-      ? 2
-      : 3;
-  };
-  return listEndpointMetadata()
-    .map((endpoint) => ({ endpoint, rank: rank(endpoint) }))
-    .filter((match) => match.rank < 3)
-    .sort((a, b) => a.rank - b.rank)
-    .map((match) => match.endpoint)
+  const metadata = listEndpointMetadata();
+  return metadata
+    .filter((endpoint) => {
+      if (normalized.includes(endpoint.endpoint.toLowerCase())) {
+        return true;
+      }
+      if (endpoint.title.toLowerCase().includes(normalized)) {
+        return true;
+      }
+      return Object.keys(endpoint.fields).some((field) =>
+        // "LEI" is also inside words such as "Raleigh", so match it only as a word.
+        field === "LEI" ? /\blei\b/.test(normalized) : normalized.includes(field.toLowerCase()),
+      );
+    })
     .slice(0, 2)
     .map((endpoint) => ({
       id: `schema:${endpoint.endpoint}`,
