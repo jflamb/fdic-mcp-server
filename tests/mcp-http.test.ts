@@ -1134,6 +1134,28 @@ describe("HTTP MCP server", () => {
     ]);
   });
 
+  it("matches schema fields as whole words and puts the named endpoint first", async () => {
+    getMock.mockResolvedValue({ data: { data: [], meta: { total: 0 } } });
+
+    const schemas = async (query: string) => {
+      const response = await mcpPost({
+        jsonrpc: "2.0",
+        id: 107,
+        method: "tools/call",
+        params: { name: "search", arguments: { query } },
+      });
+      const payload = JSON.parse(response.body.result.content[0].text);
+      return payload.results
+        .map((result: { id: string }) => result.id)
+        .filter((id: string) => id.startsWith("schema:"));
+    };
+
+    // "LEI" is inside "Raleigh", so substring matching crowded out the SOD schema.
+    expect((await schemas("Raleigh SOD fields"))[0]).toBe("schema:sod");
+    expect(await schemas("Raleigh fields")).toEqual([]);
+    expect(await schemas("LEI field")).toContain("schema:institutions");
+  });
+
   it("returns dashboard structuredContent for the ChatGPT bank deep-dive tool", async () => {
     getMock
       .mockResolvedValueOnce({

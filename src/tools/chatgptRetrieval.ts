@@ -183,19 +183,20 @@ function branchSearchResult(record: Record<string, unknown>): SearchResult | und
 
 function schemaSearchResults(query: string): SearchResult[] {
   const normalized = normalizeQuery(query).toLowerCase();
+  // Match fields as whole words, so a short name such as LEI doesn't match "Raleigh".
+  const words = new Set(normalized.match(/[a-z0-9_]+/g));
   const metadata = listEndpointMetadata();
-  return metadata
-    .filter((endpoint) => {
-      if (normalized.includes(endpoint.endpoint.toLowerCase())) {
-        return true;
-      }
-      if (endpoint.title.toLowerCase().includes(normalized)) {
-        return true;
-      }
-      return Object.keys(endpoint.fields).some((field) =>
-        normalized.includes(field.toLowerCase()),
-      );
-    })
+  const named = metadata.filter(
+    (endpoint) =>
+      normalized.includes(endpoint.endpoint.toLowerCase()) ||
+      endpoint.title.toLowerCase().includes(normalized),
+  );
+  const byField = metadata.filter(
+    (endpoint) =>
+      !named.includes(endpoint) &&
+      Object.keys(endpoint.fields).some((field) => words.has(field.toLowerCase())),
+  );
+  return [...named, ...byField]
     .slice(0, 2)
     .map((endpoint) => ({
       id: `schema:${endpoint.endpoint}`,
