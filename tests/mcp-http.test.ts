@@ -1134,7 +1134,7 @@ describe("HTTP MCP server", () => {
     ]);
   });
 
-  it("matches schema fields as whole words and puts the named endpoint first", async () => {
+  it("ranks exact schema and field names above loose matches", async () => {
     getMock.mockResolvedValue({ data: { data: [], meta: { total: 0 } } });
 
     const schemas = async (query: string) => {
@@ -1150,10 +1150,13 @@ describe("HTTP MCP server", () => {
         .filter((id: string) => id.startsWith("schema:"));
     };
 
-    // "LEI" is inside "Raleigh", so substring matching crowded out the SOD schema.
+    // "LEI" is inside "Raleigh", so loose matching alone crowded out the SOD schema.
     expect((await schemas("Raleigh SOD fields"))[0]).toBe("schema:sod");
-    expect(await schemas("Raleigh fields")).toEqual([]);
+    expect((await schemas("financials schema"))[0]).toBe("schema:financials");
     expect(await schemas("LEI field")).toContain("schema:institutions");
+    expect((await schemas("OFFSOD field")).sort()).toEqual(["schema:demographics", "schema:financials"]);
+    expect(await schemas("financial fields")).toContain("schema:financials");
+    expect(await schemas("Get Financial Information for FDIC Insured Institutions")).toContain("schema:financials");
   });
 
   it("returns dashboard structuredContent for the ChatGPT bank deep-dive tool", async () => {

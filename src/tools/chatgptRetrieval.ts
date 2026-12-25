@@ -183,20 +183,26 @@ function branchSearchResult(record: Record<string, unknown>): SearchResult | und
 
 function schemaSearchResults(query: string): SearchResult[] {
   const normalized = normalizeQuery(query).toLowerCase();
-  // Match fields as whole words, so a short name such as LEI doesn't match "Raleigh".
-  const words = new Set(normalized.match(/[a-z0-9_]+/g));
-  const metadata = listEndpointMetadata();
-  const named = metadata.filter(
-    (endpoint) =>
-      normalized.includes(endpoint.endpoint.toLowerCase()) ||
-      endpoint.title.toLowerCase().includes(normalized),
-  );
-  const byField = metadata.filter(
-    (endpoint) =>
-      !named.includes(endpoint) &&
-      Object.keys(endpoint.fields).some((field) => words.has(field.toLowerCase())),
-  );
-  return [...named, ...byField]
+  // Exact names come first. Looser matches fill what's left, so a short field name such as LEI,
+  // which is also inside "Raleigh", can't crowd out the schema someone asked for.
+  const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9_]+/g, " ").trim();
+  const words = new Set(plain(query).split(" "));
+  const rank = (endpoint: ReturnType<typeof listEndpointMetadata>[number]): number => {
+    const fields = Object.keys(endpoint.fields).map((field) => field.toLowerCase());
+    if (words.has(endpoint.endpoint.toLowerCase()) || plain(endpoint.title).includes(plain(query))) {
+      return 0;
+    }
+    if (fields.some((field) => words.has(field))) return 1;
+    return normalized.includes(endpoint.endpoint.toLowerCase()) ||
+      fields.some((field) => normalized.includes(field))
+      ? 2
+      : 3;
+  };
+  return listEndpointMetadata()
+    .map((endpoint) => ({ endpoint, rank: rank(endpoint) }))
+    .filter((match) => match.rank < 3)
+    .sort((a, b) => a.rank - b.rank)
+    .map((match) => match.endpoint)
     .slice(0, 2)
     .map((endpoint) => ({
       id: `schema:${endpoint.endpoint}`,
