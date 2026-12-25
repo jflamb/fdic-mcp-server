@@ -113,6 +113,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       "INSTCRCD",
       "LATITUDE",
       "LAW_SASSER_FLG",
+      "LEI",
       "LONGITUDE",
       "MDI_STATUS_CODE",
       "MDI_STATUS_DESC",
@@ -776,7 +777,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       "INSBIF": {
         "name": "INSBIF",
         "title": "Bank Insurance Fund",
-        "description": "Institutions who are members of the Bank Insurance Fund. As of April 1, 2006 BIF was merged together with the Savings Institution Insurance Fund (SAIF) to create a single Deposit Insurance Fund (DIF).  All FDIC insured BIF member institutions, that are still active or open, are now insured members of DIF.",
+        "description": "Institutions who are members of the Bank Insurance Fund. As of April 1, 2006 BIF was merged together with the Savings Institution Insurance Fund (SAIF) to create a single Deposit Insurance Fund (DIF).  All FDIC-Insured BIF member institutions, that are still active or open, are now insured members of DIF.",
         "type": "string",
         "filterable": true,
         "sortable": true,
@@ -803,7 +804,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       "INSDIF": {
         "name": "INSDIF",
         "title": "Deposit Insurance Fund member",
-        "description": "A flag used to indicate whether an institution is insured under the Deposit Insurance Fund (DIF).  As of April 1, 2006 the Bank Insurance Fund (BIF) was merged together with the Savings Institution Insurance Fund (SAIF) to create a single Deposit Insurance Fund (DIF).  All FDIC insured BIF and SAIF member institutions that are still active or open are now insured members of DIF.    0 = No, not DIF insured and 1 = Yes, DIF insured.  Note that institutions that became inactive prior to April 1006 will also have zero value.",
+        "description": "A flag used to indicate whether an institution is insured under the Deposit Insurance Fund (DIF).  As of April 1, 2006 the Bank Insurance Fund (BIF) was merged together with the Savings Institution Insurance Fund (SAIF) to create a single Deposit Insurance Fund (DIF).  All FDIC-Insured BIF and SAIF member institutions that are still active or open are now insured members of DIF.    0 = No, not DIF insured and 1 = Yes, DIF insured.  Note that institutions that became inactive prior to April 1006 will also have zero value.",
         "type": "string",
         "filterable": true,
         "sortable": true,
@@ -829,7 +830,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       },
       "INSFDIC": {
         "name": "INSFDIC",
-        "title": "FDIC Insured",
+        "title": "FDIC-Insured",
         "description": "Includes institutions insured by the FDIC.",
         "type": "number",
         "filterable": true,
@@ -839,7 +840,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       "INSSAIF": {
         "name": "INSSAIF",
         "title": "SAIF Insured",
-        "description": "Institutions who are members of the Savings Association Insurance Fund. As of April 1, 2006 SAIF was merged together with the Bank Insurance Fund (BIF) to create a single Deposit Insurance Fund (DIF).  All FDIC insured SAIF member institutions, that are still active or open, are now insured members of DIF.",
+        "description": "Institutions who are members of the Savings Association Insurance Fund. As of April 1, 2006 SAIF was merged together with the Bank Insurance Fund (BIF) to create a single Deposit Insurance Fund (DIF).  All FDIC-Insured SAIF member institutions, that are still active or open, are now insured members of DIF.",
         "type": "string",
         "filterable": true,
         "sortable": true,
@@ -885,6 +886,15 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
         "name": "LAW_SASSER_FLG",
         "title": "Law Sasser Flag",
         "description": "A flag, (Y=yes;N=no) associated with OTS supervised savings associations that converted their charter to that of a commercial or savings bank.  Converted associations remain members of the SAIF, but they become subject to supervision by one of the three federal banking agencies. Not Applicable as of March 31, 2006.",
+        "type": "string",
+        "filterable": true,
+        "sortable": true,
+        "output": true
+      },
+      "LEI": {
+        "name": "LEI",
+        "title": "LEGAL ENTITY IDENTIFIER",
+        "description": "A unique identifier regulated by the Global LEI Foundation.",
         "type": "string",
         "filterable": true,
         "sortable": true,
@@ -1924,6 +1934,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
     },
     "sortFields": [
       "ACQDATE",
+      "ACQYEAR",
       "ACQ_CERT",
       "ACQ_CHANGECODE",
       "ACQ_CHARTAGENT",
@@ -1964,7 +1975,9 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       "CNTYNAME",
       "CNTYNUM",
       "EFFDATE",
+      "EFFYEAR",
       "ENDDATE",
+      "ENDYEAR",
       "ESTDATE",
       "FDICREGION",
       "FDICREGION_DESC",
@@ -2060,6 +2073,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       "PADDR",
       "PCITY",
       "PROCDATE",
+      "PROCYEAR",
       "PSTALP",
       "PZIP5",
       "PZIPREST",
@@ -2380,6 +2394,15 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
         "sortable": true,
         "output": true
       },
+      "ACQYEAR": {
+        "name": "ACQYEAR",
+        "title": "Acquired Year",
+        "description": "Year of the Event's Acquired Date",
+        "type": "string",
+        "filterable": true,
+        "sortable": true,
+        "output": true
+      },
       "BANK_INSURED": {
         "name": "BANK_INSURED",
         "title": "Bank Insurance Status",
@@ -2470,10 +2493,28 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
         "sortable": true,
         "output": true
       },
+      "EFFYEAR": {
+        "name": "EFFYEAR",
+        "title": "Effective Year",
+        "description": "Year of the Event's Effective Date",
+        "type": "string",
+        "filterable": true,
+        "sortable": true,
+        "output": true
+      },
       "ENDDATE": {
         "name": "ENDDATE",
         "title": "Effective Date",
         "description": "Effective Date",
+        "type": "string",
+        "filterable": true,
+        "sortable": true,
+        "output": true
+      },
+      "ENDYEAR": {
+        "name": "ENDYEAR",
+        "title": "End Year",
+        "description": "Year of the Event's End Date",
         "type": "string",
         "filterable": true,
         "sortable": true,
@@ -3334,6 +3375,15 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
         "sortable": true,
         "output": true
       },
+      "PROCYEAR": {
+        "name": "PROCYEAR",
+        "title": "Process Year",
+        "description": "Year of the Event's Process Date",
+        "type": "string",
+        "filterable": true,
+        "sortable": true,
+        "output": true
+      },
       "PSTALP": {
         "name": "PSTALP",
         "title": "State Alpha code",
@@ -4067,7 +4117,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       "COUNT": {
         "name": "COUNT",
         "title": "Total Savings Institutions (Filing Y/E Call)",
-        "description": "All FDIC Insured Savings Institutions filing a 12/31 financial report",
+        "description": "All FDIC-Insured Savings Institutions filing a 12/31 financial report",
         "type": "integer",
         "filterable": true,
         "sortable": true,
@@ -4823,7 +4873,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       "LNREDOM": {
         "name": "LNREDOM",
         "title": "Total R/E Loans in Domestic Offices",
-        "description": "Represents the total of all loans secured by real estate in domestic offices (U.S. and other areas)",
+        "description": "Represents the total of all loans secured by real estate in domestic offices (All States and Territories)",
         "type": "integer",
         "filterable": true,
         "sortable": true,
@@ -5642,7 +5692,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       "TOT_SAVE": {
         "name": "TOT_SAVE",
         "title": "Total Savings Institutions",
-        "description": "All FDIC Insured Savings Institutions filing a 12/31 financial report",
+        "description": "All FDIC-Insured Savings Institutions filing a 12/31 financial report",
         "type": "integer",
         "filterable": true,
         "sortable": true,
@@ -5957,7 +6007,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
   },
   "sod": {
     "endpoint": "sod",
-    "title": "Get Summary of Deposits Information for FDIC Insured Institutions",
+    "title": "Get Summary of Deposits Information for FDIC-Insured Institutions",
     "description": "Returns summary of deposits information for institutions",
     "source": {
       "swaggerPath": "/sod",
@@ -6791,7 +6841,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
   },
   "financials": {
     "endpoint": "financials",
-    "title": "Get Financial Information for FDIC Insured Institutions",
+    "title": "Get Financial Information for FDIC-Insured Institutions",
     "description": "Returns financial information for financial institutions",
     "source": {
       "swaggerPath": "/financials",
@@ -7587,6 +7637,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       "LCIR",
       "LCON",
       "LCONR",
+      "LEI",
       "LIAB",
       "LIABEQ",
       "LIABEQR",
@@ -11197,7 +11248,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       "CSA": {
         "name": "CSA",
         "title": "Combined Statistical Area",
-        "description": "U.S. CENSUS BUREAU OFFICE OF MANANGEMENT AND BUDGET DEFINES                                   THE COMBINED STATISTICAL AREA (CSA) AS A GEOGRAPHIC ENTITY                                         CONSISTING OF TWO OR MORE ADJACENT CORE BASED STATISTICAL AREAS                                  (CBSAS) WITH EMPLOYMENT INTERCHANGE MEASURES OF AT LEAST 15.                                     PAIRS OF CBSAS WITH EMPLOYMENT INTERCHANGE MEASURES OF AT LEAST                                  25 COMBINE AUTOMATICALLY.  PAIRS OF CBSAS WITH EMPLOYMENT                                        INTERCHANGE MEASURES OF AT LEAST 15, BUT LESS THAN 25, MAY                                        COMBINE IF LOCAL OPTION IN BOTH AREAS FAVOR COMBINATION. ",
+        "description": "U.S. CENSUS BUREAU OFFICE OF MANANGEMENT AND BUDGET DEFINES                                   THE COMBINED STATISTICAL AREA (CSA) AS A GEOGRAPHIC ENTITY                                         CONSISTING OF TWO OR MORE ADJACENT CORE BASED STATISTICAL AREAS                                  (CBSAS) WITH EMPLOYMENT INTERCHANGE MEASURES OF AT LEAST 15.                                     PAIRS OF CBSAS WITH EMPLOYMENT INTERCHANGE MEASURES OF AT LEAST                                  25 COMBINE AUTOMATICALLY.  PAIRS OF CBSAS WITH EMPLOYMENT                                        INTERCHANGE MEASURES OF AT LEAST 15, BUT LESS THAN 25, MAY                                        COMBINE IF LOCAL OPTION IN BOTH AREAS FAVOR COMBINATION.",
         "type": "string",
         "filterable": true,
         "sortable": true,
@@ -11322,7 +11373,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       },
       "DEPCSBQ": {
         "name": "DEPCSBQ",
-        "title": "ESTIMATED ASSESSABLE DEPOSITS",
+        "title": "DEPOSIT LIABILITIES AFTER EXCLUSIONS",
         "description": null,
         "type": "number",
         "filterable": true,
@@ -11331,7 +11382,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       },
       "DEPCSBQR": {
         "name": "DEPCSBQR",
-        "title": "ESTIMATED ASSESSABLE DEPOSITS RATIO",
+        "title": "DEPOSIT LIABILITIES AFTER EXCLUSIONS RATIO",
         "description": null,
         "type": "number",
         "filterable": true,
@@ -15544,7 +15595,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       "INSDIF": {
         "name": "INSDIF",
         "title": "Deposit Insurance Fund member",
-        "description": "A flag used to indicate whether an institution is insured under the Deposit Insurance Fund (DIF).  As of April 1, 2006 the Bank Insurance Fund (BIF) was merged together with the Savings Institution Insurance Fund (SAIF) to create a single Deposit Insurance Fund (DIF).  All FDIC insured BIF and SAIF member institutions that are still active or open are now insured members of DIF.    0 = No, not DIF insured and 1 = Yes, DIF insured.  Note that institutions that became inactive prior to April 1006 will also have zero value.",
+        "description": "A flag used to indicate whether an institution is insured under the Deposit Insurance Fund (DIF).  As of April 1, 2006 the Bank Insurance Fund (BIF) was merged together with the Savings Institution Insurance Fund (SAIF) to create a single Deposit Insurance Fund (DIF).  All FDIC-Insured BIF and SAIF member institutions that are still active or open are now insured members of DIF.    0 = No, not DIF insured and 1 = Yes, DIF insured.  Note that institutions that became inactive prior to April 1006 will also have zero value.",
         "type": "string",
         "filterable": true,
         "sortable": true,
@@ -15552,7 +15603,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       },
       "INSFDIC": {
         "name": "INSFDIC",
-        "title": "FDIC INSURED FLAG",
+        "title": "FDIC-Insured FLAG",
         "description": null,
         "type": "number",
         "filterable": true,
@@ -15571,7 +15622,7 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
       "INSSAIF": {
         "name": "INSSAIF",
         "title": "SAIF Insured",
-        "description": "Institutions who are members of the Savings Association Insurance Fund. As of April 1, 2006 SAIF was merged together with the Bank Insurance Fund (BIF) to create a single Deposit Insurance Fund (DIF).  All FDIC insured SAIF member institutions, that are still active or open, are now insured members of DIF.",
+        "description": "Institutions who are members of the Savings Association Insurance Fund. As of April 1, 2006 SAIF was merged together with the Bank Insurance Fund (BIF) to create a single Deposit Insurance Fund (DIF).  All FDIC-Insured SAIF member institutions, that are still active or open, are now insured members of DIF.",
         "type": "number",
         "filterable": true,
         "sortable": true,
@@ -16275,6 +16326,15 @@ export const FDIC_ENDPOINT_METADATA: Record<string, FdicEndpointMetadata> = {
         "title": "CONSUMER LOANS - LOSS SHARE RATIO",
         "description": null,
         "type": "number",
+        "filterable": true,
+        "sortable": true,
+        "output": true
+      },
+      "LEI": {
+        "name": "LEI",
+        "title": "LEGAL ENTITY IDENTIFIER",
+        "description": "A unique identifier regulated by the Global LEI Foundation.",
+        "type": "string",
         "filterable": true,
         "sortable": true,
         "output": true
