@@ -1134,6 +1134,27 @@ describe("HTTP MCP server", () => {
     ]);
   });
 
+  it("matches the LEI field only as a whole word in schema search", async () => {
+    getMock.mockResolvedValue({ data: { data: [], meta: { total: 0 } } });
+
+    const schemas = async (query: string) => {
+      const response = await mcpPost({
+        jsonrpc: "2.0",
+        id: 107,
+        method: "tools/call",
+        params: { name: "search", arguments: { query } },
+      });
+      const payload = JSON.parse(response.body.result.content[0].text);
+      return payload.results
+        .map((result: { id: string }) => result.id)
+        .filter((id: string) => id.startsWith("schema:"));
+    };
+
+    expect(await schemas("Raleigh SOD fields")).toEqual(["schema:sod"]);
+    expect(await schemas("Raleigh fields")).toEqual([]);
+    expect((await schemas("LEI field")).sort()).toEqual(["schema:financials", "schema:institutions"]);
+  });
+
   it("returns dashboard structuredContent for the ChatGPT bank deep-dive tool", async () => {
     getMock
       .mockResolvedValueOnce({

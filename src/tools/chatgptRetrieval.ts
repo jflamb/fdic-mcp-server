@@ -193,7 +193,8 @@ function schemaSearchResults(query: string): SearchResult[] {
         return true;
       }
       return Object.keys(endpoint.fields).some((field) =>
-        normalized.includes(field.toLowerCase()),
+        // "LEI" is also inside words such as "Raleigh", so match it only as a word.
+        field === "LEI" ? /\blei\b/.test(normalized) : normalized.includes(field.toLowerCase()),
       );
     })
     .slice(0, 2)
