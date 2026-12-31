@@ -57,7 +57,9 @@ jobs:
               continue
             fi
             echo "Merging PR #${pr_num} (${sha}): ${pr_title}"
-            gh pr merge "$pr_num" --repo "$REPO" --squash --delete-branch --match-head-commit "$sha" || true
+            # Without --body, Dependabot's quoted release notes become the commit message and can set off a release.
+            gh pr merge "$pr_num" --repo "$REPO" --squash --delete-branch --match-head-commit "$sha" \
+              --body "Dependency update from pull request #${pr_num}." || true
           done < <(jq -r '.[] | [
             .number,
             .headRefOid,
