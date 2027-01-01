@@ -1,10 +1,15 @@
 import fs from "node:fs";
 import { analyzeCommits } from "@semantic-release/commit-analyzer";
+import { generateNotes } from "@semantic-release/release-notes-generator";
 import { describe, expect, it } from "vitest";
 
 const config = JSON.parse(fs.readFileSync(".releaserc.json", "utf8"));
 const [, options] = config.plugins.find(
   (plugin: unknown) => Array.isArray(plugin) && plugin[0] === "@semantic-release/commit-analyzer",
+);
+const [, notesOptions] = config.plugins.find(
+  (plugin: unknown) =>
+    Array.isArray(plugin) && plugin[0] === "@semantic-release/release-notes-generator",
 );
 
 const releaseFor = (message: string, pluginConfig = options) =>
@@ -50,5 +55,47 @@ describe("release rules", () => {
     ["fix: correct a ranking", "patch"],
   ])("still releases a deliberate change: %s", async (message, type) => {
     expect(await releaseFor(message)).toBe(type);
+  });
+
+  it("generates release notes for semantic-release v26 commits without committerDate errors", async () => {
+    const notes = await generateNotes(notesOptions, {
+      cwd: process.cwd(),
+      commits: [
+        {
+          hash: "3911b0264510aee3f8bf8103caa3a3b3fe90e5ed",
+          message: "feat: align MCP 2026-07-28 cancellation, extensions, caching, and hardening (#295)",
+          committerDate: new Date("2027-01-01T19:39:32Z") as unknown as string,
+        },
+      ],
+      lastRelease: { gitTag: "v4.0.0", gitHead: "a".repeat(40), version: "4.0.0" },
+      nextRelease: { gitTag: "v4.1.0", version: "4.1.0" },
+      options: { repositoryUrl: "https://github.com/jflamb/fdic-mcp-server.git" },
+      logger: { log: () => {} },
+    });
+
+    expect(notes).toContain("4.1.0");
+    expect(notes).toContain("align MCP 2026-07-28");
+  });
+
+  it("keeps hoisted @semantic-release plugins aligned with semantic-release's own major versions", () => {
+    const srPkg = JSON.parse(
+      fs.readFileSync("node_modules/semantic-release/package.json", "utf8"),
+    );
+    for (const pluginName of [
+      "@semantic-release/commit-analyzer",
+      "@semantic-release/release-notes-generator",
+      "@semantic-release/npm",
+      "@semantic-release/github",
+    ]) {
+      const installed = JSON.parse(
+        fs.readFileSync(`node_modules/${pluginName}/package.json`, "utf8"),
+      );
+      const expectedRange: string = srPkg.dependencies[pluginName];
+      const expectedMajor = expectedRange.match(/\d+/)?.[0];
+      const installedMajor = installed.version.split(".")[0];
+      expect(installedMajor, `${pluginName} (${installed.version}) vs ${expectedRange}`).toBe(
+        expectedMajor,
+      );
+    }
   });
 });
