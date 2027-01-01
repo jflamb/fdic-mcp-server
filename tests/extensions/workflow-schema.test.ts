@@ -6,14 +6,16 @@ const ROOT = resolve(__dirname, '..', '..');
 const WORKFLOWS_DIR = resolve(ROOT, 'extensions', 'workflows');
 
 const KNOWN_TOOLS = new Set([
+  'search', 'fetch', 'fdic_search', 'fdic_fetch',
   'fdic_search_institutions', 'fdic_get_institution', 'fdic_search_failures',
   'fdic_get_institution_failure', 'fdic_search_financials', 'fdic_search_summary',
   'fdic_search_locations', 'fdic_search_history', 'fdic_search_sod',
   'fdic_search_demographics', 'fdic_compare_bank_snapshots', 'fdic_peer_group_analysis',
-  'fdic_analyze_bank_health', 'fdic_compare_peer_health', 'fdic_detect_risk_signals',
-  'fdic_analyze_credit_concentration', 'fdic_analyze_funding_profile',
+  'fdic_analyze_bank_health', 'fdic_show_bank_deep_dive', 'fdic_compare_peer_health',
+  'fdic_detect_risk_signals', 'fdic_analyze_credit_concentration', 'fdic_analyze_funding_profile',
   'fdic_analyze_securities_portfolio', 'fdic_ubpr_analysis', 'fdic_market_share_analysis',
   'fdic_franchise_footprint', 'fdic_holding_company_profile', 'fdic_regional_context',
+  'fdic_qbp_lite_data',
 ]);
 
 function loadWorkflow(id: string) {

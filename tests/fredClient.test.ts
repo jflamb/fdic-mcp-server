@@ -155,4 +155,57 @@ describe("fetchFredSeries", () => {
       getSpy.mockRestore();
     }
   });
+
+  it("normalizes in-flight Axios ERR_CANCELED errors when aborted", async () => {
+    const getSpy = vi.spyOn(axios, "get").mockImplementationOnce(
+      (_url, config) =>
+        new Promise((_resolve, reject) => {
+          const signal = config?.signal as AbortSignal | undefined;
+          signal?.addEventListener(
+            "abort",
+            () => reject(Object.assign(new Error("canceled"), { code: "ERR_CANCELED" })),
+            { once: true },
+          );
+        }),
+    );
+    const controller = new AbortController();
+
+    try {
+      const pending = fetchFredSeries("UNRATE", "2024-01-01", "2024-12-31", {
+        signal: controller.signal,
+      });
+      controller.abort();
+
+      await expect(pending).rejects.toThrow("FRED API request was canceled.");
+    } finally {
+      getSpy.mockRestore();
+    }
+  });
+
+  it("normalizes DOMException AbortError rejections", async () => {
+    const getSpy = vi
+      .spyOn(axios, "get")
+      .mockRejectedValueOnce(new DOMException("The operation was aborted.", "AbortError"));
+
+    try {
+      await expect(
+        fetchFredSeries("UNRATE", "2024-01-01", "2024-12-31"),
+      ).rejects.toThrow("FRED API request was canceled.");
+    } finally {
+      getSpy.mockRestore();
+    }
+  });
+
+  it("preserves non-abort upstream errors", async () => {
+    const upstreamErr = new Error("Request failed with status code 500");
+    const getSpy = vi.spyOn(axios, "get").mockRejectedValueOnce(upstreamErr);
+
+    try {
+      await expect(
+        fetchFredSeries("UNRATE", "2024-01-01", "2024-12-31"),
+      ).rejects.toBe(upstreamErr);
+    } finally {
+      getSpy.mockRestore();
+    }
+  });
 });

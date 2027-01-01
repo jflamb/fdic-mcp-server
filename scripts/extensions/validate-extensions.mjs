@@ -85,6 +85,7 @@ const KNOWN_TOOLS = new Set([
   'fdic_franchise_footprint',
   'fdic_holding_company_profile',
   'fdic_regional_context',
+  'fdic_qbp_lite_data',
 ]);
 
 let errors = 0;

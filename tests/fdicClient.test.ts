@@ -568,5 +568,15 @@ describe("fdicClient", () => {
     expect(
       formatToolError(new Error("No institution found with CERT 99")).structuredContent,
     ).toMatchObject({ code: "FDIC_NOT_FOUND", retryable: false });
+    expect(
+      formatToolError(
+        new Error(
+          "Bank health analysis timed out after 90 seconds. Try narrowing the request scope or retrying later.",
+        ),
+      ).structuredContent,
+    ).toMatchObject({ code: "FDIC_TIMEOUT", retryable: true });
+    expect(
+      formatToolError(new Error("FDIC API request was canceled.")).structuredContent,
+    ).toMatchObject({ code: "FDIC_CANCELED", retryable: true });
   });
 });

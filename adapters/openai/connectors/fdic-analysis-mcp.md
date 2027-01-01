@@ -24,6 +24,7 @@ FDIC analytical and comparison tool bundle. Provides health assessment, peer ben
 - `fdic_franchise_footprint`
 - `fdic_holding_company_profile`
 - `fdic_regional_context`
+- `fdic_qbp_lite_data`
 
 ## Function Definitions
 
@@ -623,6 +624,39 @@ FDIC analytical and comparison tool bundle. Provides health assessment, peer ben
           "description": "Reference report date (YYYYMMDD). FRED data fetched for 2 years before this date.",
           "type": "string",
           "pattern": "^\\d{8}$"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
+```
+
+```json
+{
+  "type": "function",
+  "function": {
+    "name": "fdic_qbp_lite_data",
+    "description": "Build chart-ready data for a concise QBP Lite report from reproducible public BankFind quarterly financials. Includes executive snapshot metrics, trend series, community-bank comparison data, source notes, and explicit exclusions for non-public or non-BankFind QBP items.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "repdte": {
+          "description": "Quarter-end Report Date (REPDTE) in YYYYMMDD format. If omitted, the tool searches backward from the latest likely published quarter until data is found.",
+          "type": "string",
+          "pattern": "^\\d{8}$"
+        },
+        "trend_quarters": {
+          "default": 20,
+          "description": "Number of quarterly observations to return for trend charts, including the current quarter. Default 20 quarters.",
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 40
+        },
+        "include_community_banks": {
+          "default": true,
+          "description": "Include a compact community-bank-vs-industry comparison using the public community-bank flag.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false

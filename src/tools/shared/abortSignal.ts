@@ -12,8 +12,9 @@ export interface RequestAbortScopeOptions {
 }
 
 /**
- * Formats a consistent, user-facing timeout error distinct from client-initiated
- * cancellation (which carries "canceled" and maps to FDIC_CANCELED).
+ * Formats a consistent, user-facing timeout error (mapped to FDIC_TIMEOUT)
+ * distinct from client-initiated cancellation (which carries "canceled" and
+ * maps to FDIC_CANCELED).
  */
 export function formatTimeoutError(
   label: string,
