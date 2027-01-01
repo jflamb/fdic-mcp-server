@@ -14,6 +14,7 @@ import {
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
+import { createRequestAbortScope } from "./shared/abortSignal.js";
 import {
   SECURITIES_FIELDS,
   computeSecuritiesMetrics,
@@ -116,8 +117,10 @@ NOTE: This is an analytical tool based on public financial data. AFS/HTM breakdo
     },
     async (rawParams, ctx) => {
       const params = { ...rawParams, repdte: rawParams.repdte ?? getDefaultReportDate() };
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), ANALYSIS_TIMEOUT_MS);
+      const controller = createRequestAbortScope(
+        ctx.mcpReq.signal,
+        ANALYSIS_TIMEOUT_MS,
+      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
@@ -198,7 +201,7 @@ NOTE: This is an analytical tool based on public financial data. AFS/HTM breakdo
       } catch (err) {
         return formatToolError(err);
       } finally {
-        clearTimeout(timeoutId);
+        controller.cleanup();
       }
     },
   );

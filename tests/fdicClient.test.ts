@@ -198,6 +198,94 @@ describe("fdicClient", () => {
     expect(getMock).toHaveBeenCalledTimes(1);
   });
 
+  it("caches resolved results and reuses cache hits when an AbortSignal is provided", async () => {
+    getMock.mockResolvedValue({
+      data: { data: [{ data: { CERT: 3511 } }], meta: { total: 1 } },
+    });
+
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+
+    const first = await queryEndpoint(
+      "institutions",
+      { filters: "CERT:3511" },
+      { signal: firstController.signal },
+    );
+    const second = await queryEndpoint(
+      "institutions",
+      { filters: "CERT:3511" },
+      { signal: secondController.signal },
+    );
+
+    expect(first.meta.total).toBe(1);
+    expect(second.meta.total).toBe(1);
+    expect(getMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels an in-flight signaled query without poisoning the cache", async () => {
+    let abortableReject!: (err: unknown) => void;
+    getMock
+      .mockImplementationOnce(
+        (_url: string, config?: { signal?: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            abortableReject = reject;
+            config?.signal?.addEventListener(
+              "abort",
+              () =>
+                reject(Object.assign(new Error("canceled"), { code: "ERR_CANCELED" })),
+              { once: true },
+            );
+          }),
+      )
+      .mockResolvedValueOnce({
+        data: { data: [{ data: { CERT: 3511 } }], meta: { total: 1 } },
+      });
+
+    const controller = new AbortController();
+    const pending = queryEndpoint(
+      "institutions",
+      { filters: "CERT:3511" },
+      { signal: controller.signal },
+    );
+    controller.abort();
+    void abortableReject;
+
+    await expect(pending).rejects.toThrow("FDIC API request was canceled.");
+    expect(getQueryCacheSize()).toBe(0);
+
+    const retry = await queryEndpoint("institutions", { filters: "CERT:3511" });
+    expect(retry.meta.total).toBe(1);
+    expect(getMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("aborts a signaled caller awaiting a shared in-flight cached query without aborting the upstream request", async () => {
+    let resolveShared!: (value: unknown) => void;
+    getMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveShared = resolve;
+        }),
+    );
+
+    const sharedPromise = queryEndpoint("institutions", { filters: "CERT:3511" });
+    const waiterController = new AbortController();
+    const signaledWaiter = queryEndpoint(
+      "institutions",
+      { filters: "CERT:3511" },
+      { signal: waiterController.signal },
+    );
+
+    waiterController.abort();
+    await expect(signaledWaiter).rejects.toThrow("FDIC API request was canceled.");
+
+    resolveShared({
+      data: { data: [{ data: { CERT: 3511 } }], meta: { total: 1 } },
+    });
+    const sharedResult = await sharedPromise;
+    expect(sharedResult.meta.total).toBe(1);
+    expect(getMock).toHaveBeenCalledTimes(1);
+  });
+
   it("evicts expired cache entries before issuing a fresh request", async () => {
     const nowSpy = vi.spyOn(Date, "now");
     getMock.mockResolvedValue({

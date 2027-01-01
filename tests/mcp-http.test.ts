@@ -1,3 +1,5 @@
+import { gzipSync } from "node:zlib";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import type { Express } from "express";
 import request, { type Response } from "supertest";
@@ -31,6 +33,7 @@ vi.mock("axios", () => {
 
 import {
   createApp,
+  createServer,
   parseAllowedOrigins,
   parseHttpHost,
   parseHttpPort,
@@ -192,11 +195,148 @@ describe("HTTP MCP server", () => {
     expect(response.headers["mcp-session-id"]).toBeUndefined();
     expect(response.body.result.supportedVersions).toContain(defaultProtocolVersion);
     expect(response.body.result.capabilities).toMatchObject({
-      tools: {}, resources: {}, prompts: {},
+      tools: {},
+      resources: {},
+      prompts: {},
+      extensions: {
+        "io.modelcontextprotocol/ui": {},
+      },
     });
     expect(response.body.result._meta["io.modelcontextprotocol/serverInfo"]).toMatchObject({
-      name: "fdic-mcp-server", version: expectedVersion,
+      name: "fdic-mcp-server",
+      title: "FDIC BankFind MCP Server",
+      version: expectedVersion,
+      description: expect.stringContaining("FDIC BankFind"),
+      websiteUrl: "https://jflamb.github.io/fdic-mcp-server/",
+      icons: [
+        expect.objectContaining({
+          src: "https://jflamb.github.io/fdic-mcp-server/assets/images/favicon.svg",
+          mimeType: "image/svg+xml",
+        }),
+      ],
     });
+    expect(response.body.result.ttlMs).toBe(300_000);
+    expect(response.body.result.cacheScope).toBe("public");
+  });
+
+  it("omits io.modelcontextprotocol/ui extension when the deep-dive widget profile is disabled", async () => {
+    const app = createApp({
+      serverFactory: () => createServer({ profile: "core" }),
+    });
+    const response = await mcpRequest(app, {
+      jsonrpc: "2.0", id: 1001, method: "server/discover", params: {},
+    });
+    expect(response.status).toBe(200);
+    expect(response.body.result.capabilities.extensions).toBeUndefined();
+  });
+
+  it("emits public SEP-2549 cache hints across cacheable 2026-07-28 operations", async () => {
+    const app = createApp();
+    const cases: Array<{ method: string; params: Record<string, unknown> }> = [
+      { method: "server/discover", params: {} },
+      { method: "tools/list", params: {} },
+      { method: "prompts/list", params: {} },
+      { method: "resources/list", params: {} },
+      { method: "resources/templates/list", params: {} },
+      { method: "resources/read", params: { uri: "fdic://schemas/index" } },
+    ];
+
+    for (const [index, entry] of cases.entries()) {
+      const response = await mcpRequest(app, {
+        jsonrpc: "2.0",
+        id: 1100 + index,
+        method: entry.method,
+        params: entry.params,
+      });
+      expect(response.status).toBe(200);
+      expect(response.body.result.ttlMs).toBe(300_000);
+      expect(response.body.result.cacheScope).toBe("public");
+    }
+  });
+
+  it("rejects compressed HTTP request bodies with 415 before creating a server", async () => {
+    const serverFactory = vi.fn(() => createServer());
+    const app = createApp({ serverFactory });
+    const payload = gzipSync(
+      Buffer.from(
+        JSON.stringify(
+          modernBody({ jsonrpc: "2.0", id: 1200, method: "tools/list", params: {} }),
+        ),
+      ),
+    );
+
+    const response = await request(app)
+      .post("/mcp")
+      .set("content-type", "application/json")
+      .set("content-encoding", "gzip")
+      .set("accept", mcpAcceptHeader)
+      .set("mcp-protocol-version", defaultProtocolVersion)
+      .set("mcp-method", "tools/list")
+      .send(payload);
+
+    expect(response.status).toBe(415);
+    expect(serverFactory).not.toHaveBeenCalled();
+    expect(getMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      label: "core search tool",
+      name: "fdic_search_institutions",
+      args: { filters: "CERT:3511" },
+    },
+    {
+      label: "analysis tool",
+      name: "fdic_analyze_bank_health",
+      args: { cert: 3511, repdte: "20241231" },
+    },
+  ])("propagates client request cancellation to in-flight upstream FDIC calls ($label)", async ({ name, args }) => {
+    const observedSignals: Array<AbortSignal | undefined> = [];
+    let markRequestStarted!: () => void;
+    const requestStarted = new Promise<void>((resolve) => {
+      markRequestStarted = resolve;
+    });
+
+    getMock.mockImplementation((_url: string, config?: { signal?: AbortSignal }) => {
+      observedSignals.push(config?.signal);
+      markRequestStarted();
+      return new Promise((_resolve, reject) => {
+        config?.signal?.addEventListener(
+          "abort",
+          () => reject(Object.assign(new Error("canceled"), { code: "ERR_CANCELED" })),
+          { once: true },
+        );
+      });
+    });
+
+    const client = new Client({ name: "cancel-test", version: "1.0.0" });
+    const server = createServer();
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([
+      server.connect(serverTransport),
+      client.connect(clientTransport),
+    ]);
+
+    try {
+      const abortController = new AbortController();
+      const pendingCall = client.callTool(
+        { name, arguments: args },
+        { signal: abortController.signal },
+      );
+
+      await requestStarted;
+      expect(observedSignals.length).toBeGreaterThan(0);
+      expect(observedSignals.every((sig) => sig !== undefined && !sig.aborted)).toBe(true);
+
+      abortController.abort();
+      await expect(pendingCall).rejects.toThrow();
+      await vi.waitFor(() => {
+        expect(observedSignals.every((sig) => sig?.aborted === true)).toBe(true);
+      });
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 
   it("serves independent requests across app instances without initialization or session affinity", async () => {

@@ -21,6 +21,7 @@ import {
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
+import { createRequestAbortScope } from "./shared/abortSignal.js";
 
 type InstitutionRecord = Record<string, unknown>;
 type ComparisonRecord = Record<string, unknown>;
@@ -929,8 +930,10 @@ Returns concise comparison text plus structured deltas, derived metrics, and ins
         sort_by,
         sort_order,
       } = resolveSnapshotDefaults(rawParams);
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), ANALYSIS_TIMEOUT_MS);
+      const controller = createRequestAbortScope(
+        ctx.mcpReq.signal,
+        ANALYSIS_TIMEOUT_MS,
+      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
@@ -1197,7 +1200,7 @@ Returns concise comparison text plus structured deltas, derived metrics, and ins
           structuredContent: output,
         };
       } catch (err) {
-        if (controller.signal.aborted) {
+        if (controller.timedOut()) {
           return formatToolError(
             new Error(
               `Analysis timed out after ${Math.floor(ANALYSIS_TIMEOUT_MS / 1000)} seconds. ` +
@@ -1207,7 +1210,7 @@ Returns concise comparison text plus structured deltas, derived metrics, and ins
         }
         return formatToolError(err);
       } finally {
-        clearTimeout(timeoutId);
+        controller.cleanup();
       }
     },
   );

@@ -210,7 +210,7 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
         "openai/toolInvocation/invoked": "Bank dashboard ready",
       },
     },
-    async (rawParams) => {
+    async (rawParams, ctx) => {
       const repdte = rawParams.repdte ?? getDefaultReportDate();
       const dateError = validateQuarterEndDate(repdte, "repdte");
       if (dateError) {
@@ -219,18 +219,26 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
 
       try {
         const [institutionResponse, financialsResponse] = await Promise.all([
-          queryEndpoint(ENDPOINTS.INSTITUTIONS, {
-            filters: `CERT:${rawParams.cert}`,
-            fields:
-              "CERT,NAME,CITY,STALP,STNAME,ACTIVE,ASSET,DEP,OFFICES,BKCLASS,REGAGNT,ESTYMD",
-            limit: 1,
-          }),
-          queryEndpoint(ENDPOINTS.FINANCIALS, {
-            filters: `CERT:${rawParams.cert} AND REPDTE:${repdte}`,
-            fields:
-              "CERT,REPDTE,ASSET,DEP,ROA,ROE,IDT1CER,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
-            limit: 1,
-          }),
+          queryEndpoint(
+            ENDPOINTS.INSTITUTIONS,
+            {
+              filters: `CERT:${rawParams.cert}`,
+              fields:
+                "CERT,NAME,CITY,STALP,STNAME,ACTIVE,ASSET,DEP,OFFICES,BKCLASS,REGAGNT,ESTYMD",
+              limit: 1,
+            },
+            { signal: ctx.mcpReq.signal },
+          ),
+          queryEndpoint(
+            ENDPOINTS.FINANCIALS,
+            {
+              filters: `CERT:${rawParams.cert} AND REPDTE:${repdte}`,
+              fields:
+                "CERT,REPDTE,ASSET,DEP,ROA,ROE,IDT1CER,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
+              limit: 1,
+            },
+            { signal: ctx.mcpReq.signal },
+          ),
         ]);
 
         const institution = extractRecords(institutionResponse)[0];

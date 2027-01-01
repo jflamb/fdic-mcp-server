@@ -48,17 +48,21 @@ export function registerSodTools(server: McpServer): void {
         openWorldHint: true,
       },
     },
-    async ({ cert, year, ...params }) => {
+    async ({ cert, year, ...params }, ctx) => {
       try {
-        const response = await queryEndpoint(ENDPOINTS.SOD, {
-          ...params,
-          filters: buildFilterString({
-            cert,
-            dateField: "YEAR",
-            dateValue: year,
-            rawFilters: params.filters,
-          }),
-        });
+        const response = await queryEndpoint(
+          ENDPOINTS.SOD,
+          {
+            ...params,
+            filters: buildFilterString({
+              cert,
+              dateField: "YEAR",
+              dateValue: year,
+              rawFilters: params.filters,
+            }),
+          },
+          { signal: ctx.mcpReq.signal },
+        );
         const records = extractRecords(response);
         const pagination = buildPaginationInfo(
           response.meta.total,

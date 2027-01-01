@@ -10,6 +10,7 @@ import {
 import { FdicAnalysisOutputSchema } from "../schemas/output.js";
 import { ANALYSIS_TIMEOUT_MS } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
+import { createRequestAbortScope } from "./shared/abortSignal.js";
 import {
   computeMarketShare,
   buildMarketConcentration,
@@ -158,8 +159,10 @@ Requires at least one of: msa (numeric MSABR code), or city + state.`,
       },
     },
     async (rawParams, ctx) => {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), ANALYSIS_TIMEOUT_MS);
+      const controller = createRequestAbortScope(
+        ctx.mcpReq.signal,
+        ANALYSIS_TIMEOUT_MS,
+      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
@@ -279,7 +282,7 @@ Requires at least one of: msa (numeric MSABR code), or city + state.`,
       } catch (err) {
         return formatToolError(err);
       } finally {
-        clearTimeout(timeoutId);
+        controller.cleanup();
       }
     },
   );
