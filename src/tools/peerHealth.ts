@@ -18,7 +18,7 @@ import {
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
-import { createRequestAbortScope } from "./shared/abortSignal.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
 import { extractCanonicalMetrics, CANONICAL_FIELDS } from "./shared/metricNormalization.js";
 import { computePeerStats, computeWeightedAggregate, type PeerStats } from "./shared/peerEngine.js";
 import { assembleProxyAssessment, type OverallBand, type ProxyAssessment } from "./shared/publicCamelsProxy.js";
@@ -267,13 +267,16 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
     },
     async (rawParams, ctx) => {
       const params = { ...rawParams, repdte: rawParams.repdte ?? getDefaultReportDate() };
-      const controller = createRequestAbortScope(
-        ctx.mcpReq.signal,
-        ANALYSIS_TIMEOUT_MS,
-      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Peer health comparison",
+          },
+          async (controller) => {
         if (!params.certs && !params.state && params.asset_min === undefined && params.asset_max === undefined && !params.cert) {
           return formatToolError(new Error("At least one selection criteria required: certs, state, asset_min/asset_max, or cert."));
         }
@@ -763,10 +766,10 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
             deprecations: PEER_HEALTH_DEPRECATIONS,
           },
         };
+          },
+        );
       } catch (err) {
         return formatToolError(err);
-      } finally {
-        controller.cleanup();
       }
     },
   );

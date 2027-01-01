@@ -10,7 +10,7 @@ import {
 import { FdicAnalysisOutputSchema } from "../schemas/output.js";
 import { ANALYSIS_TIMEOUT_MS } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
-import { createRequestAbortScope } from "./shared/abortSignal.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
 
 const SOD_BRANCH_FIELDS =
   "CERT,NAMEFULL,DEPSUMBR,BRNUM,MSABR,STALPBR,YEAR";
@@ -120,13 +120,16 @@ Branches outside MSAs are grouped under "Non-MSA / Rural".`,
       },
     },
     async (rawParams, ctx) => {
-      const controller = createRequestAbortScope(
-        ctx.mcpReq.signal,
-        ANALYSIS_TIMEOUT_MS,
-      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Franchise footprint analysis",
+          },
+          async (controller) => {
         const year = rawParams.year ?? getDefaultSodYear();
 
         await sendProgressNotification(
@@ -251,10 +254,10 @@ Branches outside MSAs are grouped under "Non-MSA / Rural".`,
           content: [{ type: "text", text }],
           structuredContent: summary as unknown as Record<string, unknown>,
         };
+          },
+        );
       } catch (err) {
         return formatToolError(err);
-      } finally {
-        controller.cleanup();
       }
     },
   );

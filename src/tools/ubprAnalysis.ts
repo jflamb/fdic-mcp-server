@@ -15,7 +15,7 @@ import {
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
-import { createRequestAbortScope } from "./shared/abortSignal.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
 import {
   UBPR_FIELDS,
   computeUbprRatios,
@@ -138,13 +138,16 @@ NOTE: This is an analytical tool based on public financial data.`,
     },
     async (rawParams, ctx) => {
       const params = { ...rawParams, repdte: rawParams.repdte ?? getDefaultReportDate() };
-      const controller = createRequestAbortScope(
-        ctx.mcpReq.signal,
-        ANALYSIS_TIMEOUT_MS,
-      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "UBPR analysis",
+          },
+          async (controller) => {
         const dateError = validateQuarterEndDate(params.repdte, "repdte");
         if (dateError) {
           return formatToolError(new Error(dateError));
@@ -235,10 +238,10 @@ NOTE: This is an analytical tool based on public financial data.`,
           content: [{ type: "text", text }],
           structuredContent: summary as unknown as Record<string, unknown>,
         };
+          },
+        );
       } catch (err) {
         return formatToolError(err);
-      } finally {
-        controller.cleanup();
       }
     },
   );

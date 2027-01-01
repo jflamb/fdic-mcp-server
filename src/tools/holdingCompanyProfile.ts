@@ -16,7 +16,7 @@ import {
   MAX_CONCURRENCY,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
-import { createRequestAbortScope } from "./shared/abortSignal.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
 import {
   groupByHoldingCompany,
   aggregateSubsidiaryMetrics,
@@ -141,13 +141,16 @@ NOTE: This is an analytical tool based on public financial data.`,
       },
     },
     async (rawParams, ctx) => {
-      const controller = createRequestAbortScope(
-        ctx.mcpReq.signal,
-        ANALYSIS_TIMEOUT_MS,
-      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Holding company profile analysis",
+          },
+          async (controller) => {
         if (!rawParams.hc_name && !rawParams.cert) {
           return formatToolError(
             new Error(
@@ -324,10 +327,10 @@ NOTE: This is an analytical tool based on public financial data.`,
           content: [{ type: "text", text }],
           structuredContent: profileResult as unknown as Record<string, unknown>,
         };
+          },
+        );
       } catch (err) {
         return formatToolError(err);
-      } finally {
-        controller.cleanup();
       }
     },
   );

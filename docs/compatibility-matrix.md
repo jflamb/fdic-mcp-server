@@ -24,9 +24,9 @@ Last reviewed: March 15, 2026.
 
 ## Protocol Compatibility
 
-The server supports MCP `2026-07-28` over stdio and stateless HTTP. SDK v2 compatibility handling also supports older clients; a host does not need to adopt the new protocol immediately. This server-side compatibility does not constitute a new review of each host listed above.
+The server supports MCP `2026-07-28` over stdio and stateless Streamable HTTP (`POST /mcp`). Legacy HTTP+SSE is deprecated in MCP `2026-07-28` and is not supported by this server. SDK v2 compatibility handling also supports older clients; a host does not need to adopt the new protocol immediately. This server-side compatibility does not constitute a new review of each host listed above.
 
-Modern HTTP requests carry protocol metadata individually and do not require `MCP-Session-Id`. Progress uses the originating POST response; standalone GET streams and DELETE session teardown are unsupported. Custom integrations that depend on session IDs must migrate. Remote deployments must configure their endpoint hostname in `ALLOWED_HOSTS` as well as any browser origins in `ALLOWED_ORIGINS`.
+Modern HTTP requests carry protocol metadata individually and do not require `MCP-Session-Id`. Progress uses the originating POST response; standalone GET streams and DELETE session teardown are unsupported (405). Compressed HTTP request bodies (`Content-Encoding` other than `identity`) are rejected with HTTP `415` (`inflate: false`). `server/discover` advertises `capabilities.extensions["io.modelcontextprotocol/ui"]` when the deep-dive widget profile is active and emits SEP-2549 public cache hints (`ttlMs: 300000`, `cacheScope: "public"`) on discovery, list, and resource-read results. Client disconnects and request cancellations propagate via `AbortSignal` to in-flight FDIC and FRED calls. Custom integrations that depend on session IDs must migrate. Remote deployments must configure their endpoint hostname in `ALLOWED_HOSTS` as well as any browser origins in `ALLOWED_ORIGINS`.
 
 ## Support Level Meanings
 
@@ -43,7 +43,7 @@ Modern HTTP requests carry protocol metadata individually and do not require `MC
 
 ### ChatGPT Developer Mode
 
-- Requires remote HTTP or SSE
+- Requires a remote HTTPS Streamable HTTP endpoint (`POST /mcp`); legacy HTTP+SSE is deprecated in MCP `2026-07-28` and unsupported by this server
 - Local binaries are not enough unless exposed through a reachable HTTPS endpoint
 - Workspace or admin settings may affect availability
 

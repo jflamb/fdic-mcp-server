@@ -15,7 +15,7 @@ import {
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
-import { createRequestAbortScope } from "./shared/abortSignal.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
 import {
   computeCamelsMetrics,
   scoreComponent,
@@ -221,13 +221,16 @@ NOTE: Management (M) is omitted from component scoring — cannot be assessed fr
     },
     async (rawParams, ctx) => {
       const params = { ...rawParams, repdte: rawParams.repdte ?? getDefaultReportDate() };
-      const controller = createRequestAbortScope(
-        ctx.mcpReq.signal,
-        ANALYSIS_TIMEOUT_MS,
-      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Bank health analysis",
+          },
+          async (controller) => {
         const dateError = validateQuarterEndDate(params.repdte, "repdte");
         if (dateError) {
           return formatToolError(new Error(dateError));
@@ -371,10 +374,10 @@ NOTE: Management (M) is omitted from component scoring — cannot be assessed fr
             risk_signals: summary.risk_signals,
           } as unknown as Record<string, unknown>,
         };
+          },
+        );
       } catch (err) {
         return formatToolError(err);
-      } finally {
-        controller.cleanup();
       }
     },
   );
