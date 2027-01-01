@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   computeFundingMetrics,
   scoreFundingRisks,
-  type FundingMetrics,
 } from "../src/tools/shared/fundingProfile.js";
 
 describe("computeFundingMetrics", () => {

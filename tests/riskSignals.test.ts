@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyRiskSignals, type RiskSignal } from "../src/tools/riskSignals.js";
+import { classifyRiskSignals } from "../src/tools/riskSignals.js";
 import type { CamelsMetrics } from "../src/tools/shared/camelsScoring.js";
 
 describe("classifyRiskSignals", () => {

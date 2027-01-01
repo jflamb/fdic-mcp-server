@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assembleProxyAssessment, type ProxyAssessment } from "../src/tools/shared/publicCamelsProxy.js";
+import { assembleProxyAssessment } from "../src/tools/shared/publicCamelsProxy.js";
 
 describe("assembleProxyAssessment", () => {
   const healthyBank: Record<string, unknown> = {

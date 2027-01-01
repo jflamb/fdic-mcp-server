@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { resolve } from 'node:path';
 
 const ROOT = resolve(__dirname, '..', '..');
 const CAPABILITIES_DIR = resolve(ROOT, 'extensions', 'capabilities');

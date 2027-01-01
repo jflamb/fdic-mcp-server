@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   computeSecuritiesMetrics,
   scoreSecuritiesRisks,
-  type SecuritiesMetrics,
 } from "../src/tools/shared/securitiesPortfolio.js";
 
 describe("computeSecuritiesMetrics", () => {

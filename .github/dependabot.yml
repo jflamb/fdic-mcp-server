@@ -16,6 +16,12 @@ updates:
     labels:
       - "dependencies"
     groups:
+      # Group semantic-release and its plugins across major/minor/patch so
+      # Dependabot cannot split-upgrade plugins and cause hoisting mismatches.
+      semantic-release:
+        patterns:
+          - "semantic-release"
+          - "@semantic-release/*"
       vitest:
         patterns:
           - "vitest"

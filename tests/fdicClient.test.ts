@@ -340,9 +340,20 @@ describe("fdicClient", () => {
     expect(getMock).toHaveBeenCalledTimes(502);
   });
 
+  const createMockAxiosError = (
+    message: string,
+    response?: { status?: number; data?: { message?: string } },
+  ): Error => {
+    const MockCtor = AxiosError as unknown as new (
+      msg: string,
+      resp?: { status?: number; data?: { message?: string } },
+    ) => Error;
+    return new MockCtor(message, response);
+  };
+
   it("maps 400 responses to a filter syntax error", async () => {
     getMock.mockRejectedValueOnce(
-      new AxiosError("bad request", {
+      createMockAxiosError("bad request", {
         status: 400,
         data: { message: "Invalid query string" },
       }),
@@ -355,7 +366,7 @@ describe("fdicClient", () => {
 
   it("maps oversized upstream responses to a clear narrowing error", async () => {
     getMock.mockRejectedValueOnce(
-      new AxiosError("maxContentLength size of 5242880 exceeded"),
+      createMockAxiosError("maxContentLength size of 5242880 exceeded"),
     );
 
     await expect(queryEndpoint("institutions", {})).rejects.toThrow(
@@ -365,7 +376,7 @@ describe("fdicClient", () => {
 
   it("maps 429 responses to a rate limit error", async () => {
     getMock.mockRejectedValueOnce(
-      new AxiosError("too many requests", { status: 429 }),
+      createMockAxiosError("too many requests", { status: 429 }),
     );
 
     await expect(queryEndpoint("institutions", {})).rejects.toThrow(
@@ -375,7 +386,7 @@ describe("fdicClient", () => {
 
   it("maps 500 responses to a server error", async () => {
     getMock.mockRejectedValueOnce(
-      new AxiosError("internal server error", { status: 500 }),
+      createMockAxiosError("internal server error", { status: 500 }),
     );
 
     await expect(queryEndpoint("institutions", {})).rejects.toThrow(
@@ -385,7 +396,7 @@ describe("fdicClient", () => {
 
   it("maps other axios errors to generic HTTP errors", async () => {
     getMock.mockRejectedValueOnce(
-      new AxiosError("not found", { status: 404, data: { message: "Missing" } }),
+      createMockAxiosError("not found", { status: 404, data: { message: "Missing" } }),
     );
 
     await expect(queryEndpoint("institutions", {})).rejects.toThrow(
@@ -493,7 +504,7 @@ describe("fdicClient", () => {
       institutions: records,
     };
 
-    const capped = capStructuredContent(payload, "institutions", 1_500) as {
+    const capped = capStructuredContent(payload, "institutions", 1_500) as unknown as {
       total: number;
       offset: number;
       count: number;

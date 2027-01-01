@@ -23,7 +23,6 @@ function loadTool(id: string) {
 
 const personaDir = resolve(EXT_DIR, 'personas');
 const toolDir = resolve(EXT_DIR, 'tools');
-const workflowDir = resolve(EXT_DIR, 'workflows');
 
 describe('Cross-reference validation', () => {
   const workflowIds = ['fdic-failure-forensics', 'fdic-portfolio-surveillance'];

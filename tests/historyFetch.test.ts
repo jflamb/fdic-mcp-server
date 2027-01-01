@@ -17,7 +17,7 @@ describe("fetchHistoryEvents", () => {
   });
 
   it("returns mapped history events for a cert", async () => {
-    mockQueryEndpoint.mockResolvedValue({ data: [], meta: { total: 2, parameters: {} } });
+    mockQueryEndpoint.mockResolvedValue({ data: [], meta: { total: 2 } });
     mockExtractRecords.mockReturnValue([
       { CERT: 3511, PROCDATE: "2024-06-15", TYPE: "merger", CHANGECODE: "MA", CHANGECODE_DESC: "Merger/Acquisition" },
       { CERT: 3511, PROCDATE: "2023-01-10", TYPE: "insurance", CHANGECODE: "CO", CHANGECODE_DESC: "Name Change" },
@@ -51,7 +51,7 @@ describe("fetchHistoryEvents", () => {
   });
 
   it("returns empty array when no history exists", async () => {
-    mockQueryEndpoint.mockResolvedValue({ data: [], meta: { total: 0, parameters: {} } });
+    mockQueryEndpoint.mockResolvedValue({ data: [], meta: { total: 0 } });
     mockExtractRecords.mockReturnValue([]);
 
     const events = await fetchHistoryEvents(3511);
@@ -59,7 +59,7 @@ describe("fetchHistoryEvents", () => {
   });
 
   it("anchors lookback to repdte, not current date", async () => {
-    mockQueryEndpoint.mockResolvedValue({ data: [], meta: { total: 0, parameters: {} } });
+    mockQueryEndpoint.mockResolvedValue({ data: [], meta: { total: 0 } });
     mockExtractRecords.mockReturnValue([]);
 
     await fetchHistoryEvents(3511, { repdte: "20221231" });
@@ -75,7 +75,7 @@ describe("fetchHistoryEvents", () => {
   });
 
   it("defaults to current date when repdte not provided", async () => {
-    mockQueryEndpoint.mockResolvedValue({ data: [], meta: { total: 0, parameters: {} } });
+    mockQueryEndpoint.mockResolvedValue({ data: [], meta: { total: 0 } });
     mockExtractRecords.mockReturnValue([]);
 
     await fetchHistoryEvents(3511);

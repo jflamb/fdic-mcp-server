@@ -12,7 +12,7 @@ const server = {
   name: "io.github.jflamb/fdic-mcp-server", version: "2.0.0",
   packages: [{ registryType: "npm", identifier: pkg.name, version: pkg.version, transport: { type: "stdio" } }],
 };
-const registryResponse = (value = server) => Response.json({
+const registryResponse = (value: Record<string, unknown> = server) => Response.json({
   server: value, _meta: { "io.modelcontextprotocol.registry/official": { status: "active" } },
 });
 
@@ -95,5 +95,17 @@ describe("release workflow failure isolation", () => {
     expect(steps.find((s: any) => s.id === "semantic").if).toContain("inputs.recover_version == ''");
     expect(steps.find((s: any) => s.id === "publication").run).toBe('node scripts/prepare-publication.mjs "$RELEASE_VERSION"');
     expect(workflow.jobs.publish["timeout-minutes"]).toBe(15);
+  });
+  it("runs release setup-node steps on a Node major version compatible with semantic-release", () => {
+    const srPkg = JSON.parse(fs.readFileSync("node_modules/semantic-release/package.json", "utf8"));
+    const requiredMajor = Number.parseInt(srPkg.engines.node.match(/\d+/)?.[0] ?? "0", 10);
+    const setupNodeSteps = steps.filter((s: any) =>
+      typeof s.uses === "string" && s.uses.startsWith("actions/setup-node@"),
+    );
+    expect(setupNodeSteps.length).toBeGreaterThan(0);
+    for (const step of setupNodeSteps) {
+      const configuredMajor = Number.parseInt(String(step.with["node-version"]).split(".")[0], 10);
+      expect(configuredMajor).toBeGreaterThanOrEqual(requiredMajor);
+    }
   });
 });

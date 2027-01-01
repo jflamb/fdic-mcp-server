@@ -98,4 +98,23 @@ describe("release rules", () => {
       );
     }
   });
+
+  it("groups semantic-release and @semantic-release/* together in Dependabot before catch-all groups", async () => {
+    const { parse } = await import("yaml");
+    const dependabot = parse(fs.readFileSync(".github/dependabot.yml", "utf8"));
+    const npmUpdate = dependabot.updates.find(
+      (entry: { "package-ecosystem"?: string }) => entry["package-ecosystem"] === "npm",
+    );
+    const groupNames = Object.keys(npmUpdate.groups);
+    const srGroup = npmUpdate.groups["semantic-release"];
+
+    expect(srGroup).toBeDefined();
+    expect(srGroup.patterns).toEqual(
+      expect.arrayContaining(["semantic-release", "@semantic-release/*"]),
+    );
+    expect(srGroup["update-types"]).toBeUndefined();
+    expect(groupNames.indexOf("semantic-release")).toBeLessThan(
+      groupNames.indexOf("npm-minor-and-patch"),
+    );
+  });
 });
