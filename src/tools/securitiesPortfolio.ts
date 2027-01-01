@@ -127,80 +127,80 @@ NOTE: This is an analytical tool based on public financial data. AFS/HTM breakdo
             timeoutLabel: "Securities portfolio analysis",
           },
           async (controller) => {
-        const dateError = validateQuarterEndDate(params.repdte, "repdte");
-        if (dateError) {
-          return formatToolError(new Error(dateError));
-        }
+            const dateError = validateQuarterEndDate(params.repdte, "repdte");
+            if (dateError) {
+              return formatToolError(new Error(dateError));
+            }
 
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.1, "Fetching institution profile");
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.1, "Fetching institution profile");
 
-        const [profileResponse, financialsResponse] = await Promise.all([
-          queryEndpoint(
-            ENDPOINTS.INSTITUTIONS,
-            {
-              filters: `CERT:${params.cert}`,
-              fields: "CERT,NAME,CITY,STALP,ASSET",
-              limit: 1,
-            },
-            { signal: controller.signal },
-          ),
-          queryEndpoint(
-            ENDPOINTS.FINANCIALS,
-            {
-              filters: `CERT:${params.cert} AND REPDTE:${params.repdte}`,
-              fields: SECURITIES_FIELDS,
-              limit: 1,
-            },
-            { signal: controller.signal },
-          ),
-        ]);
+            const [profileResponse, financialsResponse] = await Promise.all([
+              queryEndpoint(
+                ENDPOINTS.INSTITUTIONS,
+                {
+                  filters: `CERT:${params.cert}`,
+                  fields: "CERT,NAME,CITY,STALP,ASSET",
+                  limit: 1,
+                },
+                { signal: controller.signal },
+              ),
+              queryEndpoint(
+                ENDPOINTS.FINANCIALS,
+                {
+                  filters: `CERT:${params.cert} AND REPDTE:${params.repdte}`,
+                  fields: SECURITIES_FIELDS,
+                  limit: 1,
+                },
+                { signal: controller.signal },
+              ),
+            ]);
 
-        const profileRecords = extractRecords(profileResponse);
-        if (profileRecords.length === 0) {
-          return formatToolError(new Error(`No institution found with CERT number ${params.cert}.`));
-        }
-        const profile = profileRecords[0];
+            const profileRecords = extractRecords(profileResponse);
+            if (profileRecords.length === 0) {
+              return formatToolError(new Error(`No institution found with CERT number ${params.cert}.`));
+            }
+            const profile = profileRecords[0];
 
-        const financialRecords = extractRecords(financialsResponse);
-        if (financialRecords.length === 0) {
-          return formatToolError(
-            new Error(
-              `No financial data for CERT ${params.cert} at report date ${params.repdte}. ` +
-              `Try an earlier quarter-end date (0331, 0630, 0930, 1231).`,
-            ),
-          );
-        }
-        const currentFinancials = financialRecords[0];
+            const financialRecords = extractRecords(financialsResponse);
+            if (financialRecords.length === 0) {
+              return formatToolError(
+                new Error(
+                  `No financial data for CERT ${params.cert} at report date ${params.repdte}. ` +
+                  `Try an earlier quarter-end date (0331, 0630, 0930, 1231).`,
+                ),
+              );
+            }
+            const currentFinancials = financialRecords[0];
 
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.5, "Computing securities metrics");
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.5, "Computing securities metrics");
 
-        const metrics = computeSecuritiesMetrics(currentFinancials);
-        const signals = scoreSecuritiesRisks(metrics);
+            const metrics = computeSecuritiesMetrics(currentFinancials);
+            const signals = scoreSecuritiesRisks(metrics);
 
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.9, "Formatting results");
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.9, "Formatting results");
 
-        const summary: SecuritiesPortfolioSummary = {
-          institution: {
-            cert: params.cert,
-            name: String(profile.NAME ?? ""),
-            city: String(profile.CITY ?? ""),
-            state: String(profile.STALP ?? ""),
-            total_assets: typeof currentFinancials.ASSET === "number" ? currentFinancials.ASSET : 0,
-            report_date: params.repdte,
-          },
-          metrics,
-          signals,
-        };
+            const summary: SecuritiesPortfolioSummary = {
+              institution: {
+                cert: params.cert,
+                name: String(profile.NAME ?? ""),
+                city: String(profile.CITY ?? ""),
+                state: String(profile.STALP ?? ""),
+                total_assets: typeof currentFinancials.ASSET === "number" ? currentFinancials.ASSET : 0,
+                report_date: params.repdte,
+              },
+              metrics,
+              signals,
+            };
 
-        const text = truncateIfNeeded(
-          formatSecuritiesSummaryText(summary),
-          CHARACTER_LIMIT,
-        );
+            const text = truncateIfNeeded(
+              formatSecuritiesSummaryText(summary),
+              CHARACTER_LIMIT,
+            );
 
-        return {
-          content: [{ type: "text", text }],
-          structuredContent: summary as unknown as Record<string, unknown>,
-        };
+            return {
+              content: [{ type: "text", text }],
+              structuredContent: summary as unknown as Record<string, unknown>,
+            };
           },
         );
       } catch (err) {

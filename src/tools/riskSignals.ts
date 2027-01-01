@@ -235,251 +235,251 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
             timeoutLabel: "Risk signal detection",
           },
           async (controller) => {
-        if (!params.certs && !params.state && params.asset_min === undefined && params.asset_max === undefined) {
-          return formatToolError(new Error("At least one selection criteria required: certs, state, or asset_min/asset_max."));
-        }
+            if (!params.certs && !params.state && params.asset_min === undefined && params.asset_max === undefined) {
+              return formatToolError(new Error("At least one selection criteria required: certs, state, or asset_min/asset_max."));
+            }
 
-        const dateError = validateQuarterEndDate(params.repdte, "repdte");
-        if (dateError) {
-          return formatToolError(new Error(dateError));
-        }
+            const dateError = validateQuarterEndDate(params.repdte, "repdte");
+            if (dateError) {
+              return formatToolError(new Error(dateError));
+            }
 
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.1, "Building institution roster");
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.1, "Building institution roster");
 
-        let targetCerts: number[];
+            let targetCerts: number[];
 
-        if (params.certs) {
-          targetCerts = [...params.certs];
-        } else {
-          const filterParts: string[] = ["ACTIVE:1"];
-          if (params.state) filterParts.push(`STALP:${params.state}`);
-          if (params.asset_min !== undefined || params.asset_max !== undefined) {
-            const min = params.asset_min ?? 0;
-            const max = params.asset_max ?? "*";
-            filterParts.push(`ASSET:[${min} TO ${max}]`);
-          }
+            if (params.certs) {
+              targetCerts = [...params.certs];
+            } else {
+              const filterParts: string[] = ["ACTIVE:1"];
+              if (params.state) filterParts.push(`STALP:${params.state}`);
+              if (params.asset_min !== undefined || params.asset_max !== undefined) {
+                const min = params.asset_min ?? 0;
+                const max = params.asset_max ?? "*";
+                filterParts.push(`ASSET:[${min} TO ${max}]`);
+              }
 
-          const rosterResp = await queryEndpoint(
-            ENDPOINTS.INSTITUTIONS,
-            {
-              filters: filterParts.join(" AND "),
-              fields: "CERT",
-              limit: 10_000,
-              sort_by: "CERT",
-              sort_order: "ASC",
-            },
-            { signal: controller.signal },
-          );
-          targetCerts = extractRecords(rosterResp)
-            .map((r) => asNumber(r.CERT))
-            .filter((c): c is number => c !== null);
-        }
+              const rosterResp = await queryEndpoint(
+                ENDPOINTS.INSTITUTIONS,
+                {
+                  filters: filterParts.join(" AND "),
+                  fields: "CERT",
+                  limit: 10_000,
+                  sort_by: "CERT",
+                  sort_order: "ASC",
+                },
+                { signal: controller.signal },
+              );
+              targetCerts = extractRecords(rosterResp)
+                .map((r) => asNumber(r.CERT))
+                .filter((c): c is number => c !== null);
+            }
 
-        if (targetCerts.length === 0) {
-          return formatToolError(new Error("No institutions matched the specified criteria."));
-        }
+            if (targetCerts.length === 0) {
+              return formatToolError(new Error("No institutions matched the specified criteria."));
+            }
 
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.3, `Fetching financials for ${targetCerts.length} institutions`);
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.3, `Fetching financials for ${targetCerts.length} institutions`);
 
-        // Fetch current quarter financials
-        const certFilters = buildCertFilters(targetCerts);
-        const currentResponses = await mapWithConcurrency(
-          certFilters,
-          MAX_CONCURRENCY,
-          async (certFilter) =>
-            queryEndpoint(
-              ENDPOINTS.FINANCIALS,
+            // Fetch current quarter financials
+            const certFilters = buildCertFilters(targetCerts);
+            const currentResponses = await mapWithConcurrency(
+              certFilters,
+              MAX_CONCURRENCY,
+              async (certFilter) =>
+                queryEndpoint(
+                  ENDPOINTS.FINANCIALS,
+                  {
+                    filters: `(${certFilter}) AND REPDTE:${params.repdte}`,
+                    fields: CANONICAL_FIELDS,
+                    limit: 10_000,
+                    sort_by: "CERT",
+                    sort_order: "ASC",
+                  },
+                  { signal: controller.signal },
+                ),
+            );
+            const allCurrentFinancials = currentResponses.flatMap(extractRecords);
+
+            // Fetch prior quarters for trend analysis
+            const priorDates = getPriorQuarterDates(params.repdte, params.quarters);
+            let priorByInstitution = new Map<number, Record<string, unknown>[]>();
+
+            if (priorDates.length > 0) {
+              await sendProgressNotification(ctx.mcpReq, progressToken, 0.5, "Fetching prior quarters for trends");
+
+              const dateFilter = priorDates.map((d) => `REPDTE:${d}`).join(" OR ");
+              const priorResponses = await mapWithConcurrency(
+                certFilters,
+                MAX_CONCURRENCY,
+                async (certFilter) =>
+                  queryEndpoint(
+                    ENDPOINTS.FINANCIALS,
+                    {
+                      filters: `(${certFilter}) AND (${dateFilter})`,
+                      fields: CANONICAL_FIELDS,
+                      limit: 10_000,
+                      sort_by: "REPDTE",
+                      sort_order: "DESC",
+                    },
+                    { signal: controller.signal },
+                  ),
+              );
+
+              for (const rec of priorResponses.flatMap(extractRecords)) {
+                const cert = asNumber(rec.CERT);
+                if (cert === null) continue;
+                const existing = priorByInstitution.get(cert) ?? [];
+                existing.push(rec);
+                priorByInstitution.set(cert, existing);
+              }
+            }
+
+            // Fetch profiles
+            const profileResp = await queryEndpoint(
+              ENDPOINTS.INSTITUTIONS,
               {
-                filters: `(${certFilter}) AND REPDTE:${params.repdte}`,
-                fields: CANONICAL_FIELDS,
+                filters: targetCerts.length <= 25
+                  ? targetCerts.map((c) => `CERT:${c}`).join(" OR ")
+                  : `CERT:[${Math.min(...targetCerts)} TO ${Math.max(...targetCerts)}]`,
+                fields: "CERT,NAME,CITY,STALP",
                 limit: 10_000,
                 sort_by: "CERT",
                 sort_order: "ASC",
               },
               { signal: controller.signal },
-            ),
-        );
-        const allCurrentFinancials = currentResponses.flatMap(extractRecords);
+            );
+            const profileMap = new Map<number, Record<string, unknown>>();
+            for (const r of extractRecords(profileResp)) {
+              const c = asNumber(r.CERT);
+              if (c !== null) profileMap.set(c, r);
+            }
 
-        // Fetch prior quarters for trend analysis
-        const priorDates = getPriorQuarterDates(params.repdte, params.quarters);
-        let priorByInstitution = new Map<number, Record<string, unknown>[]>();
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.7, "Fetching history and analyzing risk signals");
 
-        if (priorDates.length > 0) {
-          await sendProgressNotification(ctx.mcpReq, progressToken, 0.5, "Fetching prior quarters for trends");
+            // Fetch history events for all target certs in parallel (best-effort)
+            const historyByCert = new Map<number, Awaited<ReturnType<typeof fetchHistoryEvents>>>();
+            const historyResults = await mapWithConcurrency(
+              targetCerts,
+              MAX_CONCURRENCY,
+              async (cert) => ({ cert, events: await fetchHistoryEvents(cert, { signal: controller.signal, repdte: params.repdte }) }),
+            );
+            for (const { cert, events } of historyResults) {
+              if (events.length > 0) historyByCert.set(cert, events);
+            }
 
-          const dateFilter = priorDates.map((d) => `REPDTE:${d}`).join(" OR ");
-          const priorResponses = await mapWithConcurrency(
-            certFilters,
-            MAX_CONCURRENCY,
-            async (certFilter) =>
-              queryEndpoint(
-                ENDPOINTS.FINANCIALS,
-                {
-                  filters: `(${certFilter}) AND (${dateFilter})`,
-                  fields: CANONICAL_FIELDS,
-                  limit: 10_000,
-                  sort_by: "REPDTE",
-                  sort_order: "DESC",
+            const minSeverityOrder = SEVERITY_ORDER[params.min_severity];
+            const results: InstitutionRiskResult[] = [];
+
+            for (const fin of allCurrentFinancials) {
+              const cert = asNumber(fin.CERT);
+              if (cert === null) continue;
+
+              const priorQuarters = priorByInstitution.get(cert) ?? [];
+
+              // Use the shared proxy assessment as the primary analysis path.
+              // This runs the enhanced trend engine (real consecutive_worsening, yoy_change)
+              // and classifies V2 risk signals from the unified engine.
+              const proxyAssessment = assembleProxyAssessment({
+                rawFinancials: fin,
+                priorQuarters,
+                repdte: params.repdte,
+                historyEvents: historyByCert.get(cert),
+              });
+
+              // V2 signals are the primary screening path
+              const v2Signals = proxyAssessment.risk_signals;
+              const filteredSignals = v2Signals.filter(
+                (s) => SEVERITY_ORDER[s.severity] <= minSeverityOrder,
+              );
+
+              if (filteredSignals.length === 0) continue;
+
+              // Also compute legacy signals for backward-compat text rendering
+              const metrics = computeCamelsMetrics(fin, priorQuarters);
+              const legacySignals = classifyRiskSignals(metrics, proxyAssessment.trend_insights);
+
+              const components: ComponentScore[] = (["C", "A", "E", "L", "S"] as const).map((c) => scoreComponent(c, metrics));
+              const comp = compositeScore(components);
+              const profile = profileMap.get(cert);
+
+              results.push({
+                cert,
+                name: String(profile?.NAME ?? `CERT ${cert}`),
+                city: profile?.CITY ? String(profile.CITY) : null,
+                state: profile?.STALP ? String(profile.STALP) : null,
+                total_assets: asNumber(fin.ASSET),
+                composite_rating: comp.rating,
+                composite_label: comp.label,
+                signals: filteredSignals,
+                critical_count: filteredSignals.filter((s) => s.severity === "critical").length,
+                warning_count: filteredSignals.filter((s) => s.severity === "warning").length,
+                legacy_signals: legacySignals,
+                proxy_summary: {
+                  overall: proxyAssessment.overall,
+                  capital_classification: {
+                    category: proxyAssessment.capital_classification.category,
+                    label: proxyAssessment.capital_classification.label,
+                  },
+                  data_quality: proxyAssessment.data_quality,
                 },
-                { signal: controller.signal },
-              ),
-          );
+              });
+            }
 
-          for (const rec of priorResponses.flatMap(extractRecords)) {
-            const cert = asNumber(rec.CERT);
-            if (cert === null) continue;
-            const existing = priorByInstitution.get(cert) ?? [];
-            existing.push(rec);
-            priorByInstitution.set(cert, existing);
-          }
-        }
+            // Sort by severity: most critical first, then warning count, then composite rating
+            results.sort((a, b) => {
+              if (a.critical_count !== b.critical_count) return b.critical_count - a.critical_count;
+              if (a.warning_count !== b.warning_count) return b.warning_count - a.warning_count;
+              return b.composite_rating - a.composite_rating;
+            });
 
-        // Fetch profiles
-        const profileResp = await queryEndpoint(
-          ENDPOINTS.INSTITUTIONS,
-          {
-            filters: targetCerts.length <= 25
-              ? targetCerts.map((c) => `CERT:${c}`).join(" OR ")
-              : `CERT:[${Math.min(...targetCerts)} TO ${Math.max(...targetCerts)}]`,
-            fields: "CERT,NAME,CITY,STALP",
-            limit: 10_000,
-            sort_by: "CERT",
-            sort_order: "ASC",
-          },
-          { signal: controller.signal },
-        );
-        const profileMap = new Map<number, Record<string, unknown>>();
-        for (const r of extractRecords(profileResp)) {
-          const c = asNumber(r.CERT);
-          if (c !== null) profileMap.set(c, r);
-        }
+            const returned = results.slice(0, params.limit);
 
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.7, "Fetching history and analyzing risk signals");
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.9, "Formatting results");
 
-        // Fetch history events for all target certs in parallel (best-effort)
-        const historyByCert = new Map<number, Awaited<ReturnType<typeof fetchHistoryEvents>>>();
-        const historyResults = await mapWithConcurrency(
-          targetCerts,
-          MAX_CONCURRENCY,
-          async (cert) => ({ cert, events: await fetchHistoryEvents(cert, { signal: controller.signal, repdte: params.repdte }) }),
-        );
-        for (const { cert, events } of historyResults) {
-          if (events.length > 0) historyByCert.set(cert, events);
-        }
+            const parts: string[] = [];
+            parts.push(`Risk Signal Scan — ${results.length} flagged of ${allCurrentFinancials.length} institutions scanned`);
+            parts.push(`Report Date: ${params.repdte} | Min Severity: ${params.min_severity}`);
+            parts.push("NOTE: Public off-site analytical proxy — not official supervisory ratings.");
+            parts.push("");
 
-        const minSeverityOrder = SEVERITY_ORDER[params.min_severity];
-        const results: InstitutionRiskResult[] = [];
+            if (returned.length === 0) {
+              parts.push("No institutions flagged at the specified severity level.");
+            }
 
-        for (const fin of allCurrentFinancials) {
-          const cert = asNumber(fin.CERT);
-          if (cert === null) continue;
+            for (let i = 0; i < returned.length; i++) {
+              const r = returned[i];
+              const location = [r.city, r.state].filter(Boolean).join(", ");
+              const assetStr = r.total_assets !== null ? `$${Math.round(r.total_assets).toLocaleString()}k` : "n/a";
+              parts.push(`${i + 1}. ${r.name} (${location}) CERT ${r.cert} | Assets: ${assetStr}`);
+              parts.push(`   Composite: ${formatRating(r.composite_rating as Rating)} | Critical: ${r.critical_count} | Warnings: ${r.warning_count}`);
+              for (const s of r.signals) {
+                const icon = s.severity === "critical" ? "🔴" : s.severity === "warning" ? "🟡" : "🔵";
+                parts.push(`   ${icon} [${s.severity}] ${s.message}`);
+              }
+              parts.push("");
+            }
 
-          const priorQuarters = priorByInstitution.get(cert) ?? [];
+            if (results.length > returned.length) {
+              parts.push(`Showing ${returned.length} of ${results.length} flagged institutions. Increase limit to see more.`);
+            }
 
-          // Use the shared proxy assessment as the primary analysis path.
-          // This runs the enhanced trend engine (real consecutive_worsening, yoy_change)
-          // and classifies V2 risk signals from the unified engine.
-          const proxyAssessment = assembleProxyAssessment({
-            rawFinancials: fin,
-            priorQuarters,
-            repdte: params.repdte,
-            historyEvents: historyByCert.get(cert),
-          });
+            const text = truncateIfNeeded(parts.join("\n"), CHARACTER_LIMIT);
 
-          // V2 signals are the primary screening path
-          const v2Signals = proxyAssessment.risk_signals;
-          const filteredSignals = v2Signals.filter(
-            (s) => SEVERITY_ORDER[s.severity] <= minSeverityOrder,
-          );
-
-          if (filteredSignals.length === 0) continue;
-
-          // Also compute legacy signals for backward-compat text rendering
-          const metrics = computeCamelsMetrics(fin, priorQuarters);
-          const legacySignals = classifyRiskSignals(metrics, proxyAssessment.trend_insights);
-
-          const components: ComponentScore[] = (["C", "A", "E", "L", "S"] as const).map((c) => scoreComponent(c, metrics));
-          const comp = compositeScore(components);
-          const profile = profileMap.get(cert);
-
-          results.push({
-            cert,
-            name: String(profile?.NAME ?? `CERT ${cert}`),
-            city: profile?.CITY ? String(profile.CITY) : null,
-            state: profile?.STALP ? String(profile.STALP) : null,
-            total_assets: asNumber(fin.ASSET),
-            composite_rating: comp.rating,
-            composite_label: comp.label,
-            signals: filteredSignals,
-            critical_count: filteredSignals.filter((s) => s.severity === "critical").length,
-            warning_count: filteredSignals.filter((s) => s.severity === "warning").length,
-            legacy_signals: legacySignals,
-            proxy_summary: {
-              overall: proxyAssessment.overall,
-              capital_classification: {
-                category: proxyAssessment.capital_classification.category,
-                label: proxyAssessment.capital_classification.label,
+            return {
+              content: [{ type: "text", text }],
+              structuredContent: {
+                model: "public_camels_proxy_v1" as const,
+                official_status: "public off-site proxy, not official CAMELS" as const,
+                proxy: null,
+                report_date: params.repdte,
+                min_severity: params.min_severity,
+                institutions_scanned: allCurrentFinancials.length,
+                institutions_flagged: results.length,
+                returned_count: returned.length,
+                institutions: returned,
               },
-              data_quality: proxyAssessment.data_quality,
-            },
-          });
-        }
-
-        // Sort by severity: most critical first, then warning count, then composite rating
-        results.sort((a, b) => {
-          if (a.critical_count !== b.critical_count) return b.critical_count - a.critical_count;
-          if (a.warning_count !== b.warning_count) return b.warning_count - a.warning_count;
-          return b.composite_rating - a.composite_rating;
-        });
-
-        const returned = results.slice(0, params.limit);
-
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.9, "Formatting results");
-
-        const parts: string[] = [];
-        parts.push(`Risk Signal Scan — ${results.length} flagged of ${allCurrentFinancials.length} institutions scanned`);
-        parts.push(`Report Date: ${params.repdte} | Min Severity: ${params.min_severity}`);
-        parts.push("NOTE: Public off-site analytical proxy — not official supervisory ratings.");
-        parts.push("");
-
-        if (returned.length === 0) {
-          parts.push("No institutions flagged at the specified severity level.");
-        }
-
-        for (let i = 0; i < returned.length; i++) {
-          const r = returned[i];
-          const location = [r.city, r.state].filter(Boolean).join(", ");
-          const assetStr = r.total_assets !== null ? `$${Math.round(r.total_assets).toLocaleString()}k` : "n/a";
-          parts.push(`${i + 1}. ${r.name} (${location}) CERT ${r.cert} | Assets: ${assetStr}`);
-          parts.push(`   Composite: ${formatRating(r.composite_rating as Rating)} | Critical: ${r.critical_count} | Warnings: ${r.warning_count}`);
-          for (const s of r.signals) {
-            const icon = s.severity === "critical" ? "🔴" : s.severity === "warning" ? "🟡" : "🔵";
-            parts.push(`   ${icon} [${s.severity}] ${s.message}`);
-          }
-          parts.push("");
-        }
-
-        if (results.length > returned.length) {
-          parts.push(`Showing ${returned.length} of ${results.length} flagged institutions. Increase limit to see more.`);
-        }
-
-        const text = truncateIfNeeded(parts.join("\n"), CHARACTER_LIMIT);
-
-        return {
-          content: [{ type: "text", text }],
-          structuredContent: {
-            model: "public_camels_proxy_v1" as const,
-            official_status: "public off-site proxy, not official CAMELS" as const,
-            proxy: null,
-            report_date: params.repdte,
-            min_severity: params.min_severity,
-            institutions_scanned: allCurrentFinancials.length,
-            institutions_flagged: results.length,
-            returned_count: returned.length,
-            institutions: returned,
-          },
-        };
+            };
           },
         );
       } catch (err) {

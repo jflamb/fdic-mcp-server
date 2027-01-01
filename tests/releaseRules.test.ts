@@ -64,7 +64,7 @@ describe("release rules", () => {
         {
           hash: "3911b0264510aee3f8bf8103caa3a3b3fe90e5ed",
           message: "feat: align MCP 2026-07-28 cancellation, extensions, caching, and hardening (#295)",
-          committerDate: new Date("2027-01-01T19:39:32Z") as unknown as string,
+          committerDate: new Date("2027-01-01T19:39:32Z"),
         },
       ],
       lastRelease: { gitTag: "v4.0.0", gitHead: "a".repeat(40), version: "4.0.0" },

@@ -231,149 +231,149 @@ NOTE: Management (M) is omitted from component scoring — cannot be assessed fr
             timeoutLabel: "Bank health analysis",
           },
           async (controller) => {
-        const dateError = validateQuarterEndDate(params.repdte, "repdte");
-        if (dateError) {
-          return formatToolError(new Error(dateError));
-        }
+            const dateError = validateQuarterEndDate(params.repdte, "repdte");
+            if (dateError) {
+              return formatToolError(new Error(dateError));
+            }
 
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.1, "Fetching institution profile");
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.1, "Fetching institution profile");
 
-        const [profileResponse, financialsResponse] = await Promise.all([
-          queryEndpoint(
-            ENDPOINTS.INSTITUTIONS,
-            {
-              filters: `CERT:${params.cert}`,
-              fields: "CERT,NAME,CITY,STALP,BKCLASS,ASSET,ACTIVE",
-              limit: 1,
-            },
-            { signal: controller.signal },
-          ),
-          queryEndpoint(
-            ENDPOINTS.FINANCIALS,
-            {
-              filters: `CERT:${params.cert} AND REPDTE:${params.repdte}`,
-              fields: CANONICAL_FIELDS,
-              limit: 1,
-            },
-            { signal: controller.signal },
-          ),
-        ]);
+            const [profileResponse, financialsResponse] = await Promise.all([
+              queryEndpoint(
+                ENDPOINTS.INSTITUTIONS,
+                {
+                  filters: `CERT:${params.cert}`,
+                  fields: "CERT,NAME,CITY,STALP,BKCLASS,ASSET,ACTIVE",
+                  limit: 1,
+                },
+                { signal: controller.signal },
+              ),
+              queryEndpoint(
+                ENDPOINTS.FINANCIALS,
+                {
+                  filters: `CERT:${params.cert} AND REPDTE:${params.repdte}`,
+                  fields: CANONICAL_FIELDS,
+                  limit: 1,
+                },
+                { signal: controller.signal },
+              ),
+            ]);
 
-        const profileRecords = extractRecords(profileResponse);
-        if (profileRecords.length === 0) {
-          return formatToolError(new Error(`No institution found with CERT number ${params.cert}.`));
-        }
-        const profile = profileRecords[0];
+            const profileRecords = extractRecords(profileResponse);
+            if (profileRecords.length === 0) {
+              return formatToolError(new Error(`No institution found with CERT number ${params.cert}.`));
+            }
+            const profile = profileRecords[0];
 
-        const financialRecords = extractRecords(financialsResponse);
-        if (financialRecords.length === 0) {
-          return formatToolError(
-            new Error(
-              `No financial data for CERT ${params.cert} at report date ${params.repdte}. ` +
-              `Try an earlier quarter-end date (0331, 0630, 0930, 1231).`,
-            ),
-          );
-        }
-        const currentFinancials = financialRecords[0];
+            const financialRecords = extractRecords(financialsResponse);
+            if (financialRecords.length === 0) {
+              return formatToolError(
+                new Error(
+                  `No financial data for CERT ${params.cert} at report date ${params.repdte}. ` +
+                  `Try an earlier quarter-end date (0331, 0630, 0930, 1231).`,
+                ),
+              );
+            }
+            const currentFinancials = financialRecords[0];
 
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.3, "Fetching prior quarters and history");
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.3, "Fetching prior quarters and history");
 
-        const priorDates = getPriorQuarterDates(params.repdte, params.quarters);
+            const priorDates = getPriorQuarterDates(params.repdte, params.quarters);
 
-        // Fetch prior-quarter financials and structural-change history in parallel
-        const priorPromise = priorDates.length > 0
-          ? queryEndpoint(
-              ENDPOINTS.FINANCIALS,
-              {
-                filters: `CERT:${params.cert} AND (${priorDates.map((d) => `REPDTE:${d}`).join(" OR ")})`,
-                fields: CANONICAL_FIELDS,
-                sort_by: "REPDTE",
-                sort_order: "DESC",
-                limit: params.quarters,
+            // Fetch prior-quarter financials and structural-change history in parallel
+            const priorPromise = priorDates.length > 0
+              ? queryEndpoint(
+                  ENDPOINTS.FINANCIALS,
+                  {
+                    filters: `CERT:${params.cert} AND (${priorDates.map((d) => `REPDTE:${d}`).join(" OR ")})`,
+                    fields: CANONICAL_FIELDS,
+                    sort_by: "REPDTE",
+                    sort_order: "DESC",
+                    limit: params.quarters,
+                  },
+                  { signal: controller.signal },
+                ).then(extractRecords)
+              : Promise.resolve([]);
+
+            const historyPromise = fetchHistoryEvents(params.cert, { signal: controller.signal, repdte: params.repdte });
+
+            const [priorQuarters, historyEvents] = await Promise.all([priorPromise, historyPromise]);
+
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.6, "Computing CAMELS scores");
+
+            const metrics = computeCamelsMetrics(currentFinancials, priorQuarters);
+
+            const components: ComponentScore[] = (["C", "A", "E", "L", "S"] as const).map(
+              (c) => scoreComponent(c, metrics),
+            );
+            const composite = compositeScore(components);
+
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.8, "Analyzing trends");
+
+            const allQuarters = [currentFinancials, ...priorQuarters];
+            const trends: TrendAnalysis[] = [];
+            for (const tm of TREND_METRICS) {
+              const timeseries = allQuarters.map((q) => ({
+                repdte: String(q.REPDTE ?? ""),
+                value: typeof q[tm.fdic_field] === "number" ? (q[tm.fdic_field] as number) : null,
+              }));
+              timeseries.reverse();
+              trends.push(analyzeTrend(String(tm.key), timeseries, tm.higher_is_better));
+            }
+
+            const riskSignals = collectRiskSignals(metrics, components, trends);
+            const staleness = isStale(params.repdte) ? "stale (>120 days old)" : "current";
+
+            // Assemble the new proxy model assessment alongside legacy scoring
+            const proxyAssessment = assembleProxyAssessment({
+              rawFinancials: currentFinancials,
+              priorQuarters,
+              repdte: params.repdte,
+              historyEvents,
+            });
+
+            const summary: HealthSummary = {
+              institution: {
+                cert: params.cert,
+                name: String(profile.NAME ?? ""),
+                city: String(profile.CITY ?? ""),
+                state: String(profile.STALP ?? ""),
+                charter_class: String(profile.BKCLASS ?? ""),
+                total_assets: typeof currentFinancials.ASSET === "number" ? currentFinancials.ASSET : 0,
+                report_date: params.repdte,
+                data_staleness: staleness,
               },
-              { signal: controller.signal },
-            ).then(extractRecords)
-          : Promise.resolve([]);
+              composite: { rating: composite.rating, label: composite.label },
+              components,
+              trends,
+              outliers: [],
+              risk_signals: riskSignals,
+              proxy_band: proxyAssessment.overall.band,
+              proxy_score: proxyAssessment.overall.score,
+              capital_category: proxyAssessment.capital_classification.category,
+            };
 
-        const historyPromise = fetchHistoryEvents(params.cert, { signal: controller.signal, repdte: params.repdte });
+            const text = truncateIfNeeded(
+              formatHealthSummaryText(summary),
+              CHARACTER_LIMIT,
+            );
 
-        const [priorQuarters, historyEvents] = await Promise.all([priorPromise, historyPromise]);
+            return {
+              content: [{ type: "text", text }],
+              structuredContent: {
+                model: "public_camels_proxy_v1" as const,
+                official_status: "public off-site proxy, not official CAMELS" as const,
+                proxy: proxyAssessment,
 
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.6, "Computing CAMELS scores");
-
-        const metrics = computeCamelsMetrics(currentFinancials, priorQuarters);
-
-        const components: ComponentScore[] = (["C", "A", "E", "L", "S"] as const).map(
-          (c) => scoreComponent(c, metrics),
-        );
-        const composite = compositeScore(components);
-
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.8, "Analyzing trends");
-
-        const allQuarters = [currentFinancials, ...priorQuarters];
-        const trends: TrendAnalysis[] = [];
-        for (const tm of TREND_METRICS) {
-          const timeseries = allQuarters.map((q) => ({
-            repdte: String(q.REPDTE ?? ""),
-            value: typeof q[tm.fdic_field] === "number" ? (q[tm.fdic_field] as number) : null,
-          }));
-          timeseries.reverse();
-          trends.push(analyzeTrend(String(tm.key), timeseries, tm.higher_is_better));
-        }
-
-        const riskSignals = collectRiskSignals(metrics, components, trends);
-        const staleness = isStale(params.repdte) ? "stale (>120 days old)" : "current";
-
-        // Assemble the new proxy model assessment alongside legacy scoring
-        const proxyAssessment = assembleProxyAssessment({
-          rawFinancials: currentFinancials,
-          priorQuarters,
-          repdte: params.repdte,
-          historyEvents,
-        });
-
-        const summary: HealthSummary = {
-          institution: {
-            cert: params.cert,
-            name: String(profile.NAME ?? ""),
-            city: String(profile.CITY ?? ""),
-            state: String(profile.STALP ?? ""),
-            charter_class: String(profile.BKCLASS ?? ""),
-            total_assets: typeof currentFinancials.ASSET === "number" ? currentFinancials.ASSET : 0,
-            report_date: params.repdte,
-            data_staleness: staleness,
-          },
-          composite: { rating: composite.rating, label: composite.label },
-          components,
-          trends,
-          outliers: [],
-          risk_signals: riskSignals,
-          proxy_band: proxyAssessment.overall.band,
-          proxy_score: proxyAssessment.overall.score,
-          capital_category: proxyAssessment.capital_classification.category,
-        };
-
-        const text = truncateIfNeeded(
-          formatHealthSummaryText(summary),
-          CHARACTER_LIMIT,
-        );
-
-        return {
-          content: [{ type: "text", text }],
-          structuredContent: {
-            model: "public_camels_proxy_v1" as const,
-            official_status: "public off-site proxy, not official CAMELS" as const,
-            proxy: proxyAssessment,
-
-            // Legacy compatibility fields (existing shape preserved)
-            institution: summary.institution,
-            composite: summary.composite,
-            components: summary.components,
-            trends: summary.trends,
-            outliers: summary.outliers,
-            risk_signals: summary.risk_signals,
-          } as unknown as Record<string, unknown>,
-        };
+                // Legacy compatibility fields (existing shape preserved)
+                institution: summary.institution,
+                composite: summary.composite,
+                components: summary.components,
+                trends: summary.trends,
+                outliers: summary.outliers,
+                risk_signals: summary.risk_signals,
+              } as unknown as Record<string, unknown>,
+            };
           },
         );
       } catch (err) {
