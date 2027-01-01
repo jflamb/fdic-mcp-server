@@ -7,6 +7,10 @@ const CAPABILITIES_DIR = resolve(ROOT, 'extensions', 'capabilities');
 
 // Known MCP tools — must match the validator script
 const KNOWN_TOOLS = new Set([
+  'search',
+  'fetch',
+  'fdic_search',
+  'fdic_fetch',
   'fdic_search_institutions',
   'fdic_get_institution',
   'fdic_search_failures',
@@ -20,6 +24,7 @@ const KNOWN_TOOLS = new Set([
   'fdic_compare_bank_snapshots',
   'fdic_peer_group_analysis',
   'fdic_analyze_bank_health',
+  'fdic_show_bank_deep_dive',
   'fdic_compare_peer_health',
   'fdic_detect_risk_signals',
   'fdic_analyze_credit_concentration',
@@ -30,6 +35,7 @@ const KNOWN_TOOLS = new Set([
   'fdic_franchise_footprint',
   'fdic_holding_company_profile',
   'fdic_regional_context',
+  'fdic_qbp_lite_data',
 ]);
 
 function loadManifest(id: string) {

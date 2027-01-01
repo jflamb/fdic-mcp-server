@@ -43,11 +43,51 @@ describe("fetchHistoryEvents", () => {
     expect(callArgs[1]?.filters).toContain("CERT:3511");
   });
 
-  it("returns empty array on API error", async () => {
+  it("returns empty array on non-abort API error without a signal", async () => {
     mockQueryEndpoint.mockRejectedValue(new Error("Network error"));
 
     const events = await fetchHistoryEvents(9999);
     expect(events).toEqual([]);
+  });
+
+  it("returns empty array on non-abort upstream errors even when a signal is provided", async () => {
+    const controller = new AbortController();
+    mockQueryEndpoint.mockRejectedValueOnce(
+      new Error("FDIC API server error. The service may be temporarily unavailable. Try again later."),
+    );
+
+    const serverErrEvents = await fetchHistoryEvents(9999, { signal: controller.signal });
+    expect(serverErrEvents).toEqual([]);
+
+    mockQueryEndpoint.mockRejectedValueOnce(
+      new Error("FDIC API rate limit exceeded. Please wait a moment and try again."),
+    );
+    const rateLimitEvents = await fetchHistoryEvents(9999, { signal: controller.signal });
+    expect(rateLimitEvents).toEqual([]);
+  });
+
+  it("rethrows when the signal is aborted in flight", async () => {
+    const controller = new AbortController();
+    mockQueryEndpoint.mockImplementationOnce(async () => {
+      controller.abort("client disconnected");
+      throw new Error("FDIC API request was canceled.");
+    });
+
+    await expect(
+      fetchHistoryEvents(3511, { signal: controller.signal }),
+    ).rejects.toThrow("FDIC API request was canceled.");
+  });
+
+  it("rethrows when the signal is already aborted before the request starts", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    mockQueryEndpoint.mockRejectedValueOnce(
+      new Error("FDIC API request was canceled before it started."),
+    );
+
+    await expect(
+      fetchHistoryEvents(3511, { signal: controller.signal }),
+    ).rejects.toThrow("FDIC API request was canceled before it started.");
   });
 
   it("returns empty array when no history exists", async () => {

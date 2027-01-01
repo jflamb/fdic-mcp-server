@@ -135,7 +135,10 @@ describe("analysis tool timeout vs client cancellation handling", () => {
         "Regional context analysis timed out after 90 seconds.",
       );
       expect(result.content[0].text).not.toMatch(/canceled/i);
-      expect(result.structuredContent?.code).not.toBe("FDIC_CANCELED");
+      expect(result.structuredContent).toMatchObject({
+        code: "FDIC_TIMEOUT",
+        retryable: true,
+      });
     });
 
     it("returns FDIC_CANCELED when the client aborts the request during FRED fetches", async () => {
@@ -168,7 +171,10 @@ describe("analysis tool timeout vs client cancellation handling", () => {
       expect(result.content[0].text).toContain(
         "Regional context request was canceled.",
       );
-      expect(result.structuredContent?.code).toBe("FDIC_CANCELED");
+      expect(result.structuredContent).toMatchObject({
+        code: "FDIC_CANCELED",
+        retryable: true,
+      });
     });
   });
 
@@ -227,7 +233,7 @@ describe("analysis tool timeout vs client cancellation handling", () => {
       expect(notifications[notifications.length - 1].params.total).toBe(1);
     });
 
-    it("returns a timeout error (not cancellation) when the internal timeout fires", async () => {
+    it("returns FDIC_TIMEOUT (retryable) when the internal timeout fires", async () => {
       vi.useFakeTimers();
       queryEndpointMock.mockImplementation(
         (_endpoint: string, _params: unknown, options?: { signal?: AbortSignal }) =>
@@ -255,7 +261,10 @@ describe("analysis tool timeout vs client cancellation handling", () => {
         "QBP Lite analysis timed out after 90 seconds.",
       );
       expect(result.content[0].text).not.toMatch(/canceled/i);
-      expect(result.structuredContent?.code).not.toBe("FDIC_CANCELED");
+      expect(result.structuredContent).toMatchObject({
+        code: "FDIC_TIMEOUT",
+        retryable: true,
+      });
     });
 
     it("returns FDIC_CANCELED when the client aborts the request", async () => {
@@ -282,11 +291,41 @@ describe("analysis tool timeout vs client cancellation handling", () => {
 
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain("FDIC API request was canceled.");
-      expect(result.structuredContent?.code).toBe("FDIC_CANCELED");
+      expect(result.structuredContent).toMatchObject({
+        code: "FDIC_CANCELED",
+        retryable: true,
+      });
     });
   });
 
   describe("fdic_analyze_bank_health", () => {
+    const sampleProfile = {
+      CERT: 3511,
+      NAME: "Example Bank",
+      CITY: "Austin",
+      STALP: "TX",
+      ACTIVE: 1,
+      BKCLASS: "SM",
+      ASSET: 1_000_000,
+    };
+
+    const sampleFinancials = {
+      CERT: 3511,
+      REPDTE: "20250630",
+      ASSET: 1_000_000,
+      DEP: 800_000,
+      EQTOT: 100_000,
+      NETINC: 10_000,
+      ROA: 1.0,
+      ROE: 10.0,
+      NIMY: 3.2,
+      RBC1AAJ: 10.0,
+      RBCT1J: 12.0,
+      RBCRWAJ: 14.0,
+      NCLNLSR: 0.5,
+      NTLNLSR: 0.1,
+    };
+
     it("differentiates internal timeout from client cancellation", async () => {
       vi.useFakeTimers();
       queryEndpointMock.mockImplementation(
@@ -313,7 +352,10 @@ describe("analysis tool timeout vs client cancellation handling", () => {
       expect(timeoutResult.content[0].text).toContain(
         "Bank health analysis timed out after 90 seconds.",
       );
-      expect(timeoutResult.structuredContent?.code).not.toBe("FDIC_CANCELED");
+      expect(timeoutResult.structuredContent).toMatchObject({
+        code: "FDIC_TIMEOUT",
+        retryable: true,
+      });
 
       vi.useRealTimers();
 
@@ -332,7 +374,125 @@ describe("analysis tool timeout vs client cancellation handling", () => {
 
       expect(cancelResult.isError).toBe(true);
       expect(cancelResult.content[0].text).toContain("FDIC API request was canceled.");
-      expect(cancelResult.structuredContent?.code).toBe("FDIC_CANCELED");
+      expect(cancelResult.structuredContent).toMatchObject({
+        code: "FDIC_CANCELED",
+        retryable: true,
+      });
+    });
+
+    it("propagates timeouts and client cancellations during history enrichment instead of silently degrading", async () => {
+      vi.useFakeTimers();
+      queryEndpointMock.mockImplementation(
+        (endpoint: string, _params: unknown, options?: { signal?: AbortSignal }) => {
+          if (endpoint === "institutions") {
+            return Promise.resolve({ data: [{ data: sampleProfile }], meta: { total: 1 } });
+          }
+          if (endpoint === "financials") {
+            return Promise.resolve({ data: [{ data: sampleFinancials }], meta: { total: 1 } });
+          }
+          if (endpoint === "history") {
+            return abortableNeverResolves(options?.signal, "FDIC API request was canceled.");
+          }
+          return Promise.resolve({ data: [], meta: { total: 0 } });
+        },
+      );
+
+      const handler = handlers.get("fdic_analyze_bank_health")!;
+
+      const timeoutController = new AbortController();
+      const timeoutPromise = handler(
+        { cert: 3511, repdte: "20250630", quarters: 1 },
+        {
+          mcpReq: {
+            signal: timeoutController.signal,
+            notify: vi.fn(async () => {}),
+          },
+        },
+      );
+      await vi.advanceTimersByTimeAsync(ANALYSIS_TIMEOUT_MS);
+      const timeoutResult = await timeoutPromise;
+
+      expect(timeoutResult.isError).toBe(true);
+      expect(timeoutResult.content[0].text).toContain(
+        "Bank health analysis timed out after 90 seconds.",
+      );
+      expect(timeoutResult.structuredContent).toMatchObject({
+        code: "FDIC_TIMEOUT",
+        retryable: true,
+      });
+
+      vi.useRealTimers();
+
+      const cancelController = new AbortController();
+      let historyStarted!: () => void;
+      const historyReady = new Promise<void>((resolve) => {
+        historyStarted = resolve;
+      });
+      queryEndpointMock.mockImplementation(
+        (endpoint: string, _params: unknown, options?: { signal?: AbortSignal }) => {
+          if (endpoint === "institutions") {
+            return Promise.resolve({ data: [{ data: sampleProfile }], meta: { total: 1 } });
+          }
+          if (endpoint === "financials") {
+            return Promise.resolve({ data: [{ data: sampleFinancials }], meta: { total: 1 } });
+          }
+          if (endpoint === "history") {
+            historyStarted();
+            return abortableNeverResolves(options?.signal, "FDIC API request was canceled.");
+          }
+          return Promise.resolve({ data: [], meta: { total: 0 } });
+        },
+      );
+
+      const cancelPromise = handler(
+        { cert: 3511, repdte: "20250630", quarters: 1 },
+        {
+          mcpReq: {
+            signal: cancelController.signal,
+            notify: vi.fn(async () => {}),
+          },
+        },
+      );
+      await historyReady;
+      cancelController.abort("client disconnected");
+      const cancelResult = await cancelPromise;
+
+      expect(cancelResult.isError).toBe(true);
+      expect(cancelResult.content[0].text).toContain("FDIC API request was canceled.");
+      expect(cancelResult.structuredContent).toMatchObject({
+        code: "FDIC_CANCELED",
+        retryable: true,
+      });
+    });
+
+    it("degrades gracefully on non-abort history errors", async () => {
+      queryEndpointMock.mockImplementation((endpoint: string) => {
+        if (endpoint === "institutions") {
+          return Promise.resolve({ data: [{ data: sampleProfile }], meta: { total: 1 } });
+        }
+        if (endpoint === "financials") {
+          return Promise.resolve({ data: [{ data: sampleFinancials }], meta: { total: 1 } });
+        }
+        if (endpoint === "history") {
+          return Promise.reject(new Error("FDIC API server error."));
+        }
+        return Promise.resolve({ data: [], meta: { total: 0 } });
+      });
+
+      const handler = handlers.get("fdic_analyze_bank_health")!;
+      const controller = new AbortController();
+      const result = await handler(
+        { cert: 3511, repdte: "20250630", quarters: 1 },
+        {
+          mcpReq: {
+            signal: controller.signal,
+            notify: vi.fn(async () => {}),
+          },
+        },
+      );
+
+      expect(result.isError).toBeUndefined();
+      expect(result.structuredContent).toBeDefined();
     });
   });
 });

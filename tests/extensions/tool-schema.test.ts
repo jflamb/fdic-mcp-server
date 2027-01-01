@@ -14,6 +14,7 @@ const KNOWN_TOOLS = new Set([
   'fdic_analyze_credit_concentration', 'fdic_analyze_funding_profile',
   'fdic_analyze_securities_portfolio', 'fdic_ubpr_analysis', 'fdic_market_share_analysis',
   'fdic_franchise_footprint', 'fdic_holding_company_profile', 'fdic_regional_context',
+  'fdic_qbp_lite_data',
 ]);
 
 function loadTool(id: string) {
@@ -76,7 +77,7 @@ describe('Tool schema validation', () => {
     });
   }
 
-  it('together cover all 23 known MCP tools across fdic-core-mcp and fdic-analysis-mcp', () => {
+  it('together cover all 24 known MCP tools across fdic-core-mcp and fdic-analysis-mcp', () => {
     const core = loadTool('fdic-core-mcp');
     const analysis = loadTool('fdic-analysis-mcp');
     const allDeclared = new Set([

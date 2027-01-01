@@ -30,6 +30,7 @@ Server-side analysis tools:
 
 - `fdic_compare_bank_snapshots`
 - `fdic_peer_group_analysis`
+- `fdic_qbp_lite_data`
 
 Health and risk analysis tools:
 

@@ -15,8 +15,9 @@ export interface HistoryEvent {
  * Fetch recent structural-change events (mergers, name changes, charter
  * conversions, failures) for a single institution.
  *
- * Returns an empty array on error so callers degrade gracefully — history
- * enrichment is additive, never a hard dependency.
+ * Returns an empty array on non-abort errors so callers degrade gracefully —
+ * history enrichment is additive, never a hard dependency. Rethrows when the
+ * caller's AbortSignal is aborted so cancellations and timeouts propagate.
  */
 export async function fetchHistoryEvents(
   cert: number,
@@ -53,8 +54,11 @@ export async function fetchHistoryEvents(
 
     const records = extractRecords(response);
     return records.map(mapRecordToHistoryEvent);
-  } catch {
-    // History enrichment is best-effort; return empty on failure
+  } catch (err) {
+    if (options?.signal?.aborted) {
+      throw err;
+    }
+    // History enrichment is best-effort; return empty on non-abort failures
     return [];
   }
 }

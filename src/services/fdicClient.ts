@@ -387,6 +387,7 @@ export type FdicErrorCode =
   | "FDIC_RATE_LIMIT"
   | "FDIC_UPSTREAM_ERROR"
   | "FDIC_RESPONSE_TOO_LARGE"
+  | "FDIC_TIMEOUT"
   | "FDIC_CANCELED"
   | "FDIC_NOT_FOUND"
   | "FDIC_BAD_DATE"
@@ -413,6 +414,7 @@ const ERROR_CODE_FROM_MESSAGE: Array<{
     code: "FDIC_RESPONSE_TOO_LARGE",
     retryable: false,
   },
+  { pattern: /timed out/i, code: "FDIC_TIMEOUT", retryable: true },
   { pattern: /canceled/i, code: "FDIC_CANCELED", retryable: true },
   { pattern: /No (institution|failure|financial)/i, code: "FDIC_NOT_FOUND", retryable: false },
   { pattern: /quarter-end date/i, code: "FDIC_BAD_DATE", retryable: false },
