@@ -151,182 +151,182 @@ NOTE: This is an analytical tool based on public financial data.`,
             timeoutLabel: "Holding company profile analysis",
           },
           async (controller) => {
-        if (!rawParams.hc_name && !rawParams.cert) {
-          return formatToolError(
-            new Error(
-              "At least one of hc_name or cert is required. Provide a holding company name or a subsidiary CERT number.",
-            ),
-          );
-        }
+            if (!rawParams.hc_name && !rawParams.cert) {
+              return formatToolError(
+                new Error(
+                  "At least one of hc_name or cert is required. Provide a holding company name or a subsidiary CERT number.",
+                ),
+              );
+            }
 
-        let hcName: string;
+            let hcName: string;
 
-        // Step 1: Resolve holding company name
-        if (rawParams.cert && !rawParams.hc_name) {
-          await sendProgressNotification(
-            ctx.mcpReq,
-            progressToken,
-            0.1,
-            "Looking up subsidiary to find holding company",
-          );
+            // Step 1: Resolve holding company name
+            if (rawParams.cert && !rawParams.hc_name) {
+              await sendProgressNotification(
+                ctx.mcpReq,
+                progressToken,
+                0.1,
+                "Looking up subsidiary to find holding company",
+              );
 
-          const certResponse = await queryEndpoint(
-            ENDPOINTS.INSTITUTIONS,
-            {
-              filters: `CERT:${rawParams.cert}`,
-              fields: "CERT,NAMEHCR",
-              limit: 1,
-            },
-            { signal: controller.signal },
-          );
-
-          const certRecords = extractRecords(certResponse);
-          if (certRecords.length === 0) {
-            return formatToolError(
-              new Error(`No institution found with CERT number ${rawParams.cert}.`),
-            );
-          }
-
-          const namhcr = certRecords[0].NAMEHCR;
-          if (!namhcr || String(namhcr).trim() === "") {
-            return formatToolError(
-              new Error(
-                `Institution with CERT ${rawParams.cert} is not part of a holding company (NAMEHCR is empty).`,
-              ),
-            );
-          }
-          hcName = String(namhcr);
-        } else {
-          hcName = rawParams.hc_name as string;
-        }
-
-        // Step 2: Fetch all institutions under this holding company
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.2,
-          `Fetching subsidiaries for ${hcName}`,
-        );
-
-        const instResponse = await queryEndpoint(
-          ENDPOINTS.INSTITUTIONS,
-          {
-            filters: `NAMEHCR:"${hcName}"`,
-            fields: INSTITUTION_FIELDS,
-            limit: 500,
-            sort_by: "ASSET",
-            sort_order: "DESC",
-          },
-          { signal: controller.signal },
-        );
-
-        const instRecords = extractRecords(instResponse);
-        if (instRecords.length === 0) {
-          return formatToolError(
-            new Error(
-              `No institutions found for holding company "${hcName}". Check the name spelling (use NAMEHCR value from FDIC data).`,
-            ),
-          );
-        }
-
-        // Step 3: Fetch financials for active subsidiaries
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.4,
-          "Fetching financial data for subsidiaries",
-        );
-
-        const activeCerts = instRecords
-          .filter((r) => r.ACTIVE === 1 || r.ACTIVE === true)
-          .map((r) => r.CERT as number);
-
-        const repdte = getDefaultReportDate();
-        const financialsMap = new Map<number, Record<string, unknown>>();
-
-        if (activeCerts.length > 0) {
-          const certFilterChunks = buildCertFilters(activeCerts);
-
-          const chunkResults = await mapWithConcurrency(
-            certFilterChunks,
-            MAX_CONCURRENCY,
-            async (certFilter) => {
-              const response = await queryEndpoint(
-                ENDPOINTS.FINANCIALS,
+              const certResponse = await queryEndpoint(
+                ENDPOINTS.INSTITUTIONS,
                 {
-                  filters: `(${certFilter}) AND REPDTE:${repdte}`,
-                  fields: FINANCIAL_FIELDS,
-                  limit: activeCerts.length,
+                  filters: `CERT:${rawParams.cert}`,
+                  fields: "CERT,NAMEHCR",
+                  limit: 1,
                 },
                 { signal: controller.signal },
               );
-              return extractRecords(response);
-            },
-          );
 
-          for (const records of chunkResults) {
-            for (const rec of records) {
-              if (typeof rec.CERT === "number") {
-                financialsMap.set(rec.CERT, rec);
+              const certRecords = extractRecords(certResponse);
+              if (certRecords.length === 0) {
+                return formatToolError(
+                  new Error(`No institution found with CERT number ${rawParams.cert}.`),
+                );
+              }
+
+              const namhcr = certRecords[0].NAMEHCR;
+              if (!namhcr || String(namhcr).trim() === "") {
+                return formatToolError(
+                  new Error(
+                    `Institution with CERT ${rawParams.cert} is not part of a holding company (NAMEHCR is empty).`,
+                  ),
+                );
+              }
+              hcName = String(namhcr);
+            } else {
+              hcName = rawParams.hc_name as string;
+            }
+
+            // Step 2: Fetch all institutions under this holding company
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.2,
+              `Fetching subsidiaries for ${hcName}`,
+            );
+
+            const instResponse = await queryEndpoint(
+              ENDPOINTS.INSTITUTIONS,
+              {
+                filters: `NAMEHCR:"${hcName}"`,
+                fields: INSTITUTION_FIELDS,
+                limit: 500,
+                sort_by: "ASSET",
+                sort_order: "DESC",
+              },
+              { signal: controller.signal },
+            );
+
+            const instRecords = extractRecords(instResponse);
+            if (instRecords.length === 0) {
+              return formatToolError(
+                new Error(
+                  `No institutions found for holding company "${hcName}". Check the name spelling (use NAMEHCR value from FDIC data).`,
+                ),
+              );
+            }
+
+            // Step 3: Fetch financials for active subsidiaries
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.4,
+              "Fetching financial data for subsidiaries",
+            );
+
+            const activeCerts = instRecords
+              .filter((r) => r.ACTIVE === 1 || r.ACTIVE === true)
+              .map((r) => r.CERT as number);
+
+            const repdte = getDefaultReportDate();
+            const financialsMap = new Map<number, Record<string, unknown>>();
+
+            if (activeCerts.length > 0) {
+              const certFilterChunks = buildCertFilters(activeCerts);
+
+              const chunkResults = await mapWithConcurrency(
+                certFilterChunks,
+                MAX_CONCURRENCY,
+                async (certFilter) => {
+                  const response = await queryEndpoint(
+                    ENDPOINTS.FINANCIALS,
+                    {
+                      filters: `(${certFilter}) AND REPDTE:${repdte}`,
+                      fields: FINANCIAL_FIELDS,
+                      limit: activeCerts.length,
+                    },
+                    { signal: controller.signal },
+                  );
+                  return extractRecords(response);
+                },
+              );
+
+              for (const records of chunkResults) {
+                for (const rec of records) {
+                  if (typeof rec.CERT === "number") {
+                    financialsMap.set(rec.CERT, rec);
+                  }
+                }
               }
             }
-          }
-        }
 
-        // Step 4: Build subsidiary records
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.7,
-          "Aggregating metrics",
-        );
+            // Step 4: Build subsidiary records
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.7,
+              "Aggregating metrics",
+            );
 
-        const subsidiaries: SubsidiaryRecord[] = instRecords.map((inst) => {
-          const cert = typeof inst.CERT === "number" ? inst.CERT : 0;
-          return buildSubsidiaryRecord(inst, financialsMap.get(cert));
-        });
+            const subsidiaries: SubsidiaryRecord[] = instRecords.map((inst) => {
+              const cert = typeof inst.CERT === "number" ? inst.CERT : 0;
+              return buildSubsidiaryRecord(inst, financialsMap.get(cert));
+            });
 
-        // Step 5: Aggregate
-        const groups = groupByHoldingCompany(subsidiaries);
-        const targetGroup = groups.find((g) => g.hc_name === hcName);
-        const targetSubs = targetGroup ? targetGroup.subsidiaries : subsidiaries;
-        const aggregate = aggregateSubsidiaryMetrics(targetSubs);
+            // Step 5: Aggregate
+            const groups = groupByHoldingCompany(subsidiaries);
+            const targetGroup = groups.find((g) => g.hc_name === hcName);
+            const targetSubs = targetGroup ? targetGroup.subsidiaries : subsidiaries;
+            const aggregate = aggregateSubsidiaryMetrics(targetSubs);
 
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.9,
-          "Formatting results",
-        );
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.9,
+              "Formatting results",
+            );
 
-        const profileResult: HoldingCompanyProfileResult = {
-          holding_company: {
-            name: hcName,
-            subsidiary_count: aggregate.subsidiary_count,
-            states: aggregate.states,
-          },
-          aggregate,
-          subsidiaries: targetSubs.map((s) => ({
-            cert: s.cert,
-            name: s.name,
-            state: s.state,
-            total_assets: s.total_assets,
-            total_deposits: s.total_deposits,
-            roa: s.roa,
-            equity_ratio: s.equity_ratio,
-            active: s.active,
-          })),
-        };
+            const profileResult: HoldingCompanyProfileResult = {
+              holding_company: {
+                name: hcName,
+                subsidiary_count: aggregate.subsidiary_count,
+                states: aggregate.states,
+              },
+              aggregate,
+              subsidiaries: targetSubs.map((s) => ({
+                cert: s.cert,
+                name: s.name,
+                state: s.state,
+                total_assets: s.total_assets,
+                total_deposits: s.total_deposits,
+                roa: s.roa,
+                equity_ratio: s.equity_ratio,
+                active: s.active,
+              })),
+            };
 
-        const text = truncateIfNeeded(
-          formatHoldingCompanyProfileText(profileResult),
-          CHARACTER_LIMIT,
-        );
+            const text = truncateIfNeeded(
+              formatHoldingCompanyProfileText(profileResult),
+              CHARACTER_LIMIT,
+            );
 
-        return {
-          content: [{ type: "text", text }],
-          structuredContent: profileResult as unknown as Record<string, unknown>,
-        };
+            return {
+              content: [{ type: "text", text }],
+              structuredContent: profileResult as unknown as Record<string, unknown>,
+            };
           },
         );
       } catch (err) {

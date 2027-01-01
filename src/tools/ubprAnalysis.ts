@@ -148,96 +148,96 @@ NOTE: This is an analytical tool based on public financial data.`,
             timeoutLabel: "UBPR analysis",
           },
           async (controller) => {
-        const dateError = validateQuarterEndDate(params.repdte, "repdte");
-        if (dateError) {
-          return formatToolError(new Error(dateError));
-        }
+            const dateError = validateQuarterEndDate(params.repdte, "repdte");
+            if (dateError) {
+              return formatToolError(new Error(dateError));
+            }
 
-        const priorRepdte = getReportDateOneYearPrior(params.repdte);
+            const priorRepdte = getReportDateOneYearPrior(params.repdte);
 
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.1, "Fetching institution profile");
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.1, "Fetching institution profile");
 
-        const [profileResponse, currentResponse, priorResponse] = await Promise.all([
-          queryEndpoint(
-            ENDPOINTS.INSTITUTIONS,
-            {
-              filters: `CERT:${params.cert}`,
-              fields: "CERT,NAME,CITY,STALP,ASSET",
-              limit: 1,
-            },
-            { signal: controller.signal },
-          ),
-          queryEndpoint(
-            ENDPOINTS.FINANCIALS,
-            {
-              filters: `CERT:${params.cert} AND REPDTE:${params.repdte}`,
-              fields: UBPR_FIELDS,
-              limit: 1,
-            },
-            { signal: controller.signal },
-          ),
-          queryEndpoint(
-            ENDPOINTS.FINANCIALS,
-            {
-              filters: `CERT:${params.cert} AND REPDTE:${priorRepdte}`,
-              fields: UBPR_FIELDS,
-              limit: 1,
-            },
-            { signal: controller.signal },
-          ),
-        ]);
+            const [profileResponse, currentResponse, priorResponse] = await Promise.all([
+              queryEndpoint(
+                ENDPOINTS.INSTITUTIONS,
+                {
+                  filters: `CERT:${params.cert}`,
+                  fields: "CERT,NAME,CITY,STALP,ASSET",
+                  limit: 1,
+                },
+                { signal: controller.signal },
+              ),
+              queryEndpoint(
+                ENDPOINTS.FINANCIALS,
+                {
+                  filters: `CERT:${params.cert} AND REPDTE:${params.repdte}`,
+                  fields: UBPR_FIELDS,
+                  limit: 1,
+                },
+                { signal: controller.signal },
+              ),
+              queryEndpoint(
+                ENDPOINTS.FINANCIALS,
+                {
+                  filters: `CERT:${params.cert} AND REPDTE:${priorRepdte}`,
+                  fields: UBPR_FIELDS,
+                  limit: 1,
+                },
+                { signal: controller.signal },
+              ),
+            ]);
 
-        const profileRecords = extractRecords(profileResponse);
-        if (profileRecords.length === 0) {
-          return formatToolError(new Error(`No institution found with CERT number ${params.cert}.`));
-        }
-        const profile = profileRecords[0];
+            const profileRecords = extractRecords(profileResponse);
+            if (profileRecords.length === 0) {
+              return formatToolError(new Error(`No institution found with CERT number ${params.cert}.`));
+            }
+            const profile = profileRecords[0];
 
-        const currentRecords = extractRecords(currentResponse);
-        if (currentRecords.length === 0) {
-          return formatToolError(
-            new Error(
-              `No financial data for CERT ${params.cert} at report date ${params.repdte}. ` +
-              `Try an earlier quarter-end date (0331, 0630, 0930, 1231).`,
-            ),
-          );
-        }
-        const currentFinancials = currentRecords[0];
+            const currentRecords = extractRecords(currentResponse);
+            if (currentRecords.length === 0) {
+              return formatToolError(
+                new Error(
+                  `No financial data for CERT ${params.cert} at report date ${params.repdte}. ` +
+                  `Try an earlier quarter-end date (0331, 0630, 0930, 1231).`,
+                ),
+              );
+            }
+            const currentFinancials = currentRecords[0];
 
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.5, "Computing UBPR-equivalent ratios");
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.5, "Computing UBPR-equivalent ratios");
 
-        const ratios = computeUbprRatios(currentFinancials);
+            const ratios = computeUbprRatios(currentFinancials);
 
-        const priorRecords = extractRecords(priorResponse);
-        const priorFinancials = priorRecords.length > 0 ? priorRecords[0] : {};
-        const growth = computeGrowthRates(currentFinancials, priorFinancials);
+            const priorRecords = extractRecords(priorResponse);
+            const priorFinancials = priorRecords.length > 0 ? priorRecords[0] : {};
+            const growth = computeGrowthRates(currentFinancials, priorFinancials);
 
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.9, "Formatting results");
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.9, "Formatting results");
 
-        const summary: UbprAnalysisSummary = {
-          institution: {
-            cert: params.cert,
-            name: String(profile.NAME ?? ""),
-            city: String(profile.CITY ?? ""),
-            state: String(profile.STALP ?? ""),
-            total_assets: typeof currentFinancials.ASSET === "number" ? currentFinancials.ASSET : 0,
-            report_date: params.repdte,
-            prior_report_date: priorRepdte,
-          },
-          ratios,
-          growth,
-          disclaimer: "Ratios computed from FDIC Call Report data. UBPR-equivalent, not official FFIEC output.",
-        };
+            const summary: UbprAnalysisSummary = {
+              institution: {
+                cert: params.cert,
+                name: String(profile.NAME ?? ""),
+                city: String(profile.CITY ?? ""),
+                state: String(profile.STALP ?? ""),
+                total_assets: typeof currentFinancials.ASSET === "number" ? currentFinancials.ASSET : 0,
+                report_date: params.repdte,
+                prior_report_date: priorRepdte,
+              },
+              ratios,
+              growth,
+              disclaimer: "Ratios computed from FDIC Call Report data. UBPR-equivalent, not official FFIEC output.",
+            };
 
-        const text = truncateIfNeeded(
-          formatUbprSummaryText(summary),
-          CHARACTER_LIMIT,
-        );
+            const text = truncateIfNeeded(
+              formatUbprSummaryText(summary),
+              CHARACTER_LIMIT,
+            );
 
-        return {
-          content: [{ type: "text", text }],
-          structuredContent: summary as unknown as Record<string, unknown>,
-        };
+            return {
+              content: [{ type: "text", text }],
+              structuredContent: summary as unknown as Record<string, unknown>,
+            };
           },
         );
       } catch (err) {

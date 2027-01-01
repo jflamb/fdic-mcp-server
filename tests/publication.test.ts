@@ -80,31 +80,41 @@ describe("idempotent downstream publication", () => {
   });
 });
 
+interface WorkflowStep {
+  id?: string;
+  name?: string;
+  if?: string;
+  run?: string;
+  uses?: string;
+  with?: Record<string, unknown>;
+  "continue-on-error"?: boolean;
+}
+
 describe("release workflow failure isolation", () => {
   const workflow = parse(fs.readFileSync(".github/workflows/publish.yml", "utf8"));
-  const steps = workflow.jobs.publish.steps;
+  const steps: WorkflowStep[] = workflow.jobs.publish.steps;
   it("continues independent GitHub Packages work after any registry failure", () => {
-    for (const step of steps.filter((s: any) => s.id?.startsWith("registry"))) {
+    for (const step of steps.filter((s) => s.id?.startsWith("registry"))) {
       expect(step["continue-on-error"]).toBe(true);
     }
-    expect(steps.find((s: any) => s.id === "gpr_prepare").if).toBe("${{ !cancelled() && steps.publication.outcome == 'success' }}");
-    const summary = steps.find((s: any) => s.name === "Summarize release result");
-    expect(summary.run).toContain('test "$REGISTRY_RESULT" = "success" && test "$PACKAGES_RESULT" = "success"');
+    expect(steps.find((s) => s.id === "gpr_prepare")?.if).toBe("${{ !cancelled() && steps.publication.outcome == 'success' }}");
+    const summary = steps.find((s) => s.name === "Summarize release result");
+    expect(summary?.run).toContain('test "$REGISTRY_RESULT" = "success" && test "$PACKAGES_RESULT" = "success"');
   });
   it("bypasses semantic-release during recovery and passes version through the environment", () => {
-    expect(steps.find((s: any) => s.id === "semantic").if).toContain("inputs.recover_version == ''");
-    expect(steps.find((s: any) => s.id === "publication").run).toBe('node scripts/prepare-publication.mjs "$RELEASE_VERSION"');
+    expect(steps.find((s) => s.id === "semantic")?.if).toContain("inputs.recover_version == ''");
+    expect(steps.find((s) => s.id === "publication")?.run).toBe('node scripts/prepare-publication.mjs "$RELEASE_VERSION"');
     expect(workflow.jobs.publish["timeout-minutes"]).toBe(15);
   });
   it("runs release setup-node steps on a Node major version compatible with semantic-release", () => {
     const srPkg = JSON.parse(fs.readFileSync("node_modules/semantic-release/package.json", "utf8"));
     const requiredMajor = Number.parseInt(srPkg.engines.node.match(/\d+/)?.[0] ?? "0", 10);
-    const setupNodeSteps = steps.filter((s: any) =>
+    const setupNodeSteps = steps.filter((s) =>
       typeof s.uses === "string" && s.uses.startsWith("actions/setup-node@"),
     );
     expect(setupNodeSteps.length).toBeGreaterThan(0);
     for (const step of setupNodeSteps) {
-      const configuredMajor = Number.parseInt(String(step.with["node-version"]).split(".")[0], 10);
+      const configuredMajor = Number.parseInt(String(step.with?.["node-version"]).split(".")[0], 10);
       expect(configuredMajor).toBeGreaterThanOrEqual(requiredMajor);
     }
   });

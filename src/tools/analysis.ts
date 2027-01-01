@@ -942,268 +942,268 @@ Returns concise comparison text plus structured deltas, derived metrics, and ins
               "Try reducing the comparison set: use certs (max 100) instead of a state-wide roster, add institution_filters (e.g., BKCLASS:N), or shorten the date range for timeseries mode.",
           },
           async (controller) => {
-        const validationError = validateSnapshotAnalysisParams({
-          state,
-          certs,
-          institution_filters,
-          active_only,
-          start_repdte,
-          end_repdte,
-          analysis_mode,
-          include_demographics,
-          limit,
-          sort_by,
-          sort_order,
-        });
-        if (validationError) {
-          return formatToolError(new Error(validationError));
-        }
-
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.1,
-          "Fetching institution roster",
-        );
-
-        const rosterResult =
-          certs && certs.length > 0
-            ? {
-                records: certs.map((cert) => ({ CERT: cert })),
-                warning: undefined,
-              }
-            : await fetchInstitutionRoster(
-                state,
-                institution_filters,
-                active_only,
-                controller.signal,
-              );
-        const roster = rosterResult.records;
-        const warnings = rosterResult.warning ? [rosterResult.warning] : [];
-
-        const candidateCerts = roster
-          .map((record) => asNumber(record.CERT))
-          .filter((cert): cert is number => cert !== null);
-
-        if (candidateCerts.length === 0) {
-          const output = buildAnalysisOutput({
-            totalCandidates: 0,
-            analyzedCount: 0,
-            startRepdte: start_repdte,
-            endRepdte: end_repdte,
-            analysisMode: analysis_mode,
-            sortBy: sort_by,
-            sortOrder: sort_order,
-            warnings,
-            comparisons: [],
-            limitCount: 0,
-          });
-
-          return {
-            content: [
-              { type: "text", text: "No institutions matched the comparison set." },
-            ],
-            structuredContent: output,
-          };
-        }
-
-        const rosterByCert = new Map(
-          roster
-            .map((record) => [asNumber(record.CERT), record] as const)
-            .filter(
-              (entry): entry is readonly [number, InstitutionRecord] =>
-                entry[0] !== null,
-            ),
-        );
-
-        let comparisons: ComparisonRecord[] = [];
-
-        if (analysis_mode === "timeseries") {
-          await sendProgressNotification(
-            ctx.mcpReq,
-            progressToken,
-            0.3,
-            include_demographics
-              ? "Fetching financial and demographic time series"
-              : "Fetching financial time series",
-          );
-
-          const [financialSeriesResult, demographicsSeriesResult] = await Promise.all([
-            fetchSeriesRecords(
-              ENDPOINTS.FINANCIALS,
-              candidateCerts,
+            const validationError = validateSnapshotAnalysisParams({
+              state,
+              certs,
+              institution_filters,
+              active_only,
               start_repdte,
               end_repdte,
-              "CERT,NAME,REPDTE,ASSET,DEP,NETINC,ROA,ROE",
-              controller.signal,
-            ),
-            include_demographics
-              ? fetchSeriesRecords(
-                  ENDPOINTS.DEMOGRAPHICS,
+              analysis_mode,
+              include_demographics,
+              limit,
+              sort_by,
+              sort_order,
+            });
+            if (validationError) {
+              return formatToolError(new Error(validationError));
+            }
+
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.1,
+              "Fetching institution roster",
+            );
+
+            const rosterResult =
+              certs && certs.length > 0
+                ? {
+                    records: certs.map((cert) => ({ CERT: cert })),
+                    warning: undefined,
+                  }
+                : await fetchInstitutionRoster(
+                    state,
+                    institution_filters,
+                    active_only,
+                    controller.signal,
+                  );
+            const roster = rosterResult.records;
+            const warnings = rosterResult.warning ? [rosterResult.warning] : [];
+
+            const candidateCerts = roster
+              .map((record) => asNumber(record.CERT))
+              .filter((cert): cert is number => cert !== null);
+
+            if (candidateCerts.length === 0) {
+              const output = buildAnalysisOutput({
+                totalCandidates: 0,
+                analyzedCount: 0,
+                startRepdte: start_repdte,
+                endRepdte: end_repdte,
+                analysisMode: analysis_mode,
+                sortBy: sort_by,
+                sortOrder: sort_order,
+                warnings,
+                comparisons: [],
+                limitCount: 0,
+              });
+
+              return {
+                content: [
+                  { type: "text", text: "No institutions matched the comparison set." },
+                ],
+                structuredContent: output,
+              };
+            }
+
+            const rosterByCert = new Map(
+              roster
+                .map((record) => [asNumber(record.CERT), record] as const)
+                .filter(
+                  (entry): entry is readonly [number, InstitutionRecord] =>
+                    entry[0] !== null,
+                ),
+            );
+
+            let comparisons: ComparisonRecord[] = [];
+
+            if (analysis_mode === "timeseries") {
+              await sendProgressNotification(
+                ctx.mcpReq,
+                progressToken,
+                0.3,
+                include_demographics
+                  ? "Fetching financial and demographic time series"
+                  : "Fetching financial time series",
+              );
+
+              const [financialSeriesResult, demographicsSeriesResult] = await Promise.all([
+                fetchSeriesRecords(
+                  ENDPOINTS.FINANCIALS,
                   candidateCerts,
                   start_repdte,
                   end_repdte,
-                  "CERT,REPDTE,OFFTOT,OFFSTATE,CBSANAME",
+                  "CERT,NAME,REPDTE,ASSET,DEP,NETINC,ROA,ROE",
                   controller.signal,
-                )
-              : Promise.resolve({
-                  grouped: new Map<number, InstitutionRecord[]>(),
-                  warnings: [],
-                }),
-          ]);
-          warnings.push(
-            ...financialSeriesResult.warnings,
-            ...demographicsSeriesResult.warnings,
-          );
-
-          await sendProgressNotification(
-            ctx.mcpReq,
-            progressToken,
-            0.9,
-            "Computing metrics and insights",
-          );
-
-          const financialSeries = financialSeriesResult.grouped;
-          const demographicsSeries = demographicsSeriesResult.grouped;
-
-          comparisons = candidateCerts
-            .map((cert) =>
-              summarizeTimeSeries(
-                financialSeries.get(cert) ?? [],
-                new Map(
-                  (demographicsSeries.get(cert) ?? []).map((record) => [
-                    String(record.REPDTE),
-                    record,
-                  ]),
                 ),
-                rosterByCert.get(cert) ?? {},
-              ),
-            )
-            .filter((comparison): comparison is ComparisonRecord => comparison !== null);
-        } else {
-          await sendProgressNotification(
-            ctx.mcpReq,
-            progressToken,
-            0.3,
-            include_demographics
-              ? "Fetching financial and demographic snapshots"
-              : "Fetching financial snapshots",
-          );
+                include_demographics
+                  ? fetchSeriesRecords(
+                      ENDPOINTS.DEMOGRAPHICS,
+                      candidateCerts,
+                      start_repdte,
+                      end_repdte,
+                      "CERT,REPDTE,OFFTOT,OFFSTATE,CBSANAME",
+                      controller.signal,
+                    )
+                  : Promise.resolve({
+                      grouped: new Map<number, InstitutionRecord[]>(),
+                      warnings: [],
+                    }),
+              ]);
+              warnings.push(
+                ...financialSeriesResult.warnings,
+                ...demographicsSeriesResult.warnings,
+              );
 
-          const [financialSnapshotsResult, demographicSnapshotsResult] = await Promise.all([
-            fetchBatchedRecordsForDates(
-              ENDPOINTS.FINANCIALS,
-              candidateCerts,
-              [`REPDTE:${start_repdte}`, `REPDTE:${end_repdte}`],
-              "CERT,NAME,REPDTE,ASSET,DEP,NETINC,ROA,ROE",
-              controller.signal,
-            ),
-            include_demographics
-              ? fetchBatchedRecordsForDates(
-                  ENDPOINTS.DEMOGRAPHICS,
+              await sendProgressNotification(
+                ctx.mcpReq,
+                progressToken,
+                0.9,
+                "Computing metrics and insights",
+              );
+
+              const financialSeries = financialSeriesResult.grouped;
+              const demographicsSeries = demographicsSeriesResult.grouped;
+
+              comparisons = candidateCerts
+                .map((cert) =>
+                  summarizeTimeSeries(
+                    financialSeries.get(cert) ?? [],
+                    new Map(
+                      (demographicsSeries.get(cert) ?? []).map((record) => [
+                        String(record.REPDTE),
+                        record,
+                      ]),
+                    ),
+                    rosterByCert.get(cert) ?? {},
+                  ),
+                )
+                .filter((comparison): comparison is ComparisonRecord => comparison !== null);
+            } else {
+              await sendProgressNotification(
+                ctx.mcpReq,
+                progressToken,
+                0.3,
+                include_demographics
+                  ? "Fetching financial and demographic snapshots"
+                  : "Fetching financial snapshots",
+              );
+
+              const [financialSnapshotsResult, demographicSnapshotsResult] = await Promise.all([
+                fetchBatchedRecordsForDates(
+                  ENDPOINTS.FINANCIALS,
                   candidateCerts,
                   [`REPDTE:${start_repdte}`, `REPDTE:${end_repdte}`],
-                  "CERT,REPDTE,OFFTOT,OFFSTATE,CBSANAME",
+                  "CERT,NAME,REPDTE,ASSET,DEP,NETINC,ROA,ROE",
                   controller.signal,
-                )
-              : Promise.resolve({
-                  byDate: new Map<string, Map<number, InstitutionRecord>>(),
-                  warnings: [],
-                }),
-          ]);
-          warnings.push(
-            ...financialSnapshotsResult.warnings,
-            ...demographicSnapshotsResult.warnings,
-          );
-
-          await sendProgressNotification(
-            ctx.mcpReq,
-            progressToken,
-            0.9,
-            "Computing metrics and insights",
-          );
-
-          const financialSnapshots = financialSnapshotsResult.byDate;
-          const demographicSnapshots = demographicSnapshotsResult.byDate;
-
-          const startFinancials =
-            financialSnapshots.get(`REPDTE:${start_repdte}`) ??
-            new Map<number, InstitutionRecord>();
-          const endFinancials =
-            financialSnapshots.get(`REPDTE:${end_repdte}`) ??
-            new Map<number, InstitutionRecord>();
-          const startDemographics =
-            demographicSnapshots.get(`REPDTE:${start_repdte}`) ??
-            new Map<number, InstitutionRecord>();
-          const endDemographics =
-            demographicSnapshots.get(`REPDTE:${end_repdte}`) ??
-            new Map<number, InstitutionRecord>();
-
-          comparisons = candidateCerts
-            .map((cert) => {
-              const startFinancial = startFinancials.get(cert);
-              const endFinancial = endFinancials.get(cert);
-              if (!startFinancial || !endFinancial) return null;
-              return buildSnapshotComparison(
-                cert,
-                rosterByCert.get(cert) ?? {},
-                startFinancial,
-                endFinancial,
-                startDemographics.get(cert),
-                endDemographics.get(cert),
-                start_repdte,
-                end_repdte,
+                ),
+                include_demographics
+                  ? fetchBatchedRecordsForDates(
+                      ENDPOINTS.DEMOGRAPHICS,
+                      candidateCerts,
+                      [`REPDTE:${start_repdte}`, `REPDTE:${end_repdte}`],
+                      "CERT,REPDTE,OFFTOT,OFFSTATE,CBSANAME",
+                      controller.signal,
+                    )
+                  : Promise.resolve({
+                      byDate: new Map<string, Map<number, InstitutionRecord>>(),
+                      warnings: [],
+                    }),
+              ]);
+              warnings.push(
+                ...financialSnapshotsResult.warnings,
+                ...demographicSnapshotsResult.warnings,
               );
-            })
-            .filter((comparison): comparison is ComparisonRecord => comparison !== null);
-        }
 
-        const sortedComparisons = sortComparisons(
-          comparisons,
-          sort_by,
-          sort_order,
-        );
-        const ranked = sortedComparisons.slice(0, limit);
-        const output = buildAnalysisOutput({
-          totalCandidates: candidateCerts.length,
-          analyzedCount: comparisons.length,
-          startRepdte: start_repdte,
-          endRepdte: end_repdte,
-          analysisMode: analysis_mode,
-          sortBy: sort_by,
-          sortOrder: sort_order,
-          warnings,
-          comparisons: ranked,
-          insightComparisons: sortedComparisons,
-          limitCount: ranked.length,
-        });
-        const textOutput = {
-          ...output,
-          insights: buildTopLevelInsights(ranked),
-        };
+              await sendProgressNotification(
+                ctx.mcpReq,
+                progressToken,
+                0.9,
+                "Computing metrics and insights",
+              );
 
-        const text = truncateIfNeeded(
-          [
-            ...warnings.map((warning) => `Warning: ${warning}`),
-            formatComparisonText(textOutput),
-          ]
-            .filter((value): value is string => value !== null)
-            .join("\n\n"),
-          CHARACTER_LIMIT,
-          "Reduce the number of certs, narrow institution_filters, request fewer fields, or shorten the date range.",
-        );
+              const financialSnapshots = financialSnapshotsResult.byDate;
+              const demographicSnapshots = demographicSnapshotsResult.byDate;
 
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          1,
-          "Analysis complete",
-        );
+              const startFinancials =
+                financialSnapshots.get(`REPDTE:${start_repdte}`) ??
+                new Map<number, InstitutionRecord>();
+              const endFinancials =
+                financialSnapshots.get(`REPDTE:${end_repdte}`) ??
+                new Map<number, InstitutionRecord>();
+              const startDemographics =
+                demographicSnapshots.get(`REPDTE:${start_repdte}`) ??
+                new Map<number, InstitutionRecord>();
+              const endDemographics =
+                demographicSnapshots.get(`REPDTE:${end_repdte}`) ??
+                new Map<number, InstitutionRecord>();
 
-        return {
-          content: [{ type: "text", text }],
-          structuredContent: output,
-        };
+              comparisons = candidateCerts
+                .map((cert) => {
+                  const startFinancial = startFinancials.get(cert);
+                  const endFinancial = endFinancials.get(cert);
+                  if (!startFinancial || !endFinancial) return null;
+                  return buildSnapshotComparison(
+                    cert,
+                    rosterByCert.get(cert) ?? {},
+                    startFinancial,
+                    endFinancial,
+                    startDemographics.get(cert),
+                    endDemographics.get(cert),
+                    start_repdte,
+                    end_repdte,
+                  );
+                })
+                .filter((comparison): comparison is ComparisonRecord => comparison !== null);
+            }
+
+            const sortedComparisons = sortComparisons(
+              comparisons,
+              sort_by,
+              sort_order,
+            );
+            const ranked = sortedComparisons.slice(0, limit);
+            const output = buildAnalysisOutput({
+              totalCandidates: candidateCerts.length,
+              analyzedCount: comparisons.length,
+              startRepdte: start_repdte,
+              endRepdte: end_repdte,
+              analysisMode: analysis_mode,
+              sortBy: sort_by,
+              sortOrder: sort_order,
+              warnings,
+              comparisons: ranked,
+              insightComparisons: sortedComparisons,
+              limitCount: ranked.length,
+            });
+            const textOutput = {
+              ...output,
+              insights: buildTopLevelInsights(ranked),
+            };
+
+            const text = truncateIfNeeded(
+              [
+                ...warnings.map((warning) => `Warning: ${warning}`),
+                formatComparisonText(textOutput),
+              ]
+                .filter((value): value is string => value !== null)
+                .join("\n\n"),
+              CHARACTER_LIMIT,
+              "Reduce the number of certs, narrow institution_filters, request fewer fields, or shorten the date range.",
+            );
+
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              1,
+              "Analysis complete",
+            );
+
+            return {
+              content: [{ type: "text", text }],
+              structuredContent: output,
+            };
           },
         );
       } catch (err) {
