@@ -21,7 +21,7 @@ import {
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
-import { createRequestAbortScope } from "./shared/abortSignal.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
 
 type InstitutionRecord = Record<string, unknown>;
 type ComparisonRecord = Record<string, unknown>;
@@ -930,13 +930,18 @@ Returns concise comparison text plus structured deltas, derived metrics, and ins
         sort_by,
         sort_order,
       } = resolveSnapshotDefaults(rawParams);
-      const controller = createRequestAbortScope(
-        ctx.mcpReq.signal,
-        ANALYSIS_TIMEOUT_MS,
-      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Analysis",
+            timeoutGuidance:
+              "Try reducing the comparison set: use certs (max 100) instead of a state-wide roster, add institution_filters (e.g., BKCLASS:N), or shorten the date range for timeseries mode.",
+          },
+          async (controller) => {
         const validationError = validateSnapshotAnalysisParams({
           state,
           certs,
@@ -1199,18 +1204,10 @@ Returns concise comparison text plus structured deltas, derived metrics, and ins
           content: [{ type: "text", text }],
           structuredContent: output,
         };
+          },
+        );
       } catch (err) {
-        if (controller.timedOut()) {
-          return formatToolError(
-            new Error(
-              `Analysis timed out after ${Math.floor(ANALYSIS_TIMEOUT_MS / 1000)} seconds. ` +
-                `Try reducing the comparison set: use certs (max 100) instead of a state-wide roster, add institution_filters (e.g., BKCLASS:N), or shorten the date range for timeseries mode.`,
-            ),
-          );
-        }
         return formatToolError(err);
-      } finally {
-        controller.cleanup();
       }
     },
   );

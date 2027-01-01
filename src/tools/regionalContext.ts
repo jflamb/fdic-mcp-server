@@ -13,7 +13,10 @@ import {
   getDefaultReportDate,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
-import { createRequestAbortScope } from "./shared/abortSignal.js";
+import {
+  formatTimeoutError,
+  withRequestAbortScope,
+} from "./shared/abortSignal.js";
 import {
   fetchFredSeries,
   stateFredSeries,
@@ -156,13 +159,16 @@ NOTE: Requires FRED_API_KEY environment variable for reliable data access. Degra
       },
     },
     async (rawParams, ctx) => {
-      const controller = createRequestAbortScope(
-        ctx.mcpReq.signal,
-        ANALYSIS_TIMEOUT_MS,
-      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Regional context analysis",
+          },
+          async (controller) => {
         // Validate: at least one of cert or state required
         if (!rawParams.cert && !rawParams.state) {
           return formatToolError(
@@ -246,6 +252,12 @@ NOTE: Requires FRED_API_KEY environment variable for reliable data access. Degra
             }),
           ]);
 
+        if (controller.timedOut()) {
+          throw formatTimeoutError(
+            "Regional context analysis",
+            ANALYSIS_TIMEOUT_MS,
+          );
+        }
         if (controller.signal.aborted) {
           throw new Error("Regional context request was canceled.");
         }
@@ -320,10 +332,10 @@ NOTE: Requires FRED_API_KEY environment variable for reliable data access. Degra
           content: [{ type: "text", text }],
           structuredContent: summary as unknown as Record<string, unknown>,
         };
+          },
+        );
       } catch (err) {
         return formatToolError(err);
-      } finally {
-        controller.cleanup();
       }
     },
   );

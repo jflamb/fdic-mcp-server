@@ -9,6 +9,7 @@ import {
 } from "../services/fdicClient.js";
 import { FdicAnalysisOutputSchema } from "../schemas/output.js";
 import {
+  ANALYSIS_TIMEOUT_MS,
   asNumber,
   getDefaultReportDate,
   getPriorQuarterDates,
@@ -16,6 +17,8 @@ import {
   mapWithConcurrency,
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
+import { sendProgressNotification } from "./shared/progress.js";
 
 const QBP_LITE_FETCH_LIMIT = 10_000;
 
@@ -551,11 +554,16 @@ async function resolveReportDate(
 
 export async function buildQbpLiteData(
   params: QbpLiteParams,
-  options: { signal?: AbortSignal } = {},
+  options: {
+    signal?: AbortSignal;
+    onProgress?: (progress: number, message: string) => Promise<void> | void;
+  } = {},
 ) {
-  const { signal } = options;
+  const { signal, onProgress } = options;
   const trendQuarters = params.trend_quarters ?? 20;
   const includeCommunityBanks = params.include_community_banks ?? true;
+
+  await onProgress?.(0.1, "Resolving QBP Lite report date");
   const repdte = await resolveReportDate(params, signal);
   const priorQuarterRepdte = getPriorQuarterDates(repdte, 1)[0];
   const yearAgoRepdte = getReportDateOneYearPrior(repdte);
@@ -565,11 +573,17 @@ export async function buildQbpLiteData(
   const recordsByDate = new Map<string, FinancialRecord[]>();
   const warnings: string[] = [];
 
+  await onProgress?.(
+    0.2,
+    `Fetching ${requiredDates.length} quarterly FDIC financial snapshots`,
+  );
+
   // QBP Lite keeps one raw quarter in memory per requested reporting date so
   // the current quarter can still feed portfolio and community-bank slices.
   // The public institution universe is currently well below the 10k cap; if a
   // historical query exceeds it, the tool warns instead of silently treating
   // the partial aggregate as complete.
+  let fetchedCount = 0;
   await mapWithConcurrency(requiredDates, 4, async (date) => {
     const { records, truncationWarning } = await fetchRecordsForRepdte(date, signal);
     recordsByDate.set(date, records);
@@ -579,7 +593,15 @@ export async function buildQbpLiteData(
     if (truncationWarning) {
       warnings.push(truncationWarning);
     }
+    fetchedCount += 1;
+    const progress = 0.2 + (fetchedCount / requiredDates.length) * 0.65;
+    await onProgress?.(
+      Number(progress.toFixed(3)),
+      `Fetched ${fetchedCount} of ${requiredDates.length} quarterly snapshots`,
+    );
   });
+
+  await onProgress?.(0.9, "Aggregating QBP Lite series");
 
   const currentRecords = recordsByDate.get(repdte) ?? [];
   if (currentRecords.length === 0) {
@@ -729,14 +751,44 @@ export function registerQbpLiteTools(server: McpServer): void {
       },
     },
     async (params, ctx) => {
+      const progressToken = ctx.mcpReq._meta?.progressToken;
+
       try {
-        const data = await buildQbpLiteData(params, {
-          signal: ctx.mcpReq.signal,
-        });
-        return {
-          content: [{ type: "text", text: formatQbpLiteText(data) }],
-          structuredContent: data,
-        };
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "QBP Lite analysis",
+            timeoutGuidance: "Try reducing trend_quarters or retrying later.",
+          },
+          async (controller) => {
+            const data = await buildQbpLiteData(params, {
+              signal: controller.signal,
+              onProgress: (progress, message) =>
+                controller.signal.aborted
+                  ? Promise.resolve()
+                  : sendProgressNotification(
+                      ctx.mcpReq,
+                      progressToken,
+                      progress,
+                      message,
+                    ),
+            });
+
+            const text = formatQbpLiteText(data);
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              1,
+              "QBP Lite data bundle complete",
+            );
+
+            return {
+              content: [{ type: "text", text }],
+              structuredContent: data,
+            };
+          },
+        );
       } catch (err) {
         return formatToolError(err);
       }

@@ -28,7 +28,7 @@ import {
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
-import { createRequestAbortScope } from "./shared/abortSignal.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
 
 export interface RankResult {
   rank: number;
@@ -427,13 +427,18 @@ Override precedence: cert derives defaults, then explicit params override them.`
     },
     async (rawParams, ctx) => {
       const params = { ...rawParams, repdte: rawParams.repdte ?? getDefaultReportDate() };
-      const controller = createRequestAbortScope(
-        ctx.mcpReq.signal,
-        ANALYSIS_TIMEOUT_MS,
-      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Peer group analysis",
+            timeoutGuidance:
+              "Try narrowing the peer group: add a state filter, tighten the asset_min/asset_max range, or specify charter_classes.",
+          },
+          async (controller) => {
         const validationError = validatePeerGroupParams(params);
         if (validationError) {
           return formatToolError(new Error(validationError));
@@ -825,18 +830,10 @@ Override precedence: cert derives defaults, then explicit params override them.`
           content: [{ type: "text", text }],
           structuredContent: output,
         };
+          },
+        );
       } catch (err) {
-        if (controller.timedOut()) {
-          return formatToolError(
-            new Error(
-              `Peer group analysis timed out after ${Math.floor(ANALYSIS_TIMEOUT_MS / 1000)} seconds. ` +
-                `Try narrowing the peer group: add a state filter, tighten the asset_min/asset_max range, or specify charter_classes.`,
-            ),
-          );
-        }
         return formatToolError(err);
-      } finally {
-        controller.cleanup();
       }
     },
   );

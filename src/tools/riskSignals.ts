@@ -19,7 +19,7 @@ import {
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
-import { createRequestAbortScope } from "./shared/abortSignal.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
 import {
   computeCamelsMetrics,
   scoreComponent,
@@ -225,13 +225,16 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
     },
     async (rawParams, ctx) => {
       const params = { ...rawParams, repdte: rawParams.repdte ?? getDefaultReportDate() };
-      const controller = createRequestAbortScope(
-        ctx.mcpReq.signal,
-        ANALYSIS_TIMEOUT_MS,
-      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Risk signal detection",
+          },
+          async (controller) => {
         if (!params.certs && !params.state && params.asset_min === undefined && params.asset_max === undefined) {
           return formatToolError(new Error("At least one selection criteria required: certs, state, or asset_min/asset_max."));
         }
@@ -477,10 +480,10 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
             institutions: returned,
           },
         };
+          },
+        );
       } catch (err) {
         return formatToolError(err);
-      } finally {
-        controller.cleanup();
       }
     },
   );

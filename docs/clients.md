@@ -108,7 +108,7 @@ Official docs:
 
 ## ChatGPT
 
-ChatGPT Developer Mode supports MCP apps/connectors, but it expects a remote MCP server over streaming HTTP or SSE, not a local stdio process.
+ChatGPT Developer Mode supports MCP apps/connectors over a remote HTTPS server rather than a local stdio process. Legacy HTTP+SSE is deprecated in MCP `2026-07-28`; this server supports Streamable HTTP (`POST /mcp`) only.
 
 Use your own HTTPS MCP URL (example placeholder):
 
@@ -173,7 +173,10 @@ If you independently operate and submit a ChatGPT app, provide your own hosting 
 - production logs or alerts for tool errors and latency
 
 Notes:
-- ChatGPT supports streaming HTTP and SSE for MCP apps.
+- Legacy HTTP+SSE is deprecated in MCP `2026-07-28`; this server supports Streamable HTTP (`POST /mcp`) only.
+- Compressed HTTP request bodies (`Content-Encoding` other than `identity`) are rejected with HTTP `415` (`inflate: false`).
+- `server/discover` advertises `capabilities.extensions["io.modelcontextprotocol/ui"]` when the deep-dive widget profile is active and emits SEP-2549 public cache hints (`ttlMs: 300000`, `cacheScope: "public"`) on discovery, list, and resource-read results.
+- Client disconnects and request cancellations propagate via `AbortSignal` to in-flight FDIC and FRED calls.
 - ChatGPT Developer Mode availability depends on plan and workspace settings.
 - For Business and Enterprise/Edu workspaces, admins may need to allow custom apps first.
 - The `search` and `fetch` tools are always on for ChatGPT-compatible retrieval, including institution, failure, branch, and schema results.

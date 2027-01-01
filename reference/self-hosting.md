@@ -33,9 +33,9 @@ Set `ALLOWED_HOSTS` to the comma-separated endpoint hostnames, without schemes o
 
 ## Stateless protocol and upgrading
 
-Both stdio and HTTP support MCP `2026-07-28` through the TypeScript SDK v2 serving helpers. Modern clients discover the server with `server/discover` and include protocol metadata with each request. HTTP requests need no initialization, `MCP-Session-Id`, or sticky routing: successive requests can reach different instances. The SDK also handles older clients using their existing initialization exchange, without creating an HTTP session.
+Both stdio and HTTP support MCP `2026-07-28` through the TypeScript SDK v2 serving helpers. Modern clients discover the server with `server/discover` and include protocol metadata with each request. When the deep-dive widget profile (`all` or `chatgpt`) is active, `server/discover` advertises `capabilities.extensions["io.modelcontextprotocol/ui"]`. Discovery (`server/discover`), catalog list (`tools/list`, `prompts/list`, `resources/list`, `resources/templates/list`), and `resources/read` results emit SEP-2549 public cache hints (`ttlMs: 300000`, `cacheScope: "public"`). HTTP requests need no initialization, `MCP-Session-Id`, or sticky routing: successive requests can reach different instances. The SDK also handles older clients using their existing initialization exchange, without creating an HTTP session.
 
-HTTP accepts MCP requests at `POST /mcp`. The default response is JSON; request-scoped progress notifications switch that POST response to SSE until the terminal result arrives. Standalone `GET /mcp` streams and `DELETE /mcp` session teardown return 405. The inbound JSON body limit remains 100 KiB.
+HTTP accepts MCP requests over Streamable HTTP at `POST /mcp` only; legacy HTTP+SSE is deprecated in MCP `2026-07-28` and is not supported. The default response is JSON; request-scoped progress notifications switch that POST response to SSE until the terminal result arrives. Standalone `GET /mcp` streams and `DELETE /mcp` session teardown return 405. The inbound JSON body limit remains 100 KiB, and compressed HTTP request bodies (`Content-Encoding` other than `identity`) are rejected with HTTP `415` (`inflate: false`). Client disconnects and MCP request cancellations propagate via `AbortSignal` to in-flight FDIC and FRED calls.
 
 `MCP_RATE_LIMIT_MAX_REQUESTS_PER_MINUTE` continues to control per-process request throttling. `MCP_BLOCKED_IPS` accepts explicit IPs or CIDR ranges. Preserve the correct client IP at your trusted proxy boundary. These local controls do not coordinate across instances; any deployment-wide limits belong at your gateway.
 
@@ -45,4 +45,4 @@ For applications importing the package, this is a major API change: `createServe
 
 ## Publishing
 
-CI continues to validate Node 20/22 and Docker builds. Releases publish the package and stdio MCP Registry metadata. Pages publishes the documentation. There is no automated Cloud Run deployment.
+CI validates Node 20/22/26 and Docker builds, and the Release workflow runs on Node 26 to satisfy `semantic-release`. Releases publish the package and stdio MCP Registry metadata. Pages publishes the documentation. There is no automated Cloud Run deployment.
