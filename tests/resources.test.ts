@@ -49,6 +49,7 @@ describe("schema resources", () => {
     const result = await current.client.readResource({
       uri: "fdic://schemas/index",
     });
+    expect(result.contents[0].mimeType).toBe("application/json");
     const parsed = JSON.parse(result.contents[0].text ?? "{}");
 
     expect(parsed.resources).toEqual(
@@ -63,5 +64,16 @@ describe("schema resources", () => {
         }),
       ]),
     );
+  });
+
+  it("includes application/json mimeType when reading an endpoint schema resource", async () => {
+    current = await connectClientAndServer();
+
+    const result = await current.client.readResource({
+      uri: "fdic://schemas/institutions",
+    });
+    expect(result.contents[0].mimeType).toBe("application/json");
+    const parsed = JSON.parse(result.contents[0].text ?? "{}");
+    expect(parsed.endpoint).toBe("institutions");
   });
 });

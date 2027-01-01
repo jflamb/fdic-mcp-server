@@ -19,6 +19,7 @@ import {
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
+import { createRequestAbortScope } from "./shared/abortSignal.js";
 import {
   computeCamelsMetrics,
   scoreComponent,
@@ -224,8 +225,10 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
     },
     async (rawParams, ctx) => {
       const params = { ...rawParams, repdte: rawParams.repdte ?? getDefaultReportDate() };
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), ANALYSIS_TIMEOUT_MS);
+      const controller = createRequestAbortScope(
+        ctx.mcpReq.signal,
+        ANALYSIS_TIMEOUT_MS,
+      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
@@ -477,7 +480,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
       } catch (err) {
         return formatToolError(err);
       } finally {
-        clearTimeout(timeoutId);
+        controller.cleanup();
       }
     },
   );

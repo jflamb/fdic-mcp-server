@@ -137,6 +137,30 @@ export function validateFdicResponseShape(
   };
 }
 
+function awaitWithSignal<T>(
+  promise: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  if (signal.aborted) {
+    return Promise.reject(new Error("FDIC API request was canceled."));
+  }
+
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new Error("FDIC API request was canceled."));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 export async function queryEndpoint(
   endpoint: string,
   params: QueryParams,
@@ -148,16 +172,19 @@ export async function queryEndpoint(
     throw new Error("FDIC API request was canceled before it started.");
   }
 
-  const shouldUseCache = !options.signal;
   const now = Date.now();
   pruneExpiredQueryCache(now);
 
   const cacheKey = getCacheKey(endpoint, params);
-  const cached = shouldUseCache ? queryCache.get(cacheKey) : undefined;
+  const cached = queryCache.get(cacheKey);
 
   if (cached && cached.expiresAt > now) {
-    return cached.value;
+    return options.signal
+      ? awaitWithSignal(cached.value, options.signal)
+      : cached.value;
   }
+
+  const cacheInFlight = !options.signal;
 
   const requestPromise = (async () => {
     try {
@@ -220,7 +247,7 @@ export async function queryEndpoint(
     }
   })();
 
-  if (shouldUseCache) {
+  if (cacheInFlight) {
     queryCache.set(cacheKey, {
       expiresAt: now + QUERY_CACHE_TTL_MS,
       value: requestPromise,
@@ -229,9 +256,17 @@ export async function queryEndpoint(
   }
 
   try {
-    return await requestPromise;
+    const result = await requestPromise;
+    if (!cacheInFlight) {
+      queryCache.set(cacheKey, {
+        expiresAt: now + QUERY_CACHE_TTL_MS,
+        value: Promise.resolve(result),
+      });
+      evictOverflowQueryCache();
+    }
+    return result;
   } catch (error) {
-    if (shouldUseCache) {
+    if (cacheInFlight) {
       queryCache.delete(cacheKey);
     }
     throw error;

@@ -13,6 +13,7 @@ import {
   getDefaultReportDate,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
+import { createRequestAbortScope } from "./shared/abortSignal.js";
 import {
   fetchFredSeries,
   stateFredSeries,
@@ -155,8 +156,10 @@ NOTE: Requires FRED_API_KEY environment variable for reliable data access. Degra
       },
     },
     async (rawParams, ctx) => {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), ANALYSIS_TIMEOUT_MS);
+      const controller = createRequestAbortScope(
+        ctx.mcpReq.signal,
+        ANALYSIS_TIMEOUT_MS,
+      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
@@ -232,10 +235,20 @@ NOTE: Requires FRED_API_KEY environment variable for reliable data access. Degra
         const series = stateFredSeries(state);
         const [stateUnempResult, natUnempResult, fedFundsResult] =
           await Promise.allSettled([
-            fetchFredSeries(series.unemployment, startDate, endDate),
-            fetchFredSeries("UNRATE", startDate, endDate),
-            fetchFredSeries("FEDFUNDS", startDate, endDate),
+            fetchFredSeries(series.unemployment, startDate, endDate, {
+              signal: controller.signal,
+            }),
+            fetchFredSeries("UNRATE", startDate, endDate, {
+              signal: controller.signal,
+            }),
+            fetchFredSeries("FEDFUNDS", startDate, endDate, {
+              signal: controller.signal,
+            }),
           ]);
+
+        if (controller.signal.aborted) {
+          throw new Error("Regional context request was canceled.");
+        }
 
         const stateUnemp: FredObservation[] =
           stateUnempResult.status === "fulfilled"
@@ -310,7 +323,7 @@ NOTE: Requires FRED_API_KEY environment variable for reliable data access. Degra
       } catch (err) {
         return formatToolError(err);
       } finally {
-        clearTimeout(timeoutId);
+        controller.cleanup();
       }
     },
   );

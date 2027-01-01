@@ -28,6 +28,7 @@ import {
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
+import { createRequestAbortScope } from "./shared/abortSignal.js";
 
 export interface RankResult {
   rank: number;
@@ -426,8 +427,10 @@ Override precedence: cert derives defaults, then explicit params override them.`
     },
     async (rawParams, ctx) => {
       const params = { ...rawParams, repdte: rawParams.repdte ?? getDefaultReportDate() };
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), ANALYSIS_TIMEOUT_MS);
+      const controller = createRequestAbortScope(
+        ctx.mcpReq.signal,
+        ANALYSIS_TIMEOUT_MS,
+      );
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
@@ -823,7 +826,7 @@ Override precedence: cert derives defaults, then explicit params override them.`
           structuredContent: output,
         };
       } catch (err) {
-        if (controller.signal.aborted) {
+        if (controller.timedOut()) {
           return formatToolError(
             new Error(
               `Peer group analysis timed out after ${Math.floor(ANALYSIS_TIMEOUT_MS / 1000)} seconds. ` +
@@ -833,7 +836,7 @@ Override precedence: cert derives defaults, then explicit params override them.`
         }
         return formatToolError(err);
       } finally {
-        clearTimeout(timeoutId);
+        controller.cleanup();
       }
     },
   );

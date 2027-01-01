@@ -486,14 +486,19 @@ export function buildTruncationWarning(
 
 async function fetchRecordsForRepdte(
   repdte: string,
+  signal?: AbortSignal,
 ): Promise<{ records: FinancialRecord[]; total: number; truncationWarning: string | null }> {
-  const response = await queryEndpoint(ENDPOINTS.FINANCIALS, {
-    filters: `REPDTE:${repdte}`,
-    fields: QBP_LITE_FIELDS,
-    limit: QBP_LITE_FETCH_LIMIT,
-    sort_by: "CERT",
-    sort_order: "ASC",
-  });
+  const response = await queryEndpoint(
+    ENDPOINTS.FINANCIALS,
+    {
+      filters: `REPDTE:${repdte}`,
+      fields: QBP_LITE_FIELDS,
+      limit: QBP_LITE_FETCH_LIMIT,
+      sort_by: "CERT",
+      sort_order: "ASC",
+    },
+    { signal },
+  );
   const records = extractRecords(response);
   return {
     records,
@@ -506,16 +511,26 @@ async function fetchRecordsForRepdte(
   };
 }
 
-async function hasFinancialData(repdte: string): Promise<boolean> {
-  const response = await queryEndpoint(ENDPOINTS.FINANCIALS, {
-    filters: `REPDTE:${repdte}`,
-    fields: "CERT,REPDTE",
-    limit: 1,
-  });
+async function hasFinancialData(
+  repdte: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const response = await queryEndpoint(
+    ENDPOINTS.FINANCIALS,
+    {
+      filters: `REPDTE:${repdte}`,
+      fields: "CERT,REPDTE",
+      limit: 1,
+    },
+    { signal },
+  );
   return response.meta.total > 0;
 }
 
-async function resolveReportDate(params: QbpLiteParams): Promise<string> {
+async function resolveReportDate(
+  params: QbpLiteParams,
+  signal?: AbortSignal,
+): Promise<string> {
   if (params.repdte) {
     const validationError = validateQuarterEndDate(params.repdte, "repdte");
     if (validationError) {
@@ -526,7 +541,7 @@ async function resolveReportDate(params: QbpLiteParams): Promise<string> {
 
   const candidates = [getDefaultReportDate(), ...getPriorQuarterDates(getDefaultReportDate(), 7)];
   for (const candidate of candidates) {
-    if (await hasFinancialData(candidate)) {
+    if (await hasFinancialData(candidate, signal)) {
       return candidate;
     }
   }
@@ -534,10 +549,14 @@ async function resolveReportDate(params: QbpLiteParams): Promise<string> {
   throw new Error("No BankFind financial data found in the latest eight expected reporting quarters.");
 }
 
-export async function buildQbpLiteData(params: QbpLiteParams) {
+export async function buildQbpLiteData(
+  params: QbpLiteParams,
+  options: { signal?: AbortSignal } = {},
+) {
+  const { signal } = options;
   const trendQuarters = params.trend_quarters ?? 20;
   const includeCommunityBanks = params.include_community_banks ?? true;
-  const repdte = await resolveReportDate(params);
+  const repdte = await resolveReportDate(params, signal);
   const priorQuarterRepdte = getPriorQuarterDates(repdte, 1)[0];
   const yearAgoRepdte = getReportDateOneYearPrior(repdte);
   const trendDates = [...getPriorQuarterDates(repdte, trendQuarters - 1)].reverse();
@@ -552,7 +571,7 @@ export async function buildQbpLiteData(params: QbpLiteParams) {
   // historical query exceeds it, the tool warns instead of silently treating
   // the partial aggregate as complete.
   await mapWithConcurrency(requiredDates, 4, async (date) => {
-    const { records, truncationWarning } = await fetchRecordsForRepdte(date);
+    const { records, truncationWarning } = await fetchRecordsForRepdte(date, signal);
     recordsByDate.set(date, records);
     if (records.length === 0) {
       warnings.push(`No financial records found for REPDTE ${date}.`);
@@ -709,9 +728,11 @@ export function registerQbpLiteTools(server: McpServer): void {
         openWorldHint: true,
       },
     },
-    async (params) => {
+    async (params, ctx) => {
       try {
-        const data = await buildQbpLiteData(params);
+        const data = await buildQbpLiteData(params, {
+          signal: ctx.mcpReq.signal,
+        });
         return {
           content: [{ type: "text", text: formatQbpLiteText(data) }],
           structuredContent: data,

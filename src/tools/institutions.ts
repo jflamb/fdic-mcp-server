@@ -33,9 +33,11 @@ export function registerInstitutionTools(server: McpServer): void {
         openWorldHint: true,
       },
     },
-    async (params) => {
+    async (params, ctx) => {
       try {
-        const response = await queryEndpoint(ENDPOINTS.INSTITUTIONS, params);
+        const response = await queryEndpoint(ENDPOINTS.INSTITUTIONS, params, {
+          signal: ctx.mcpReq.signal,
+        });
         const records = extractRecords(response);
         const pagination = buildPaginationInfo(
           response.meta.total,
@@ -83,13 +85,17 @@ export function registerInstitutionTools(server: McpServer): void {
         openWorldHint: false,
       },
     },
-    async ({ cert, fields }) => {
+    async ({ cert, fields }, ctx) => {
       try {
-        const response = await queryEndpoint(ENDPOINTS.INSTITUTIONS, {
-          filters: `CERT:${cert}`,
-          fields,
-          limit: 1,
-        });
+        const response = await queryEndpoint(
+          ENDPOINTS.INSTITUTIONS,
+          {
+            filters: `CERT:${cert}`,
+            fields,
+            limit: 1,
+          },
+          { signal: ctx.mcpReq.signal },
+        );
         const records = extractRecords(response);
         if (records.length === 0) {
           const output = {
