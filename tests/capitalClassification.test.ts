@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   classifyCapital,
   PCA_THRESHOLDS,
-  type CapitalClassification,
 } from "../src/tools/shared/capitalClassification.js";
 
 describe("classifyCapital", () => {

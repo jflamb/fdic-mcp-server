@@ -565,10 +565,11 @@ describe("HTTP MCP server", () => {
   });
 
   it("rejects mismatched method and tool headers before calling the FDIC API", async () => {
-    for (const headers of [
+    const headerCases: Array<Record<string, string>> = [
       { "mcp-method": "tools/list" },
       { "mcp-name": "different_tool" },
-    ]) {
+    ];
+    for (const headers of headerCases) {
       const response = await mcpRequest(createApp(), {
         jsonrpc: "2.0", id: 102, method: "tools/call",
         params: { name: "fdic_search_institutions", arguments: {} },
@@ -2498,8 +2499,8 @@ describe("HTTP MCP server", () => {
             callback();
           }
         });
-        return 0 as ReturnType<typeof setTimeout>;
-      }) as typeof setTimeout);
+        return 0 as unknown as ReturnType<typeof setTimeout>;
+      }) as unknown as typeof setTimeout);
 
     getMock.mockImplementation(
       (_url: string, config?: { signal?: AbortSignal }) =>
