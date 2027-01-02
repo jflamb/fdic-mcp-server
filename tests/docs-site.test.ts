@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import {
+  formatReleaseDate,
   sanitizeReleaseBody,
   summarizeReleaseBody,
 } from "../scripts/generate-docs-release-data.mjs";
@@ -274,6 +275,32 @@ describe("docs site review v2 follow-up", () => {
     expect(pagesWorkflow).toContain("needs: check");
     expect(pagesWorkflow).toContain("needs.check.outputs.should_deploy == 'true'");
     expect(pagesWorkflow).toContain("needs.build.result == 'success'");
+  });
+
+  it("dates releases in Eastern time so evening releases keep their day", () => {
+    expect(formatReleaseDate("2027-01-02T02:08:50Z")).toBe("January 1, 2027");
+    expect(formatReleaseDate("2026-09-18T15:58:32Z")).toBe("September 18, 2026");
+    expect(formatReleaseDate(null)).toBeNull();
+    expect(readRepoFile("docs/release-notes/index.md")).toContain("release.published_date");
+  });
+
+  it("documents setup steps that work against the server's defaults", () => {
+    const clients = readRepoFile("docs/clients.md");
+    const jsonBlocks = [...clients.matchAll(/```json\n([\s\S]*?)```/g)].map(
+      (match) => JSON.parse(match[1]) as { mcpServers: Record<string, Record<string, unknown>> },
+    );
+
+    // Claude Code skips a `url` entry that has no `type`.
+    for (const server of jsonBlocks.flatMap((block) => Object.values(block.mcpServers))) {
+      if ("url" in server) expect(server.type).toBe("http");
+    }
+
+    // The server rejects tunneled hostnames unless ALLOWED_HOSTS names them.
+    for (const doc of [clients, readRepoFile("docs/troubleshooting.md")]) {
+      for (const line of doc.split("\n").filter((value) => /TRANSPORT=http.*(node|fdic-mcp-server)/.test(value))) {
+        expect(line).toMatch(/ALLOWED_HOSTS="<your-/);
+      }
+    }
   });
 
   it("sanitizes duplicate headings and leaked Dependabot HTML from release note bodies", () => {

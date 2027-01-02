@@ -1,8 +1,8 @@
 ---
 title: "Failure Forensics"
 nav_group: skills
-kicker: Skill
-summary: A Claude Code skill that reconstructs the pre-failure timeline for a failed institution and identifies public-data warning signals.
+kicker: Workflow
+summary: Reconstruct the pre-failure timeline for a failed institution and find the earliest public warning signals.
 breadcrumbs:
   - title: Overview
     url: /
@@ -10,9 +10,17 @@ breadcrumbs:
     url: /skills/
 ---
 
-The `/fdic-failure-forensics` command reconstructs the pre-failure financial timeline for a single failed FDIC-insured institution, identifies the earliest visible warning signals from public data, and explains likely drivers of deterioration.
+Failure Forensics reconstructs the pre-failure financial timeline for a single failed FDIC-insured institution, identifies the earliest visible warning signals from public data, and explains likely drivers of deterioration.
 
-This slash command is a **Claude Code skill** packaged with the plugin. If you are using another prompt-capable MCP client, invoke the matching `failure_forensics` MCP Prompt (or use the generated adapters in `adapters/` or call `fdic_get_institution_failure`, `fdic_search_financials`, `fdic_detect_risk_signals`, and `fdic_analyze_bank_health` directly) — see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
+## How to Run It
+
+| Client | How to run it |
+|--------|---------------|
+| Any client that supports MCP prompts | Choose the `failure_forensics` prompt |
+| Claude Code with the [plugin]({{ '/clients/#claude-code' | relative_url }}) | `/fdic-failure-forensics` |
+| Any other MCP client | Describe the report you want, or ask for the [tools listed below](#under-the-hood) |
+
+The rest of this page describes the `/fdic-failure-forensics` version. The MCP prompt is shorter: it takes fewer inputs and may call different tools. It looks back 12 quarters by default, not 8.
 
 ## When to Use It
 
@@ -78,7 +86,7 @@ The Likely Failure Drivers section tags every analytical statement:
 
 ## Key Caveats
 
-- **Failed institutions only**: The skill requires a confirmed FDIC failure record. It will not run for active institutions.
+- **Failed institutions only**: The workflow requires a confirmed FDIC failure record. It will not run for active institutions.
 - **Temporal gap**: There is always a gap between the last quarterly Call Report and the actual failure date. Events in that gap (bank runs, emergency actions) are not captured in the financial timeline.
 - **Quarterly data basis**: The financial timeline uses quarterly Call Report data (`REPDTE`). Dollar amounts are in thousands.
 - **Publication lag**: Some data may have been published after the failure, but it reflects the institution's reported position at quarter-end.
@@ -87,7 +95,7 @@ The Likely Failure Drivers section tags every analytical statement:
 
 ## Under the Hood
 
-The skill orchestrates these MCP tools:
+The workflow orchestrates these MCP tools:
 
 | Tool | Purpose |
 |------|---------|
@@ -101,4 +109,4 @@ The skill orchestrates these MCP tools:
 | `fdic_analyze_credit_concentration` | Credit concentration when deterioration implicates credit risk |
 | `fdic_regional_context` | Macro/regional economic backdrop during the pre-failure period |
 
-Hard-dependency tools (institution search, failure record, financials, risk signals) must succeed or the skill stops. Soft-dependency tools (health assessment, structural history, regional context) degrade gracefully. Context tools (funding profile, credit concentration) are invoked only when the deterioration pattern implicates those domains.
+Hard-dependency tools (institution search, failure record, financials, risk signals) must succeed or the workflow stops. Soft-dependency tools (health assessment, structural history, regional context) degrade gracefully. Context tools (funding profile, credit concentration) are invoked only when the deterioration pattern implicates those domains.

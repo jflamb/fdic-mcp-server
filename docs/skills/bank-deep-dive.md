@@ -1,8 +1,8 @@
 ---
 title: "Bank Deep Dive"
 nav_group: skills
-kicker: Skill
-summary: A Claude Code skill that chains nine MCP tools into a comprehensive ten-section report for a single FDIC-insured institution.
+kicker: Workflow
+summary: A ten-section report on one FDIC-insured institution, built from nine MCP tools.
 breadcrumbs:
   - title: Overview
     url: /
@@ -10,15 +10,23 @@ breadcrumbs:
     url: /skills/
 ---
 
-The `/fdic-bank-deep-dive` command produces a comprehensive single-institution report by chaining nine MCP tools into ten structured sections. It works for both active and inactive (failed or merged) institutions.
+Bank Deep Dive produces a comprehensive single-institution report by combining nine MCP tools into ten structured sections. It works for both active and inactive (failed or merged) institutions.
 
-This slash command is a **Claude Code skill** packaged with the plugin. If you are using another prompt-capable MCP client, invoke the matching `bank_deep_dive` MCP Prompt (or prompt the individual MCP tools directly) — see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
+## How to Run It
+
+| Client | How to run it |
+|--------|---------------|
+| Any client that supports MCP prompts | Choose the `bank_deep_dive` prompt |
+| Claude Code with the [plugin]({{ '/clients/#claude-code' | relative_url }}) | `/fdic-bank-deep-dive` |
+| Any other MCP client | Describe the report you want, or ask for the [tools listed below](#under-the-hood) |
+
+The rest of this page describes the `/fdic-bank-deep-dive` version. The MCP prompt is shorter: it takes fewer inputs and may call different tools. For an inactive bank, give the prompt a report date; it doesn't find the last reported quarter for you.
 
 ## When to Use It
 
 - You want a full-picture assessment of one institution without constructing a multi-step prompt.
 - You need a structured report covering health, financials, peers, credit, funding, securities, franchise, and economic context.
-- You are analyzing an inactive institution and want the skill to automatically scope to the last reported quarter.
+- You are analyzing an inactive institution and want the workflow to automatically scope to the last reported quarter.
 
 ## When Not to Use It
 
@@ -65,22 +73,22 @@ A ten-section narrative report:
 | 9. Economic Context | State and national unemployment, federal funds rate, rate environment classification |
 | 10. Summary | Key findings, strengths, concerns, and recommended follow-up areas |
 
-If data for a section is unavailable, the skill narrates the gap rather than omitting the section.
+If data for a section is unavailable, the workflow narrates the gap rather than omitting the section.
 
-At the end, the skill offers to save the report to a file.
+At the end, the workflow offers to save the report to a file.
 
 ## Key Caveats
 
 - **Quarterly data basis**: Most sections use quarterly Call Report data identified by `REPDTE`. The franchise section uses annual Summary of Deposits data (as of June 30). The report states the date basis for each section.
 - **Dollar amounts**: FDIC financials are in thousands of dollars unless otherwise noted.
-- **Publication lag**: FDIC data becomes available approximately 90 days after the quarter-end date. The skill warns if the effective report date is more than 120 days old.
-- **Inactive institutions**: The skill automatically detects inactive status and scopes the analysis to the institution's last reported quarter. SOD data may not be available for institutions that ceased reporting before the most recent June 30.
+- **Publication lag**: FDIC data becomes available approximately 90 days after the quarter-end date. The workflow warns if the effective report date is more than 120 days old.
+- **Inactive institutions**: The workflow automatically detects inactive status and scopes the analysis to the institution's last reported quarter. SOD data may not be available for institutions that ceased reporting before the most recent June 30.
 - **Proxy, not regulatory**: Health assessments are public-data analytical proxies, not official CAMELS ratings. Management (M) is inferred from patterns, not from examination findings. Sensitivity (S) uses proxy metrics (NIM trend, securities concentration).
-- **Peer group size**: If fewer than 10 peers match the auto-derived criteria, the skill widens the asset band and notes the expanded peer set.
+- **Peer group size**: If fewer than 10 peers match the auto-derived criteria, the report says the peer comparison is limited.
 
 ## Under the Hood
 
-The skill orchestrates these MCP tools:
+The workflow orchestrates these MCP tools:
 
 | Tool | Purpose |
 |------|---------|
@@ -94,4 +102,4 @@ The skill orchestrates these MCP tools:
 | `fdic_franchise_footprint` | Branch network and deposit distribution by market |
 | `fdic_regional_context` | Macro/regional economic backdrop |
 
-Tools are categorized by dependency tier. Hard-dependency tools (institution lookup, health assessment) must succeed or the skill stops. Soft-dependency tools (peer benchmarking, regional context) degrade gracefully — the section notes the gap. Context tools (franchise, securities) are silently omitted if unavailable.
+Institution lookup, health assessment, and the UBPR ratio report must succeed or the workflow stops. If any other tool fails or returns no data, its section stays in the report and says what is missing.

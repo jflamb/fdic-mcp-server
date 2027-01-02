@@ -1,18 +1,16 @@
 ---
-title: Claude Code Skills
+title: Skills and Workflows
 nav_group: skills
 kicker: Skills
-summary: Guided analyst workflows packaged as Claude Code slash-command skills, with matching MCP Prompts for other clients.
+summary: Four guided workflows that combine FDIC tools into structured reports, and how to run them in your client.
 breadcrumbs:
   - title: Overview
     url: /
 ---
 
-The Claude Code slash-command skills (`/fdic-*`) run inside **Claude Code** via the repository plugin, chaining multiple MCP tools into structured, multi-section reports with consistent formatting and built-in caveats.
+Each workflow combines several MCP tools into one structured report with consistent sections and built-in caveats.
 
-**Not using Claude Code?** The server also exposes all four workflows as native **MCP Prompts** (`bank_deep_dive`, `examiner_overlay`, `portfolio_surveillance`, `failure_forensics`) for any prompt-capable MCP client, and the repository includes generated multi-platform adapters under `adapters/` (OpenAI, Gemini, Claude, and Codex). You can also prompt the [MCP tools directly]({{ '/tool-reference/' | relative_url }}) — see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}) for guidance.
-
-## Available Skills
+## Available Workflows
 
 <div class="card-grid">
   <a class="card" href="{{ '/skills/bank-deep-dive/' | relative_url }}">
@@ -37,37 +35,28 @@ The Claude Code slash-command skills (`/fdic-*`) run inside **Claude Code** via 
   </a>
 </div>
 
-## Skills vs MCP Prompts vs MCP Tools
+## Run a Workflow in Your Client
 
-| | MCP Tools | MCP Prompts | Claude Code Skills |
-|---|---|---|---|
-| **Works in** | Any MCP client | Prompt-capable MCP clients | Claude Code (with plugin) |
-| **Invoked by** | Natural-language prompts | Prompt picker (`bank_deep_dive`, etc.) | Slash commands (`/fdic-bank-deep-dive`) |
-| **Output** | Single tool response | Multi-tool workflow prompt | Multi-section structured report |
-| **Scope** | One dataset or analysis at a time | Guided multi-tool workflow | Chains multiple tools with rigid section templates |
-| **Stability** | Stable tool contracts | Stable prompt arguments | Evolving conversational workflows |
-| **Setup** | MCP server connection | MCP server connection (`prompts` profile) | Plugin install (MCP server + slash commands) |
+| Client | How to run it |
+|--------|---------------|
+| Any client that supports MCP prompts | Choose `bank_deep_dive`, `examiner_overlay`, `portfolio_surveillance`, or `failure_forensics` from the prompt picker |
+| Claude Code | [Install the plugin]({{ '/clients/#claude-code' | relative_url }}), then run `/fdic-bank-deep-dive`, `/fdic-examiner-overlay`, `/fdic-portfolio-surveillance`, or `/fdic-failure-forensics` |
+| Codex | [Install the plugin]({{ '/clients/#codex' | relative_url }}), then describe the report you want. The plugin adds the tools and conventions skill, but not the workflows yet |
+| Any other MCP client | Describe the report you want. Each workflow page lists the tools to ask for |
 
-## Installing Skills
+The plugin workflows follow a fixed report template with set inputs, tool calls, and fallbacks. The MCP prompts are shorter versions: they take fewer inputs, may call different tools, and leave the layout to the model. Any client connected to the server with the default settings has the prompts, including a manual setup without the plugin.
 
-Skills are installed alongside the MCP server through the Claude Code plugin system:
-
-```text
-/plugin marketplace add jflamb/fdic-mcp-server
-/plugin install fdic-mcp-server@fdic-mcp-server
-```
-
-See [Client Setup]({{ '/clients/' | relative_url }}) for details. Manual MCP server setup (without the plugin) gives you MCP tools only, not skills.
+The repository also has versions of Failure Forensics and Portfolio Surveillance for OpenAI and Gemini in [`adapters/`](https://github.com/jflamb/fdic-mcp-server/tree/main/adapters).
 
 ## Data Basis and Limitations
 
-All skills derive their analysis from public FDIC BankFind data:
+All workflows derive their analysis from public FDIC BankFind data:
 
 - **Quarterly data** (Call Reports): financials, demographics, health assessments. Identified by `REPDTE` in `YYYYMMDD` format (quarter-end dates: `0331`, `0630`, `0930`, `1231`).
 - **Annual data** (Summary of Deposits): branch-level deposits as of June 30 each year.
 - **Dollar amounts** are in thousands unless otherwise noted.
 - **Publication lag**: FDIC data is typically available approximately 90 days after the quarter-end reporting date.
 
-Skills produce analytical assessments based on public data. They are **not** official regulatory CAMELS ratings, confidential supervisory conclusions, or investment advice. Skills cannot observe liquidity runs, off-balance-sheet exposures, market sentiment, or confidential supervisory findings.
+Workflows produce analytical assessments based on public data. They are **not** official regulatory CAMELS ratings, confidential supervisory conclusions, or investment advice. Workflows cannot observe liquidity runs, off-balance-sheet exposures, market sentiment, or confidential supervisory findings.
 
-Each skill report includes a caveats section that states the data date basis, identifies gaps, and distinguishes observed findings from inferred conclusions.
+Each report includes a caveats section that states the data date basis, identifies gaps, and distinguishes observed findings from inferred conclusions.

@@ -101,18 +101,26 @@ const enhanceTables = () => {
 
 const getHeadingText = (heading) => heading.textContent?.trim() ?? "";
 
+// Release notes render each release separately, so headings such as "Bug Fixes" repeat an id.
 const ensureHeadingIds = (headings) => {
-  const seen = new Map();
+  const taken = new Set(headings.map((heading) => heading.id).filter(Boolean));
+  const kept = new Set();
 
   headings.forEach((heading) => {
-    if (heading.id) {
+    if (heading.id && !kept.has(heading.id)) {
+      kept.add(heading.id);
       return;
     }
 
-    const baseId = slugify(getHeadingText(heading)) || "section";
-    const count = seen.get(baseId) ?? 0;
-    seen.set(baseId, count + 1);
-    heading.id = count === 0 ? baseId : `${baseId}-${count + 1}`;
+    const baseId = heading.id || slugify(getHeadingText(heading)) || "section";
+    let id = baseId;
+    for (let suffix = 2; taken.has(id); suffix += 1) {
+      id = `${baseId}-${suffix}`;
+    }
+
+    taken.add(id);
+    kept.add(id);
+    heading.id = id;
   });
 };
 

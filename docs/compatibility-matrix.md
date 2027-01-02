@@ -17,8 +17,9 @@ Last reviewed: January 1, 2027.
 | Host | Local Stdio | Remote HTTP | Support | Notes |
 |------|:-----------:|:-----------:|:-------:|-------|
 | Claude Code | ✓ | ✓ | Good | Plugin installs local stdio server and slash-command workflows; self-hosted HTTP also supported |
+| Codex | ✓ | ✓ | Good | The same plugin installs the local stdio server and FDIC conventions skill |
 | Claude Desktop | ✓ | ✓ | Good | Use local stdio; remote requires your own endpoint |
-| ChatGPT Developer Mode | ✗ | ✓ | Good | Requires reachable HTTPS MCP endpoint |
+| ChatGPT | ✗ | ✓ | Good | Requires reachable HTTPS MCP endpoint |
 | Gemini CLI | ✓ | ✓ | Good | Local trust settings can block startup |
 | GitHub Copilot CLI | ✓ | — | Good | Local config is straightforward |
 | Other MCP hosts | — | — | Best effort | Validate transport support before relying on the server |
@@ -41,13 +42,19 @@ Modern HTTP requests carry protocol metadata individually and do not require `MC
 - Install via the repository plugin to get the local stdio MCP server (`FDIC_MCP_PROFILE=core,analysis,chatgpt-aliases,prompts,resources`) plus slash-command workflows
 - Manual stdio (`claude mcp add fdic -- npx -y fdic-mcp-server`) and self-hosted Streamable HTTP (`--transport http`) are also supported
 
+### Codex
+
+- Install the repository plugin to get the local stdio MCP server and the FDIC conventions skill
+- The guided workflows are not in the Codex plugin yet
+- Manual stdio (`codex mcp add fdic -- npx -y fdic-mcp-server`) and self-hosted Streamable HTTP (`--url`) are also supported
+
 ### Claude Desktop
 
 - Use local stdio
 - Remote connector setup requires your own reachable HTTPS endpoint
 - Remote connectors are added from `Settings -> Connectors`
 
-### ChatGPT Developer Mode
+### ChatGPT
 
 - Requires a remote HTTPS Streamable HTTP endpoint (`POST /mcp`); legacy HTTP+SSE is deprecated in MCP `2026-07-28` and unsupported by this server
 - Local binaries are not enough unless exposed through a reachable HTTPS endpoint
