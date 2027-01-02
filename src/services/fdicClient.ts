@@ -165,12 +165,18 @@ function isTimeout(err: AxiosError): boolean {
 function isNetworkFailure(err: AxiosError): boolean {
   // With a 200 response, the connection dropped partway through the body.
   if (err.response && err.response.status !== 200) return false;
-  // Node's built-in proxy support was refused a tunnel. Only a status like 407 is permanent.
-  if (err.code === "ERR_PROXY_TUNNEL") {
-    const status = (err.cause as { statusCode?: number } | undefined)?.statusCode;
-    return status === undefined || RETRYABLE_STATUSES.has(status);
-  }
   return NETWORK_ERROR_CODES.has(err.code ?? "") || err.message === "stream has been aborted";
+}
+
+/**
+ * The message for a proxy that did not open a connection, with Node's built-in proxy
+ * support. It leaves out the proxy's own text, which could be mistaken for another error.
+ */
+function describeTunnelFailure(err: AxiosError): string {
+  const status = (err.cause as { statusCode?: number } | undefined)?.statusCode;
+  const temporary = RETRYABLE_STATUSES.has(status ?? 0) || err.message.includes("ended unexpectedly");
+  const outcome = temporary ? "could not be reached" : "request failed";
+  return `FDIC API ${outcome}: the proxy did not open a connection${status ? ` (HTTP ${status})` : ""}.`;
 }
 
 function parseRetryAfterMs(header: unknown): number {
@@ -336,6 +342,8 @@ export async function queryEndpoint(
           throw new Error(
             "FDIC API server error. The service may be temporarily unavailable. Try again later.",
           );
+        } else if (err.code === "ERR_PROXY_TUNNEL") {
+          throw new Error(describeTunnelFailure(err));
         } else if (isTimeout(err)) {
           throw new Error("FDIC API request timed out. Try again later.");
         } else if (isNetworkFailure(err)) {

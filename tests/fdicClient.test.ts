@@ -508,16 +508,20 @@ describe("fdicClient", () => {
   });
 
   it.each([
-    { statusCode: 500, retryable: true },
-    { statusCode: undefined, retryable: true }, // disconnected before answering
-    { statusCode: 407, retryable: false },
-  ])("marks a tunnel refused with $statusCode as retryable: $retryable", async ({ statusCode, retryable }) => {
+    { text: "HTTP/1.1 500 Internal Server Error", statusCode: 500, code: "FDIC_UPSTREAM_ERROR" },
+    { text: "HTTP/1.1 429 Rate Limit Exceeded", statusCode: 429, code: "FDIC_UPSTREAM_ERROR" },
+    { text: "Connection to establish proxy tunnel ended unexpectedly", code: "FDIC_UPSTREAM_ERROR" },
+    { text: "HTTP/1.1 407 Proxy Authentication Required (timed out)", statusCode: 407, code: "FDIC_UNKNOWN" },
+    { text: "Proxy response headers exceeded 16384 bytes", code: "FDIC_UNKNOWN" },
+  ])("labels a proxy refusal by its status: $text", async ({ text, statusCode, code }) => {
     getMock.mockRejectedValue(
-      Object.assign(createMockAxiosError("Failed to establish tunnel"), { code: "ERR_PROXY_TUNNEL", cause: { statusCode } }),
+      Object.assign(createMockAxiosError(text), { code: "ERR_PROXY_TUNNEL", cause: { statusCode } }),
     );
     const error = await queryEndpoint("institutions", {}, { retry: false }).catch((err: unknown) => err);
-    expect(formatToolError(error).structuredContent.retryable).toBe(retryable);
-    expect(getMock).toHaveBeenCalledTimes(1);
+    expect(formatToolError(error).structuredContent).toMatchObject({
+      code,
+      retryable: code === "FDIC_UPSTREAM_ERROR",
+    });
   });
 
   it("reports a cancellation during a retry as canceled, not timed out", async () => {
