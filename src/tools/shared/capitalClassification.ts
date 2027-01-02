@@ -1,4 +1,4 @@
-import { cet1MeasureExists } from "./capitalRatios.js";
+import { cet1MeasureExists, qualifiesUnderCblr } from "./capitalRatios.js";
 
 export type CapitalCategory =
   | "well_capitalized"
@@ -34,20 +34,6 @@ export const PCA_THRESHOLDS_PRE_2015 = {
   adequately_capitalized: { totalRiskBased: 8.0, tier1RiskBased: 4.0, cet1: 0, leverage: 4.0 },
   significantly_undercapitalized: { totalRiskBased: 6.0, tier1RiskBased: 3.0, cet1: 0, leverage: 3.0 },
 } as const;
-
-/**
- * 12 CFR 324.12: a bank that elected the community bank leverage ratio (CBLR)
- * counts as well capitalized while its leverage ratio is above the grace-period
- * floor. Public data does not show how long a bank has been in its grace period,
- * so the time limit is not applied.
- */
-export function cblrFloorPct(repdte?: string): number {
-  if (repdte === undefined || repdte >= "20260701") return 7.0;
-  if (repdte >= "20220101") return 8.0;
-  if (repdte >= "20210101") return 7.5;
-  if (repdte >= "20200401") return 7.0;
-  return 8.0;
-}
 
 const CATEGORY_LABELS: Record<CapitalCategory, string> = {
   well_capitalized: "Well Capitalized",
@@ -125,11 +111,7 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
   }
 
   // CBLR banks report only the leverage ratio, which stands in for all four.
-  if (
-    ratios.usesCblr &&
-    ratios.tier1LeveragePct !== null &&
-    ratios.tier1LeveragePct > cblrFloorPct(ratios.repdte)
-  ) {
+  if (ratios.usesCblr && qualifiesUnderCblr(ratios.tier1LeveragePct, ratios.repdte)) {
     return {
       category: "well_capitalized",
       label: CATEGORY_LABELS.well_capitalized,

@@ -37,6 +37,24 @@ export function cet1MeasureExists(repdte: unknown): boolean {
   return repdte === undefined || repdte === null || String(repdte) >= "20150101";
 }
 
+/**
+ * 12 CFR 324.12: a bank that elected the community bank leverage ratio (CBLR)
+ * counts as well capitalized while its leverage ratio is above the grace-period
+ * floor. Public data does not show how long a bank has been in its grace period,
+ * so the time limit is not applied.
+ */
+export function qualifiesUnderCblr(
+  leveragePct: number | null,
+  repdte?: string,
+): boolean {
+  if (leveragePct === null) return false;
+  if (repdte === undefined || repdte >= "20260701") return leveragePct > 7;
+  if (repdte >= "20220101") return leveragePct > 8;
+  if (repdte >= "20210101") return leveragePct > 7.5;
+  if (repdte >= "20200401") return leveragePct >= 7; // the temporary 2020 rule included 7%
+  return leveragePct > 8;
+}
+
 export interface CapitalRatioValue {
   value: number | null;
   fdicField?: string;

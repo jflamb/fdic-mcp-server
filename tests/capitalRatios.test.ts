@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeCamelsMetrics, scoreComponent } from "../src/tools/shared/camelsScoring.js";
 import { extractCapitalRatios } from "../src/tools/shared/capitalRatios.js";
+import { extractCanonicalMetrics } from "../src/tools/shared/metricNormalization.js";
 import { assembleProxyAssessment } from "../src/tools/shared/publicCamelsProxy.js";
 import { aggregateFinancialRecords } from "../src/tools/qbpLite.js";
 import { computeUbprRatios } from "../src/tools/shared/ubprRatios.js";
@@ -57,7 +58,6 @@ describe("capital ratios", () => {
     });
     expect(result.capital_classification.dataGaps.join()).toContain("community bank leverage ratio");
     expect(result.risk_signals.filter((s) => s.category === "capital")).toEqual([]);
-    expect(result.data_quality.gaps.join()).not.toMatch(/cet1|RiskBased/);
     expect(scoreComponent("C", computeCamelsMetrics(CBLR_BANK)).flags).toEqual([]);
   });
 
@@ -80,6 +80,15 @@ describe("capital ratios", () => {
     expect(erosion?.message).toMatch(/^Tier 1 leverage ratio declined 3\.00pp/);
   });
 
+  it("counts risk-based ratios as data gaps only when the bank owes them", () => {
+    const capitalGaps = (RBC1AAJ: number) =>
+      extractCanonicalMetrics({ ...CBLR_BANK, RBC1AAJ }).dataGaps
+        .map((g) => g.metric)
+        .filter((m) => ["cet1RatioPct", "tier1RiskBasedPct", "totalRiskBasedPct"].includes(m));
+    expect(capitalGaps(10)).toEqual([]);
+    expect(capitalGaps(7)).toHaveLength(3);
+  });
+
   it("uses the CBLR floor in force at the report date", () => {
     const at = (repdte: string, leverage: number) =>
       assess({ ...CBLR_BANK, REPDTE: repdte, RBC1AAJ: leverage }).capital_classification.category;
@@ -87,7 +96,8 @@ describe("capital ratios", () => {
     expect(at("20250630", 7.8)).toBe("indeterminate");
     expect(at("20211231", 7.8)).toBe("well_capitalized");
     expect(at("20211231", 7.12)).toBe("indeterminate");
-    expect(at("20200630", 7.12)).toBe("well_capitalized");
+    expect(at("20200630", 7)).toBe("well_capitalized");
+    expect(at("20200630", 6.99)).toBe("indeterminate");
   });
 
   it("reads a CET1 amount of 0 against real risk-weighted assets as 0%", () => {

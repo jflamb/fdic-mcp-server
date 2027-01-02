@@ -2,6 +2,7 @@ import { asNumber } from "./queryUtils.js";
 import {
   CAPITAL_RATIO_FIELDS,
   extractCapitalRatios,
+  qualifiesUnderCblr,
   type CapitalRatioValue,
 } from "./capitalRatios.js";
 import type { CamelsMetrics } from "./camelsScoring.js";
@@ -303,9 +304,10 @@ export function extractCanonicalMetrics(
   };
 
   // Record data gaps for any metric that ended up null
-  // CBLR banks are not required to report these, so they are not gaps.
+  // Qualifying CBLR banks are not required to report these, so they are not gaps.
+  const repdte = raw.REPDTE === undefined || raw.REPDTE === null ? undefined : String(raw.REPDTE);
   const notApplicable = new Set<string>(
-    capital.usesCblr ? ["cet1RatioPct", "tier1RiskBasedPct", "totalRiskBasedPct"] : [],
+    capital.usesCblr && qualifiesUnderCblr(capital.leverage.value, repdte) ? ["cet1RatioPct", "tier1RiskBasedPct", "totalRiskBasedPct"] : [],
   );
   for (const [key, value] of Object.entries(metrics)) {
     if (notApplicable.has(key)) continue;
