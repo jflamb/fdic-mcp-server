@@ -1,5 +1,13 @@
 import { asNumber } from "./queryUtils.js";
-import type { CamelsMetrics } from "./camelsScoring.js";
+import {
+  CAPITAL_RATIO_FIELDS,
+  cet1MeasureExists,
+  extractCapitalRatios,
+  qualifiesUnderCblr,
+  type CapitalRatioValue,
+} from "./capitalRatios.js";
+import { brokeredDepositShare, withoutPlaceholderRatios } from "./financialMetrics.js";
+import { reserveCoverage, type CamelsMetrics } from "./camelsScoring.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -78,10 +86,7 @@ export const CANONICAL_FIELDS = [
   "EQTOT",
   "EQV",
   "NETINC",
-  "IDT1CER",
-  "IDT1RWAJR",
-  "RBCT1J",
-  "RBCRWAJ",
+  ...CAPITAL_RATIO_FIELDS,
   "ROA",
   "ROAPTX",
   "ROE",
@@ -94,7 +99,7 @@ export const CANONICAL_FIELDS = [
   "LNLSDEPR",
   "DEPDASTR",
   "COREDEP",
-  "BROR",
+  "BRO",
   "CHBALR",
   "NCLNLSR",
   "NTLNLSR",
@@ -115,10 +120,6 @@ export const CANONICAL_FIELDS = [
 // is missing from a record, the extractor tries aliases in order.
 
 export const FIELD_ALIASES: Record<string, string[]> = {
-  IDT1CER: ["REPTE9"],         // Tier 1 leverage ratio
-  IDT1RWAJR: ["REPTE4"],      // Tier 1 risk-based ratio
-  RBCT1J: ["T1CETEFAJR"],     // CET1 ratio
-  RBCRWAJ: ["REPTE3"],        // Total risk-based capital ratio
   ROA: ["ROAQ"],              // Return on assets (quarterly variant)
   NIMY: ["NIM"],              // Net interest margin
   EEFFR: ["EFFICR"],          // Efficiency ratio
@@ -143,8 +144,9 @@ function safeDivPct(
 // ---------------------------------------------------------------------------
 
 export function extractCanonicalMetrics(
-  raw: Record<string, unknown>,
+  rawFinancials: Record<string, unknown>,
 ): MetricExtractionResult {
+  const raw = withoutPlaceholderRatios(rawFinancials);
   const provenance: MetricProvenance = {};
   const dataGaps: DataGap[] = [];
 
@@ -194,6 +196,18 @@ export function extractCanonicalMetrics(
     return null;
   }
 
+  function capitalRatio(
+    metric: keyof CanonicalMetrics,
+    ratio: CapitalRatioValue,
+  ): number | null {
+    if (ratio.value !== null) {
+      provenance[metric] = ratio.formula
+        ? { source: "derived", formula: ratio.formula }
+        : { source: "direct", fdicField: ratio.fdicField };
+    }
+    return ratio.value;
+  }
+
   // Helper: derived-only metric
   function derived(
     metric: keyof CanonicalMetrics,
@@ -209,7 +223,6 @@ export function extractCanonicalMetrics(
 
   // Read raw amount fields for use in derivations
   const asset = asNumber(raw.ASSET);
-  const eqtot = asNumber(raw.EQTOT);
   const depdom = asNumber(raw.DEPDOM);
   const dep = asNumber(raw.DEP);
   const coredep = asNumber(raw.COREDEP);
@@ -217,6 +230,8 @@ export function extractCanonicalMetrics(
   const asstlt = asNumber(raw.ASSTLT);
   const voliab = asNumber(raw.VOLIAB);
   const othbrf = asNumber(raw.OTHBRF);
+
+  const capital = extractCapitalRatios(raw);
 
   const metrics: CanonicalMetrics = {
     // Amounts
@@ -227,16 +242,11 @@ export function extractCanonicalMetrics(
     netIncome: direct("netIncome", "NETINC"),
 
     // Capital
-    tier1LeveragePct: direct("tier1LeveragePct", "IDT1CER"),
-    cet1RatioPct: direct("cet1RatioPct", "RBCT1J"),
-    tier1RiskBasedPct: direct("tier1RiskBasedPct", "IDT1RWAJR"),
-    totalRiskBasedPct: direct("totalRiskBasedPct", "RBCRWAJ"),
-    equityCapitalRatioPct: directOrDerived(
-      "equityCapitalRatioPct",
-      "EQV",
-      () => safeDivPct(eqtot, asset),
-      "EQTOT / ASSET * 100",
-    ),
+    tier1LeveragePct: capitalRatio("tier1LeveragePct", capital.leverage),
+    cet1RatioPct: capitalRatio("cet1RatioPct", capital.cet1),
+    tier1RiskBasedPct: capitalRatio("tier1RiskBasedPct", capital.tier1RiskBased),
+    totalRiskBasedPct: capitalRatio("totalRiskBasedPct", capital.totalRiskBased),
+    equityCapitalRatioPct: capitalRatio("equityCapitalRatioPct", capital.equityToAssets),
 
     // Earnings
     roaPct: direct("roaPct", "ROA"),
@@ -263,13 +273,18 @@ export function extractCanonicalMetrics(
       () => safeDivPct(coredep, dep),
       "COREDEP / DEP * 100",
     ),
-    brokeredDepositsSharePct: direct("brokeredDepositsSharePct", "BROR"),
+    brokeredDepositsSharePct: derived(
+      "brokeredDepositsSharePct",
+      () => brokeredDepositShare(raw),
+      "BRO / DEP * 100",
+    ),
     cashAndDueToAssetsPct: direct("cashAndDueToAssetsPct", "CHBALR"),
 
     // Asset Quality
     noncurrentLoansPct: direct("noncurrentLoansPct", "NCLNLSR"),
     netChargeOffsPct: direct("netChargeOffsPct", "NTLNLSR"),
-    reserveCoveragePct: direct("reserveCoveragePct", "LNRESNCR"),
+    reserveCoveragePct:
+      reserveCoverage(raw) === null ? null : direct("reserveCoveragePct", "LNRESNCR"),
     noncurrentAssetsPct: direct("noncurrentAssetsPct", "NPERFV"),
     provisionToLoansPct: direct("provisionToLoansPct", "ELNATRY"),
 
@@ -297,7 +312,19 @@ export function extractCanonicalMetrics(
   };
 
   // Record data gaps for any metric that ended up null
+  const repdte = raw.REPDTE === undefined || raw.REPDTE === null ? undefined : String(raw.REPDTE);
+  const notApplicable = new Set<string>();
+  // Qualifying CBLR banks are not required to report these, so they are not gaps.
+  if (capital.usesCblr && qualifiesUnderCblr(capital.leverage.value, repdte)) {
+    for (const key of ["cet1RatioPct", "tier1RiskBasedPct", "totalRiskBasedPct"]) {
+      notApplicable.add(key);
+    }
+  }
+  if (!cet1MeasureExists(repdte)) notApplicable.add("cet1RatioPct");
+  // No noncurrent loans for reserves to cover.
+  if (raw.NCLNLSR === 0) notApplicable.add("reserveCoveragePct");
   for (const [key, value] of Object.entries(metrics)) {
+    if (notApplicable.has(key)) continue;
     if (value === null && !provenance[key as keyof CanonicalMetrics]) {
       dataGaps.push({
         metric: key,
@@ -316,8 +343,10 @@ export function extractCanonicalMetrics(
 export function toLegacyCamelsMetrics(
   cm: CanonicalMetrics,
   nim4qChange: number | null,
+  capitalIndeterminate: boolean,
 ): CamelsMetrics {
   return {
+    capital_indeterminate: capitalIndeterminate,
     equity_ratio: cm.equityCapitalRatioPct,
     tier1_leverage: cm.tier1LeveragePct,
     tier1_rbc: cm.tier1RiskBasedPct,

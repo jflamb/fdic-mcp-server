@@ -1,3 +1,4 @@
+import { cet1MeasureExists, reportedRatio } from "./shared/capitalRatios.js";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/server";
 import { CHARACTER_LIMIT, ENDPOINTS } from "../constants.js";
@@ -7,8 +8,10 @@ import {
   queryEndpoint,
   truncateIfNeeded,
 } from "../services/fdicClient.js";
+import { withoutPlaceholderRatios } from "./shared/financialMetrics.js";
 import { FdicAnalysisOutputSchema } from "../schemas/output.js";
 import {
+  ANALYSIS_TIMEOUT_MS,
   asNumber,
   getDefaultReportDate,
   getPriorQuarterDates,
@@ -16,6 +19,8 @@ import {
   mapWithConcurrency,
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
+import { sendProgressNotification } from "./shared/progress.js";
 
 const QBP_LITE_FETCH_LIMIT = 10_000;
 
@@ -170,12 +175,13 @@ function weightedAverage(
   records: FinancialRecord[],
   valueField: string,
   weightField: string,
+  readValue: (value: unknown, record: FinancialRecord) => number | null = asNumber,
 ): number | null {
   let weightedSum = 0;
   let weightSum = 0;
 
   for (const record of records) {
-    const value = asNumber(record[valueField]);
+    const value = readValue(withoutPlaceholderRatios(record)[valueField], record);
     const weight = asNumber(record[weightField]);
     if (value !== null && weight !== null && weight > 0) {
       weightedSum += value * weight;
@@ -206,13 +212,22 @@ function sumRatioPct(
   numeratorField: string,
   denominatorField: string,
 ): number | null {
-  return dividePct(sumField(records, numeratorField), sumField(records, denominatorField));
+  // Banks that use the community bank leverage ratio report capital but no
+  // risk-weighted assets; counting their capital would inflate the ratio.
+  const reporting = records.filter(
+    (r) => asNumber(r[numeratorField]) !== null && (asNumber(r[denominatorField]) ?? 0) > 0,
+  );
+  return dividePct(sumField(reporting, numeratorField), sumField(reporting, denominatorField));
 }
+
+// Fallback averages only: a 0 here can mean the bank reports a sibling field.
+const nonzeroRatio = (value: unknown) => reportedRatio(value);
 
 export function aggregateFinancialRecords(records: FinancialRecord[]): AggregateMetrics {
   const totalAssets = sumField(records, "ASSET");
   const totalLoans = sumField(records, "LNLSNET");
   const equityCapital = sumField(records, "EQTOT");
+  const cet1Records = records.filter((r) => cet1MeasureExists(r.REPDTE));
 
   return {
     institution_count: records.length,
@@ -228,16 +243,16 @@ export function aggregateFinancialRecords(records: FinancialRecord[]): Aggregate
     net_interest_margin_pct: weightedAverage(records, "NIMY", "ERNAST"),
     noncurrent_loans_pct: weightedAverage(records, "NCLNLSR", "LNLSNET"),
     net_chargeoffs_pct: weightedAverage(records, "NTLNLSR", "LNLSNET"),
-    leverage_ratio_pct: weightedAverage(records, "RBC1AAJ", "ASSET"),
+    leverage_ratio_pct: weightedAverage(records, "RBC1AAJ", "ASSET", (v, r) => reportedRatio(v, r.RWAJ)),
     common_equity_tier1_ratio_pct:
-      sumRatioPct(records, "RBCT1C", "RWAJ") ??
-      weightedAverage(records, "RBCT1CER", "RWAJ"),
+      sumRatioPct(cet1Records, "RBCT1C", "RWAJ") ??
+      weightedAverage(cet1Records, "RBCT1CER", "RWAJ", nonzeroRatio),
     tier1_risk_based_ratio_pct:
       sumRatioPct(records, "RBCT1", "RWAJ") ??
-      weightedAverage(records, "IDT1RWAJR", "RWAJ"),
+      weightedAverage(records, "IDT1RWAJR", "RWAJ", nonzeroRatio),
     total_risk_based_ratio_pct:
       sumRatioPct(records, "RBC", "RWAJT") ??
-      weightedAverage(records, "RBCRWAJ", "RWAJT"),
+      weightedAverage(records, "RBCRWAJ", "RWAJT", nonzeroRatio),
   };
 }
 
@@ -486,14 +501,19 @@ export function buildTruncationWarning(
 
 async function fetchRecordsForRepdte(
   repdte: string,
+  signal?: AbortSignal,
 ): Promise<{ records: FinancialRecord[]; total: number; truncationWarning: string | null }> {
-  const response = await queryEndpoint(ENDPOINTS.FINANCIALS, {
-    filters: `REPDTE:${repdte}`,
-    fields: QBP_LITE_FIELDS,
-    limit: QBP_LITE_FETCH_LIMIT,
-    sort_by: "CERT",
-    sort_order: "ASC",
-  });
+  const response = await queryEndpoint(
+    ENDPOINTS.FINANCIALS,
+    {
+      filters: `REPDTE:${repdte}`,
+      fields: QBP_LITE_FIELDS,
+      limit: QBP_LITE_FETCH_LIMIT,
+      sort_by: "CERT",
+      sort_order: "ASC",
+    },
+    { signal },
+  );
   const records = extractRecords(response);
   return {
     records,
@@ -506,16 +526,26 @@ async function fetchRecordsForRepdte(
   };
 }
 
-async function hasFinancialData(repdte: string): Promise<boolean> {
-  const response = await queryEndpoint(ENDPOINTS.FINANCIALS, {
-    filters: `REPDTE:${repdte}`,
-    fields: "CERT,REPDTE",
-    limit: 1,
-  });
+async function hasFinancialData(
+  repdte: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const response = await queryEndpoint(
+    ENDPOINTS.FINANCIALS,
+    {
+      filters: `REPDTE:${repdte}`,
+      fields: "CERT,REPDTE",
+      limit: 1,
+    },
+    { signal },
+  );
   return response.meta.total > 0;
 }
 
-async function resolveReportDate(params: QbpLiteParams): Promise<string> {
+async function resolveReportDate(
+  params: QbpLiteParams,
+  signal?: AbortSignal,
+): Promise<string> {
   if (params.repdte) {
     const validationError = validateQuarterEndDate(params.repdte, "repdte");
     if (validationError) {
@@ -526,7 +556,7 @@ async function resolveReportDate(params: QbpLiteParams): Promise<string> {
 
   const candidates = [getDefaultReportDate(), ...getPriorQuarterDates(getDefaultReportDate(), 7)];
   for (const candidate of candidates) {
-    if (await hasFinancialData(candidate)) {
+    if (await hasFinancialData(candidate, signal)) {
       return candidate;
     }
   }
@@ -534,10 +564,19 @@ async function resolveReportDate(params: QbpLiteParams): Promise<string> {
   throw new Error("No BankFind financial data found in the latest eight expected reporting quarters.");
 }
 
-export async function buildQbpLiteData(params: QbpLiteParams) {
+export async function buildQbpLiteData(
+  params: QbpLiteParams,
+  options: {
+    signal?: AbortSignal;
+    onProgress?: (progress: number, message: string) => Promise<void> | void;
+  } = {},
+) {
+  const { signal, onProgress } = options;
   const trendQuarters = params.trend_quarters ?? 20;
   const includeCommunityBanks = params.include_community_banks ?? true;
-  const repdte = await resolveReportDate(params);
+
+  await onProgress?.(0.1, "Resolving QBP Lite report date");
+  const repdte = await resolveReportDate(params, signal);
   const priorQuarterRepdte = getPriorQuarterDates(repdte, 1)[0];
   const yearAgoRepdte = getReportDateOneYearPrior(repdte);
   const trendDates = [...getPriorQuarterDates(repdte, trendQuarters - 1)].reverse();
@@ -546,13 +585,19 @@ export async function buildQbpLiteData(params: QbpLiteParams) {
   const recordsByDate = new Map<string, FinancialRecord[]>();
   const warnings: string[] = [];
 
+  await onProgress?.(
+    0.2,
+    `Fetching ${requiredDates.length} quarterly FDIC financial snapshots`,
+  );
+
   // QBP Lite keeps one raw quarter in memory per requested reporting date so
   // the current quarter can still feed portfolio and community-bank slices.
   // The public institution universe is currently well below the 10k cap; if a
   // historical query exceeds it, the tool warns instead of silently treating
   // the partial aggregate as complete.
+  let fetchedCount = 0;
   await mapWithConcurrency(requiredDates, 4, async (date) => {
-    const { records, truncationWarning } = await fetchRecordsForRepdte(date);
+    const { records, truncationWarning } = await fetchRecordsForRepdte(date, signal);
     recordsByDate.set(date, records);
     if (records.length === 0) {
       warnings.push(`No financial records found for REPDTE ${date}.`);
@@ -560,7 +605,15 @@ export async function buildQbpLiteData(params: QbpLiteParams) {
     if (truncationWarning) {
       warnings.push(truncationWarning);
     }
+    fetchedCount += 1;
+    const progress = 0.2 + (fetchedCount / requiredDates.length) * 0.65;
+    await onProgress?.(
+      Number(progress.toFixed(3)),
+      `Fetched ${fetchedCount} of ${requiredDates.length} quarterly snapshots`,
+    );
   });
+
+  await onProgress?.(0.9, "Aggregating QBP Lite series");
 
   const currentRecords = recordsByDate.get(repdte) ?? [];
   if (currentRecords.length === 0) {
@@ -709,13 +762,45 @@ export function registerQbpLiteTools(server: McpServer): void {
         openWorldHint: true,
       },
     },
-    async (params) => {
+    async (params, ctx) => {
+      const progressToken = ctx.mcpReq._meta?.progressToken;
+
       try {
-        const data = await buildQbpLiteData(params);
-        return {
-          content: [{ type: "text", text: formatQbpLiteText(data) }],
-          structuredContent: data,
-        };
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "QBP Lite analysis",
+            timeoutGuidance: "Try reducing trend_quarters or retrying later.",
+          },
+          async (controller) => {
+            const data = await buildQbpLiteData(params, {
+              signal: controller.signal,
+              onProgress: (progress, message) =>
+                controller.signal.aborted
+                  ? Promise.resolve()
+                  : sendProgressNotification(
+                      ctx.mcpReq,
+                      progressToken,
+                      progress,
+                      message,
+                    ),
+            });
+
+            const text = formatQbpLiteText(data);
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              1,
+              "QBP Lite data bundle complete",
+            );
+
+            return {
+              content: [{ type: "text", text }],
+              structuredContent: data,
+            };
+          },
+        );
       } catch (err) {
         return formatToolError(err);
       }

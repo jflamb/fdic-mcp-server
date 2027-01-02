@@ -11,13 +11,17 @@ import {
   type MetricProvenance,
   type MetricExtractionResult,
 } from "./metricNormalization.js";
+import { extractCapitalRatios } from "./capitalRatios.js";
+import { withoutPlaceholderRatios } from "./financialMetrics.js";
 import { classifyCapital, type CapitalClassification } from "./capitalClassification.js";
 import { analyzeTrendEnhanced, type EnhancedTrendResult } from "./trendEngine.js";
 import { assessManagementOverlay, type ManagementOverlay } from "./managementOverlay.js";
 import { classifyRiskSignalsV2, type RiskSignalV2 } from "./riskSignalEngine.js";
 import {
+  partialAverage,
   scoreComponent,
   isStale,
+  NOT_RATED,
   type ComponentScore,
 } from "./camelsScoring.js";
 
@@ -26,23 +30,25 @@ import {
 // ---------------------------------------------------------------------------
 
 export interface ComponentAssessment {
-  score: number;           // 1-4 scale (mapped from legacy 1-5)
-  label: string;           // "Strong" | "Satisfactory" | "Weak" | "High Risk"
-  legacy_rating: number;   // Original 1-5 rating for backward compat
+  score: number | null;    // 1-4 scale (mapped from legacy 1-5); null = not rated
+  label: string;           // "Strong" | "Satisfactory" | "Weak" | "High Risk" | "Not rated"
+  legacy_rating: number | null; // Original 1-5 rating for backward compat
   legacy_label: string;    // Original label
   key_metrics: Record<string, { value: number | null; unit: string }>;
   flags: string[];
 }
 
-export type OverallBand = "strong" | "satisfactory" | "weak" | "high_risk";
+export type OverallBand = "strong" | "satisfactory" | "weak" | "high_risk" | "not_rated";
 
 export interface ProxyAssessment {
   model: "public_camels_proxy_v1";
   official_status: "public off-site proxy, not official CAMELS";
 
   overall: {
-    score: number;          // 1.0 to 4.0
+    score: number | null;   // 1.0 to 4.0; null when no component could be rated
     band: OverallBand;
+    /** Components left out of the score for lack of data. Non-empty means the rating is partial. */
+    unrated_components: string[];
   };
 
   component_assessment: {
@@ -79,14 +85,16 @@ function mapTo4Scale(legacyRating: number): number {
   return LEGACY_TO_4[Math.round(legacyRating)] ?? 2.5;
 }
 
-function scoreToLabel(score: number): string {
+function scoreToLabel(score: number | null): string {
+  if (score === null) return NOT_RATED;
   if (score >= 3.25) return "Strong";
   if (score >= 2.50) return "Satisfactory";
   if (score >= 1.75) return "Weak";
   return "High Risk";
 }
 
-function scoreToBand(score: number, capsBand: boolean): OverallBand {
+function scoreToBand(score: number | null, capsBand: boolean, isPartial: boolean): OverallBand {
+  if (score === null) return "not_rated";
   let band: OverallBand;
   if (score >= 3.25) band = "strong";
   else if (score >= 2.50) band = "satisfactory";
@@ -100,7 +108,17 @@ function scoreToBand(score: number, capsBand: boolean): OverallBand {
     else if (band === "weak") band = "high_risk";
   }
 
+  // A bank cannot be called strong on partial data.
+  if (isPartial && band === "strong") band = "satisfactory";
+
   return band;
+}
+
+/** Note to follow a score, or "" when every component was rated. */
+export function partialNote(unratedComponents: string[] = []): string {
+  if (unratedComponents.length === 0) return "";
+  const names = unratedComponents.map((c) => c.replace(/_/g, " ")).join(", ");
+  return `, partial: not enough data to rate ${names}`;
 }
 
 const PROXY_WEIGHTS = {
@@ -111,28 +129,28 @@ const PROXY_WEIGHTS = {
   sensitivity_proxy: 0.10,
 } as const;
 
-const PCA_TO_PROXY_SCORE: Record<string, number> = {
+const PCA_TO_PROXY_SCORE: Record<string, number | null> = {
   well_capitalized: 4.0,
   adequately_capitalized: 3.0,
   undercapitalized: 2.0,
   significantly_undercapitalized: 1.0,
   critically_undercapitalized: 1.0,
-  indeterminate: 2.5,
+  indeterminate: null,
 };
 
 // Map PCA category to the legacy 1-5 scale (higher = worse) for management overlay input.
 // The overlay counts ratings >= 3 as "weak" and >= 4 as "severe".
-const PCA_TO_LEGACY_EQUIVALENT: Record<string, number> = {
+const PCA_TO_LEGACY_EQUIVALENT: Record<string, number | null> = {
   well_capitalized: 1,
   adequately_capitalized: 2,
   undercapitalized: 3,
   significantly_undercapitalized: 4,
   critically_undercapitalized: 5,
-  indeterminate: 3,
+  indeterminate: null,
 };
 
 const PROXY_TREND_METRICS = [
-  { key: "tier1_leverage", fdicField: "IDT1CER", higherIsBetter: true },
+  { key: "tier1_leverage", fdicField: "RBC1AAJ", higherIsBetter: true },
   { key: "equity_ratio", fdicField: "EQV", higherIsBetter: true },
   { key: "noncurrent_loans", fdicField: "NCLNLSR", higherIsBetter: false },
   { key: "roa", fdicField: "ROA", higherIsBetter: true },
@@ -149,10 +167,16 @@ function safe(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
+function trendValue(record: Record<string, unknown>, field: string): number | null {
+  if (field === "RBC1AAJ") return extractCapitalRatios(record).leverage.value;
+  if (field === "EQV") return extractCapitalRatios(record).equityToAssets.value;
+  return safe(withoutPlaceholderRatios(record)[field]);
+}
+
 function buildComponentAssessment(
   comp: ComponentScore,
 ): ComponentAssessment {
-  const newScore = mapTo4Scale(comp.rating);
+  const newScore = comp.rating === null ? null : mapTo4Scale(comp.rating);
   const keyMetrics: Record<string, { value: number | null; unit: string }> = {};
   for (const m of comp.metrics) {
     keyMetrics[m.name] = { value: m.value, unit: m.unit };
@@ -171,7 +195,7 @@ function buildCapitalAssessment(
   pcaCategory: string,
   legacyScore: ComponentScore,
 ): ComponentAssessment {
-  const pcaProxyScore = PCA_TO_PROXY_SCORE[pcaCategory] ?? 2.5;
+  const pcaProxyScore = PCA_TO_PROXY_SCORE[pcaCategory] ?? null;
   const keyMetrics: Record<string, { value: number | null; unit: string }> = {};
   for (const m of legacyScore.metrics) {
     keyMetrics[m.name] = { value: m.value, unit: m.unit };
@@ -199,27 +223,20 @@ export function assembleProxyAssessment(params: {
   const { rawFinancials, priorQuarters, repdte, historyEvents } = params;
 
   // 1. Extract canonical metrics
-  const extractionResult: MetricExtractionResult = extractCanonicalMetrics(rawFinancials);
+  const extractionResult: MetricExtractionResult = extractCanonicalMetrics({
+    ...rawFinancials,
+    REPDTE: rawFinancials.REPDTE ?? repdte,
+  });
   const canonicalMetrics = extractionResult.metrics;
 
   // 2. NIM 4Q change for legacy bridge
-  const nimNow = safe(rawFinancials.NIMY);
+  const nimNow = canonicalMetrics.netInterestMarginPct;
   const nim4qAgo = priorQuarters && priorQuarters.length >= 4
     ? safe(priorQuarters[3]?.NIMY)
     : null;
   const nim4qChange = nimNow !== null && nim4qAgo !== null ? nimNow - nim4qAgo : null;
 
-  // 3. Build legacy CamelsMetrics for existing scoring
-  const legacyMetrics = toLegacyCamelsMetrics(canonicalMetrics, nim4qChange);
-
-  // 4. Score components using legacy scoring
-  const capitalScore = scoreComponent("C", legacyMetrics);
-  const assetQualityScore = scoreComponent("A", legacyMetrics);
-  const earningsScore = scoreComponent("E", legacyMetrics);
-  const liquidityScore = scoreComponent("L", legacyMetrics);
-  const sensitivityScore = scoreComponent("S", legacyMetrics);
-
-  // 5. Classify capital using PCA thresholds
+  // 3. Classify capital using PCA thresholds
   // Note: tangible equity to assets is not available from BankFind public data,
   // so critically_undercapitalized cannot be determined from this path.
   const capitalClassification = classifyCapital({
@@ -227,12 +244,28 @@ export function assembleProxyAssessment(params: {
     tier1RiskBasedPct: canonicalMetrics.tier1RiskBasedPct,
     cet1RatioPct: canonicalMetrics.cet1RatioPct,
     tier1LeveragePct: canonicalMetrics.tier1LeveragePct,
+    usesCblr: extractCapitalRatios(rawFinancials).usesCblr,
+    repdte,
   });
   if (!capitalClassification.dataGaps.some((g) => g.includes("tangibleEquity"))) {
     capitalClassification.dataGaps.push(
       "tangibleEquityToAssets: not available from public data — critically_undercapitalized classification is not possible",
     );
   }
+
+  // 4. Build legacy CamelsMetrics for existing scoring
+  const legacyMetrics = toLegacyCamelsMetrics(
+    canonicalMetrics,
+    nim4qChange,
+    capitalClassification.category === "indeterminate",
+  );
+
+  // 5. Score components using legacy scoring
+  const capitalScore = scoreComponent("C", legacyMetrics);
+  const assetQualityScore = scoreComponent("A", legacyMetrics);
+  const earningsScore = scoreComponent("E", legacyMetrics);
+  const liquidityScore = scoreComponent("L", legacyMetrics);
+  const sensitivityScore = scoreComponent("S", legacyMetrics);
 
   // 6. Compute trends using enhanced engine
   const trendInsights: EnhancedTrendResult[] = [];
@@ -245,16 +278,16 @@ export function assembleProxyAssessment(params: {
       for (let i = priorQuarters.length - 1; i >= 0; i--) {
         const q = priorQuarters[i];
         const qRepdte = (q.REPDTE as string) ?? "";
-        timeseries.push({ repdte: qRepdte, value: safe(q[trendDef.fdicField]) });
+        timeseries.push({ repdte: qRepdte, value: trendValue(q, trendDef.fdicField) });
       }
 
       // Add current quarter
-      timeseries.push({ repdte, value: safe(rawFinancials[trendDef.fdicField]) });
+      timeseries.push({ repdte, value: trendValue(rawFinancials, trendDef.fdicField) });
 
       const result = analyzeTrendEnhanced(trendDef.key, timeseries, trendDef.higherIsBetter, {
         historyEvents,
       });
-      trendInsights.push(result);
+      if (result.quarters_analyzed > 0) trendInsights.push(result);
     }
   }
 
@@ -290,8 +323,8 @@ export function assembleProxyAssessment(params: {
 
   // 9. Assess management overlay
   // Use PCA-derived equivalent for capital so overlay is consistent with PCA-anchored score
-  const componentRatings: Record<string, number> = {
-    C: PCA_TO_LEGACY_EQUIVALENT[capitalClassification.category] ?? 3,
+  const componentRatings: Record<string, number | null> = {
+    C: PCA_TO_LEGACY_EQUIVALENT[capitalClassification.category] ?? null,
     A: assetQualityScore.rating,
     E: earningsScore.rating,
     L: liquidityScore.rating,
@@ -315,17 +348,33 @@ export function assembleProxyAssessment(params: {
   const liquidityAssessment = buildComponentAssessment(liquidityScore);
   const sensitivityAssessment = buildComponentAssessment(sensitivityScore);
 
-  // 11. Compute overall score (weighted average on 1-4 scale)
-  const rawScore =
-    capitalAssessment.score * PROXY_WEIGHTS.capital +
-    assetQualityAssessment.score * PROXY_WEIGHTS.asset_quality +
-    earningsAssessment.score * PROXY_WEIGHTS.earnings +
-    liquidityAssessment.score * PROXY_WEIGHTS.liquidity_funding +
-    sensitivityAssessment.score * PROXY_WEIGHTS.sensitivity_proxy;
+  const componentAssessment = {
+    capital: capitalAssessment,
+    asset_quality: assetQualityAssessment,
+    earnings: earningsAssessment,
+    liquidity_funding: liquidityAssessment,
+    sensitivity_proxy: sensitivityAssessment,
+  };
+
+  // 11. Compute overall score (weighted average of the rated components on 1-4 scale)
+  let weightedSum = 0;
+  let totalWeight = 0;
+  const unratedComponents: string[] = [];
+  for (const name of Object.keys(PROXY_WEIGHTS) as (keyof typeof PROXY_WEIGHTS)[]) {
+    const { score } = componentAssessment[name];
+    if (score === null) {
+      unratedComponents.push(name);
+      continue;
+    }
+    weightedSum += score * PROXY_WEIGHTS[name];
+    totalWeight += PROXY_WEIGHTS[name];
+  }
+  const isPartial = unratedComponents.length > 0;
+  const rawScore = isPartial ? partialAverage(weightedSum, totalWeight) : weightedSum;
 
   // Round to 2 decimal places
-  const overallScore = Math.round(rawScore * 100) / 100;
-  const band = scoreToBand(overallScore, managementOverlay.caps_band);
+  const overallScore = totalWeight > 0 ? Math.round(rawScore * 100) / 100 : null;
+  const band = scoreToBand(overallScore, managementOverlay.caps_band, isPartial);
 
   // 12. Data quality
   const dataQuality = {
@@ -342,15 +391,10 @@ export function assembleProxyAssessment(params: {
     overall: {
       score: overallScore,
       band,
+      unrated_components: unratedComponents,
     },
 
-    component_assessment: {
-      capital: capitalAssessment,
-      asset_quality: assetQualityAssessment,
-      earnings: earningsAssessment,
-      liquidity_funding: liquidityAssessment,
-      sensitivity_proxy: sensitivityAssessment,
-    },
+    component_assessment: componentAssessment,
 
     management_overlay: managementOverlay,
     capital_classification: capitalClassification,

@@ -15,7 +15,7 @@ This section holds repository-rendered technical documentation for maintainers a
 
 ## Extension System
 
-- [Extension System](./extension-system.md) — Vendor-neutral cross-model extension definitions, adapter generation, and migration from `.agents/skills/`
+- [Extension System](./extension-system.md) — Vendor-neutral cross-model extension definitions, adapter generation, and canonical vs. repo-local skills
 
 ## Plans And Design Notes
 

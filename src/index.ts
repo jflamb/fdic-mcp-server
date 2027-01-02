@@ -10,6 +10,7 @@ import {
   getRequestIp,
   isBlockedIp,
   parseBlockedIpRules,
+  parseTrustedProxyHops,
   type IpBlockRule,
 } from "./requestIdentity.js";
 import { registerInstitutionTools } from "./tools/institutions.js";
@@ -95,6 +96,34 @@ export function resolveProfile(raw: string | undefined): ResolvedProfile {
 const MAX_MCP_TOOL_INPUT_ELEMENTS = 4_096;
 // Keep the existing Express ceiling in bytes, including the SDK fallback.
 const MAX_MCP_HTTP_BODY_BYTES = 100 * 1_024;
+const MCP_APPS_EXTENSION_ID = "io.modelcontextprotocol/ui";
+const STATIC_CATALOG_CACHE_TTL_MS = 300_000;
+const STATIC_CATALOG_CACHE_HINTS = {
+  "server/discover": {
+    ttlMs: STATIC_CATALOG_CACHE_TTL_MS,
+    cacheScope: "public" as const,
+  },
+  "tools/list": {
+    ttlMs: STATIC_CATALOG_CACHE_TTL_MS,
+    cacheScope: "public" as const,
+  },
+  "prompts/list": {
+    ttlMs: STATIC_CATALOG_CACHE_TTL_MS,
+    cacheScope: "public" as const,
+  },
+  "resources/list": {
+    ttlMs: STATIC_CATALOG_CACHE_TTL_MS,
+    cacheScope: "public" as const,
+  },
+  "resources/templates/list": {
+    ttlMs: STATIC_CATALOG_CACHE_TTL_MS,
+    cacheScope: "public" as const,
+  },
+  "resources/read": {
+    ttlMs: STATIC_CATALOG_CACHE_TTL_MS,
+    cacheScope: "public" as const,
+  },
+};
 
 export function createServer(options: CreateServerOptions = {}): McpServer {
   return createServerForTransport(options);
@@ -104,14 +133,32 @@ function createServerForTransport(
   options: CreateServerOptions,
   maxToolInputElements?: number,
 ): McpServer {
-  const server = new McpServer({
-    name: "fdic-mcp-server",
-    version: VERSION,
-  }, {
-    maxToolInputElements,
-  });
-
   const profile = resolveProfile(options.profile ?? process.env.FDIC_MCP_PROFILE);
+
+  const server = new McpServer(
+    {
+      name: "fdic-mcp-server",
+      title: "FDIC BankFind MCP Server",
+      version: VERSION,
+      description:
+        "MCP server for the public FDIC BankFind Suite API with server-side multi-bank analysis tools.",
+      websiteUrl: "https://jflamb.github.io/fdic-mcp-server/",
+      icons: [
+        {
+          src: "https://jflamb.github.io/fdic-mcp-server/assets/images/favicon.svg",
+          mimeType: "image/svg+xml",
+          sizes: ["any"],
+        },
+      ],
+    },
+    {
+      maxToolInputElements,
+      capabilities: profile.chatgptDeepDive
+        ? { extensions: { [MCP_APPS_EXTENSION_ID]: {} } }
+        : undefined,
+      cacheHints: STATIC_CATALOG_CACHE_HINTS,
+    },
+  );
 
   if (profile.core) {
     registerInstitutionTools(server);
@@ -210,6 +257,7 @@ interface HttpAppOptions {
   allowedHosts?: string[];
   mcpRateLimiter?: RateLimiter;
   mcpBlockedIpRules?: IpBlockRule[];
+  trustedProxyHops?: number;
   serverFactory?: () => McpServer;
 }
 
@@ -283,6 +331,16 @@ export function createApp(options: HttpAppOptions = {}): Express {
     windowMs: DEFAULT_MCP_RATE_LIMIT_WINDOW_MS,
   });
   const mcpBlockedIpRules = options.mcpBlockedIpRules ?? parseBlockedIpRules(process.env.MCP_BLOCKED_IPS);
+  const trustedProxyHops =
+    options.trustedProxyHops ?? parseTrustedProxyHops(process.env.MCP_TRUST_PROXY_HOPS);
+  if (
+    trustedProxyHops !== undefined &&
+    (!Number.isInteger(trustedProxyHops) || trustedProxyHops < 0)
+  ) {
+    throw new Error(
+      `Invalid MCP_TRUST_PROXY_HOPS value: ${trustedProxyHops}. Expected a non-negative integer.`,
+    );
+  }
   const handler = toNodeHandler(
     createMcpHandler(serverFactory, { maxRequestBodySize: MAX_MCP_HTTP_BODY_BYTES }),
     { onerror: (error) => console.error("MCP request error:", error) },
@@ -301,7 +359,7 @@ export function createApp(options: HttpAppOptions = {}): Express {
       });
       return;
     }
-    const requestIp = getRequestIp(req);
+    const requestIp = getRequestIp(req, trustedProxyHops);
     if (isBlockedIp(requestIp, mcpBlockedIpRules)) {
       sendMcpBlockedIpResponse(res);
       return;
@@ -311,7 +369,7 @@ export function createApp(options: HttpAppOptions = {}): Express {
       return;
     }
     next();
-  }, express.json({ limit: MAX_MCP_HTTP_BODY_BYTES }), async (req, res) => {
+  }, express.json({ limit: MAX_MCP_HTTP_BODY_BYTES, inflate: false }), async (req, res) => {
     // Express has consumed the body; pass it explicitly to the SDK adapter.
     await handler(req, res, req.body);
   });

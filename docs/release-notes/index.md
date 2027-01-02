@@ -17,7 +17,7 @@ Releases are generated automatically by [semantic-release](https://github.com/se
 {% for release in releases %}
 ## {{ release.display_name }}
 
-<span class="release-date">{{ release.published_at | date: "%B %-d, %Y" }}</span>
+<span class="release-date">{{ release.published_date }}</span>
 
 {{ release.body | markdownify }}
 

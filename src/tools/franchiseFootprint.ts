@@ -10,6 +10,7 @@ import {
 import { FdicAnalysisOutputSchema } from "../schemas/output.js";
 import { ANALYSIS_TIMEOUT_MS } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
 
 const SOD_BRANCH_FIELDS =
   "CERT,NAMEFULL,DEPSUMBR,BRNUM,MSABR,STALPBR,YEAR";
@@ -119,139 +120,144 @@ Branches outside MSAs are grouped under "Non-MSA / Rural".`,
       },
     },
     async (rawParams, ctx) => {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), ANALYSIS_TIMEOUT_MS);
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
-        const year = rawParams.year ?? getDefaultSodYear();
-
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.1,
-          "Fetching institution profile",
-        );
-
-        // Fetch institution name
-        const [profileResponse, sodResponse] = await Promise.all([
-          queryEndpoint(
-            ENDPOINTS.INSTITUTIONS,
-            {
-              filters: `CERT:${rawParams.cert}`,
-              fields: "CERT,NAME",
-              limit: 1,
-            },
-            { signal: controller.signal },
-          ),
-          queryEndpoint(
-            ENDPOINTS.SOD,
-            {
-              filters: `CERT:${rawParams.cert} AND YEAR:${year}`,
-              fields: SOD_BRANCH_FIELDS,
-              limit: SOD_FETCH_LIMIT,
-              sort_by: "DEPSUMBR",
-              sort_order: "DESC",
-            },
-            { signal: controller.signal },
-          ),
-        ]);
-
-        const profileRecords = extractRecords(profileResponse);
-        if (profileRecords.length === 0) {
-          return formatToolError(
-            new Error(`No institution found with CERT number ${rawParams.cert}.`),
-          );
-        }
-        const instName = String(profileRecords[0].NAME ?? "");
-
-        const branchRecords = extractRecords(sodResponse);
-        if (branchRecords.length === 0) {
-          return formatToolError(
-            new Error(
-              `No SOD branch records found for CERT ${rawParams.cert} in ${year}. The institution may not have reported SOD data for this year.`,
-            ),
-          );
-        }
-
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.5,
-          "Grouping branches by market",
-        );
-
-        // Group branches by MSA
-        const byMarket = new Map<
-          string,
-          { branches: number; deposits: number }
-        >();
-
-        for (const rec of branchRecords) {
-          const msaName =
-            typeof rec.MSABR === "number" && rec.MSABR !== 0
-              ? `MSA ${rec.MSABR}`
-              : NON_MSA_LABEL;
-          const deposits =
-            typeof rec.DEPSUMBR === "number" ? rec.DEPSUMBR : 0;
-
-          const existing = byMarket.get(msaName);
-          if (existing) {
-            existing.branches += 1;
-            existing.deposits += deposits;
-          } else {
-            byMarket.set(msaName, { branches: 1, deposits });
-          }
-        }
-
-        const totalDeposits = Array.from(byMarket.values()).reduce(
-          (s, m) => s + m.deposits,
-          0,
-        );
-
-        const markets: MarketBreakdown[] = Array.from(
-          byMarket.entries(),
-        ).map(([name, data]) => ({
-          market_name: name,
-          branch_count: data.branches,
-          total_deposits: data.deposits,
-          pct_of_total:
-            totalDeposits > 0 ? (data.deposits / totalDeposits) * 100 : 0,
-        }));
-
-        // Sort by deposits descending
-        markets.sort((a, b) => b.total_deposits - a.total_deposits);
-
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.8,
-          "Formatting results",
-        );
-
-        const summary: FranchiseFootprintSummary = {
-          institution: { cert: rawParams.cert, name: instName, year },
-          summary: {
-            total_branches: branchRecords.length,
-            total_deposits: totalDeposits,
-            market_count: byMarket.size,
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Franchise footprint analysis",
           },
-          markets,
-        };
+          async (controller) => {
+            const year = rawParams.year ?? getDefaultSodYear();
 
-        const text = truncateIfNeeded(
-          formatFranchiseFootprintText(summary),
-          CHARACTER_LIMIT,
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.1,
+              "Fetching institution profile",
+            );
+
+            // Fetch institution name
+            const [profileResponse, sodResponse] = await Promise.all([
+              queryEndpoint(
+                ENDPOINTS.INSTITUTIONS,
+                {
+                  filters: `CERT:${rawParams.cert}`,
+                  fields: "CERT,NAME",
+                  limit: 1,
+                },
+                { signal: controller.signal },
+              ),
+              queryEndpoint(
+                ENDPOINTS.SOD,
+                {
+                  filters: `CERT:${rawParams.cert} AND YEAR:${year}`,
+                  fields: SOD_BRANCH_FIELDS,
+                  limit: SOD_FETCH_LIMIT,
+                  sort_by: "DEPSUMBR",
+                  sort_order: "DESC",
+                },
+                { signal: controller.signal },
+              ),
+            ]);
+
+            const profileRecords = extractRecords(profileResponse);
+            if (profileRecords.length === 0) {
+              return formatToolError(
+                new Error(`No institution found with CERT number ${rawParams.cert}.`),
+              );
+            }
+            const instName = String(profileRecords[0].NAME ?? "");
+
+            const branchRecords = extractRecords(sodResponse);
+            if (branchRecords.length === 0) {
+              return formatToolError(
+                new Error(
+                  `No SOD branch records found for CERT ${rawParams.cert} in ${year}. The institution may not have reported SOD data for this year.`,
+                ),
+              );
+            }
+
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.5,
+              "Grouping branches by market",
+            );
+
+            // Group branches by MSA
+            const byMarket = new Map<
+              string,
+              { branches: number; deposits: number }
+            >();
+
+            for (const rec of branchRecords) {
+              const msaName =
+                typeof rec.MSABR === "number" && rec.MSABR !== 0
+                  ? `MSA ${rec.MSABR}`
+                  : NON_MSA_LABEL;
+              const deposits =
+                typeof rec.DEPSUMBR === "number" ? rec.DEPSUMBR : 0;
+
+              const existing = byMarket.get(msaName);
+              if (existing) {
+                existing.branches += 1;
+                existing.deposits += deposits;
+              } else {
+                byMarket.set(msaName, { branches: 1, deposits });
+              }
+            }
+
+            const totalDeposits = Array.from(byMarket.values()).reduce(
+              (s, m) => s + m.deposits,
+              0,
+            );
+
+            const markets: MarketBreakdown[] = Array.from(
+              byMarket.entries(),
+            ).map(([name, data]) => ({
+              market_name: name,
+              branch_count: data.branches,
+              total_deposits: data.deposits,
+              pct_of_total:
+                totalDeposits > 0 ? (data.deposits / totalDeposits) * 100 : 0,
+            }));
+
+            // Sort by deposits descending
+            markets.sort((a, b) => b.total_deposits - a.total_deposits);
+
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.8,
+              "Formatting results",
+            );
+
+            const summary: FranchiseFootprintSummary = {
+              institution: { cert: rawParams.cert, name: instName, year },
+              summary: {
+                total_branches: branchRecords.length,
+                total_deposits: totalDeposits,
+                market_count: byMarket.size,
+              },
+              markets,
+            };
+
+            const text = truncateIfNeeded(
+              formatFranchiseFootprintText(summary),
+              CHARACTER_LIMIT,
+            );
+
+            return {
+              content: [{ type: "text", text }],
+              structuredContent: summary as unknown as Record<string, unknown>,
+            };
+          },
         );
-
-        return {
-          content: [{ type: "text", text }],
-          structuredContent: summary as unknown as Record<string, unknown>,
-        };
       } catch (err) {
         return formatToolError(err);
-      } finally {
-        clearTimeout(timeoutId);
       }
     },
   );

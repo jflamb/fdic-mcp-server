@@ -13,10 +13,10 @@ describe("extractCanonicalMetrics", () => {
     const raw: Record<string, unknown> = {
       ASSET: 500000, DEP: 400000, DEPDOM: 380000,
       EQTOT: 50000, NETINC: 5000,
-      IDT1CER: 9.5, IDT1RWAJR: 14.2, EQV: 10.0,
+      RBC1AAJ: 9.5, IDT1RWAJR: 14.2, EQV: 10.0,
       ROA: 1.0, ROE: 10.0, NIMY: 3.5, EEFFR: 60.0, ROAPTX: 1.2,
       LNLSDEPR: 80.0, DEPDASTR: 76.0,
-      COREDEP: 350000, BROR: 5.0, CHBALR: 8.0,
+      COREDEP: 350000, BRO: 20000, CHBALR: 8.0,
       NCLNLSR: 1.0, NTLNLSR: 0.3, NPERFV: 0.5, LNRESNCR: 120.0, ELNATRY: 0.4,
       SC: 100000,
     };
@@ -112,7 +112,7 @@ describe("toLegacyCamelsMetrics", () => {
       securitiesToAssetsPct: 20.0, longTermAssetsPct: null,
       volatileLiabilitiesToAssetsPct: null, borrowedFundsToAssetsPct: null,
     };
-    const legacy = toLegacyCamelsMetrics(cm, -0.15);
+    const legacy = toLegacyCamelsMetrics(cm, -0.15, false);
     expect(legacy.tier1_leverage).toBe(9.5);
     expect(legacy.roa).toBe(1.0);
     expect(legacy.nim).toBe(3.5);
@@ -137,7 +137,7 @@ describe("toLegacyCamelsMetrics", () => {
       securitiesToAssetsPct: 20.0, longTermAssetsPct: null,
       volatileLiabilitiesToAssetsPct: null, borrowedFundsToAssetsPct: null,
     };
-    const legacy = toLegacyCamelsMetrics(cm, null);
+    const legacy = toLegacyCamelsMetrics(cm, null, false);
     expect(legacy.core_deposit_ratio).toBeCloseTo(87.5, 1);
   });
 });
@@ -145,7 +145,6 @@ describe("toLegacyCamelsMetrics", () => {
 describe("FIELD_ALIASES", () => {
   it("defines aliases for key metrics", () => {
     expect(FIELD_ALIASES.NIMY).toContain("NIM");
-    expect(FIELD_ALIASES.IDT1CER).toBeDefined();
     expect(FIELD_ALIASES.ROA).toBeDefined();
   });
 });
@@ -165,8 +164,16 @@ describe("CANONICAL_FIELDS", () => {
       expect(canonicalSet.has(field), `CANONICAL_FIELDS missing CAMELS field: ${field}`).toBe(true);
     }
     // Proxy-specific fields required for capital classification, sensitivity, and liquidity
-    for (const field of ["RBCT1J", "RBCRWAJ", "ASSTLT", "VOLIAB", "DEPDOM", "OTHBRF"]) {
+    for (const field of ["RBC1AAJ", "IDT1CER", "RBCRWAJ", "ASSTLT", "VOLIAB", "DEPDOM", "OTHBRF"]) {
       expect(canonicalSet.has(field), `CANONICAL_FIELDS missing proxy field: ${field}`).toBe(true);
     }
+  });
+
+  it("does not count reserve coverage as missing when there are no noncurrent loans", () => {
+    const gaps = (noncurrent: number) => extractCanonicalMetrics({
+      NETINC: null, NCLNLSR: noncurrent, LNRESNCR: 0,
+    }).dataGaps.map((gap) => gap.metric);
+    expect(gaps(0)).not.toContain("reserveCoveragePct");
+    expect(gaps(0.5)).toContain("reserveCoveragePct");
   });
 });

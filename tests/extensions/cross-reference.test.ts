@@ -23,9 +23,10 @@ function loadTool(id: string) {
 
 const personaDir = resolve(EXT_DIR, 'personas');
 const toolDir = resolve(EXT_DIR, 'tools');
-const workflowDir = resolve(EXT_DIR, 'workflows');
 
 describe('Cross-reference validation', () => {
+  const personaIds = ['fdic-skill-builder'];
+  const toolIds = ['fdic-core-mcp', 'fdic-analysis-mcp'];
   const workflowIds = ['fdic-failure-forensics', 'fdic-portfolio-surveillance'];
 
   describe('Workflow composition references', () => {
@@ -67,58 +68,41 @@ describe('Cross-reference validation', () => {
     }
   });
 
-  describe('Kind consistency', () => {
-    it('all personas have kind=persona', () => {
-      const persona = loadPersona('fdic-skill-builder');
-      expect(persona.kind).toBe('persona');
+  describe('Kind consistency and ID uniqueness', () => {
+    it('all personas have kind=persona and unique ids', () => {
+      const ids = personaIds.map(id => {
+        const persona = loadPersona(id);
+        expect(persona.kind).toBe('persona');
+        return persona.id;
+      });
+      expect(new Set(ids).size).toBe(ids.length);
     });
 
-    it('all tools have kind=tool', () => {
-      for (const id of ['fdic-core-mcp', 'fdic-analysis-mcp']) {
-        expect(loadTool(id).kind).toBe('tool');
-      }
+    it('all tools have kind=tool and unique ids', () => {
+      const ids = toolIds.map(id => {
+        const tool = loadTool(id);
+        expect(tool.kind).toBe('tool');
+        return tool.id;
+      });
+      expect(new Set(ids).size).toBe(ids.length);
     });
 
-    it('all workflows have kind=workflow', () => {
-      for (const id of workflowIds) {
-        expect(loadWorkflow(id).kind).toBe('workflow');
-      }
-    });
-
-    it('legacy capabilities do not have a kind field', () => {
-      // Legacy capabilities are kind-less; this is expected during migration
-      const capPath = resolve(EXT_DIR, 'capabilities', 'fdic-failure-forensics', 'extension.json');
-      const legacy = loadJson(capPath);
-      expect(legacy.kind).toBeUndefined();
-    });
-  });
-
-  describe('ID consistency — canonical vs legacy', () => {
-    it('canonical workflow ids match legacy capability ids', () => {
-      // Both layouts exist during migration; they should have matching IDs
-      for (const id of workflowIds) {
+    it('all workflows have kind=workflow and unique ids', () => {
+      const ids = workflowIds.map(id => {
         const workflow = loadWorkflow(id);
-        const legacyPath = resolve(EXT_DIR, 'capabilities', id, 'extension.json');
-        if (existsSync(legacyPath)) {
-          const legacy = loadJson(legacyPath);
-          expect(workflow.id).toBe(legacy.id);
-        }
-      }
+        expect(workflow.kind).toBe('workflow');
+        return workflow.id;
+      });
+      expect(new Set(ids).size).toBe(ids.length);
     });
 
-    it('canonical persona id matches legacy capability id for fdic-skill-builder', () => {
-      const persona = loadPersona('fdic-skill-builder');
-      const legacyPath = resolve(EXT_DIR, 'capabilities', 'fdic-skill-builder', 'extension.json');
-      if (existsSync(legacyPath)) {
-        const legacy = loadJson(legacyPath);
-        expect(persona.id).toBe(legacy.id);
-      }
+    it('has no remaining legacy capabilities directory', () => {
+      expect(existsSync(resolve(EXT_DIR, 'capabilities'))).toBe(false);
     });
   });
 
   describe('Invalid cross-reference rejection', () => {
     it('detects a missing persona reference', () => {
-      // Simulate a workflow referencing a non-existent persona
       const fakePersonaId = 'non-existent-persona-xyz';
       const fakePath = resolve(personaDir, fakePersonaId, 'persona.json');
       expect(existsSync(fakePath)).toBe(false);

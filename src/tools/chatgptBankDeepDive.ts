@@ -1,3 +1,5 @@
+import { brokeredDepositShare, withoutPlaceholderRatios } from "./shared/financialMetrics.js";
+import { reportedRatio } from "./shared/capitalRatios.js";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/server";
 import { CHARACTER_LIMIT, ENDPOINTS } from "../constants.js";
@@ -8,7 +10,12 @@ import {
   truncateIfNeeded,
 } from "../services/fdicClient.js";
 import { BANK_DEEP_DIVE_WIDGET_URI } from "../resources/chatgptAppResources.js";
-import { getDefaultReportDate, validateQuarterEndDate } from "./shared/queryUtils.js";
+import {
+  ANALYSIS_TIMEOUT_MS,
+  getDefaultReportDate,
+  validateQuarterEndDate,
+} from "./shared/queryUtils.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
 import { getInstitutionUrl } from "./shared/chatgptUrls.js";
 import { FdicBankDeepDiveOutputSchema } from "../schemas/output.js";
 
@@ -49,12 +56,12 @@ function collectDashboardRiskSignals(
   }
 
   const signals: string[] = [];
-  const tier1Leverage = asNumber(financials.IDT1CER);
+  const tier1Leverage = reportedRatio(financials.RBC1AAJ, financials.RWAJ);
   const roa = asNumber(financials.ROA);
   const noncurrentLoans = asNumber(financials.NCLNLSR);
-  const brokeredDeposits = asNumber(financials.BRO);
+  const brokeredShare = brokeredDepositShare(financials);
 
-  if (tier1Leverage !== undefined && tier1Leverage < 5) {
+  if (tier1Leverage !== null && tier1Leverage < 5) {
     signals.push(
       `Tier 1 leverage ratio is ${tier1Leverage.toFixed(2)}%, below the 5% well-capitalized threshold.`,
     );
@@ -67,9 +74,9 @@ function collectDashboardRiskSignals(
       `Noncurrent loans ratio is elevated at ${noncurrentLoans.toFixed(2)}%.`,
     );
   }
-  if (brokeredDeposits !== undefined && brokeredDeposits > 0) {
+  if (brokeredShare !== null && brokeredShare > 15) {
     signals.push(
-      "Brokered deposit fields are present; review funding-profile analysis for reliance context.",
+      `Brokered deposits are ${brokeredShare.toFixed(2)}% of total deposits, above the 15% review threshold.`,
     );
   }
 
@@ -210,7 +217,7 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
         "openai/toolInvocation/invoked": "Bank dashboard ready",
       },
     },
-    async (rawParams) => {
+    async (rawParams, ctx) => {
       const repdte = rawParams.repdte ?? getDefaultReportDate();
       const dateError = validateQuarterEndDate(repdte, "repdte");
       if (dateError) {
@@ -218,20 +225,36 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
       }
 
       try {
-        const [institutionResponse, financialsResponse] = await Promise.all([
-          queryEndpoint(ENDPOINTS.INSTITUTIONS, {
-            filters: `CERT:${rawParams.cert}`,
-            fields:
-              "CERT,NAME,CITY,STALP,STNAME,ACTIVE,ASSET,DEP,OFFICES,BKCLASS,REGAGNT,ESTYMD",
-            limit: 1,
-          }),
-          queryEndpoint(ENDPOINTS.FINANCIALS, {
-            filters: `CERT:${rawParams.cert} AND REPDTE:${repdte}`,
-            fields:
-              "CERT,REPDTE,ASSET,DEP,ROA,ROE,IDT1CER,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
-            limit: 1,
-          }),
-        ]);
+        const [institutionResponse, financialsResponse] = await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Bank dashboard",
+          },
+          ({ signal }) =>
+            Promise.all([
+              queryEndpoint(
+                ENDPOINTS.INSTITUTIONS,
+                {
+                  filters: `CERT:${rawParams.cert}`,
+                  fields:
+                    "CERT,NAME,CITY,STALP,STNAME,ACTIVE,ASSET,DEP,OFFICES,BKCLASS,REGAGNT,ESTYMD",
+                  limit: 1,
+                },
+                { signal },
+              ),
+              queryEndpoint(
+                ENDPOINTS.FINANCIALS,
+                {
+                  filters: `CERT:${rawParams.cert} AND REPDTE:${repdte}`,
+                  fields:
+                    "CERT,REPDTE,ASSET,DEP,BRO,NETINC,ROA,ROE,RBC1AAJ,RWAJ,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
+                  limit: 1,
+                },
+                { signal },
+              ),
+            ]),
+        );
 
         const institution = extractRecords(institutionResponse)[0];
         if (!institution) {
@@ -240,12 +263,31 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
           );
         }
 
-        const financials = extractRecords(financialsResponse)[0];
+        const [rawFinancials] = extractRecords(financialsResponse);
+        const financials = rawFinancials && withoutPlaceholderRatios(rawFinancials);
         const warnings = financials
           ? []
           : [
               `No financial record found for CERT ${rawParams.cert} at ${repdte}. Try an earlier quarter-end date.`,
             ];
+        const metrics = {
+          roa: formatRatio(financials?.ROA),
+          roe: formatRatio(financials?.ROE),
+          tier1_leverage: formatRatio(reportedRatio(financials?.RBC1AAJ, financials?.RWAJ)),
+          noncurrent_loans: formatRatio(financials?.NCLNLSR),
+          loan_to_deposit: formatRatio(financials?.LNLSDEPR),
+          net_interest_margin: formatRatio(financials?.NIMY),
+          efficiency_ratio: formatRatio(financials?.EEFFR),
+        };
+        const unreported = [
+          metrics.tier1_leverage === undefined && "Tier 1 leverage",
+          metrics.roa === undefined && "return on assets",
+          metrics.noncurrent_loans === undefined && "noncurrent loans",
+          asNumber(financials?.BRO) === undefined && "brokered deposits",
+        ].filter(Boolean);
+        if (financials && unreported.length > 0) {
+          warnings.push(`Not reported, so not checked for risk signals: ${unreported.join(", ")}.`);
+        }
         const riskSignals = collectDashboardRiskSignals(financials);
 
         const structuredContent = {
@@ -267,19 +309,14 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
           },
           assessment: {
             official_rating: false,
-            proxy_band: riskSignals.length > 0 ? "review" : "no major public flags",
+            // Every warning here means that some checks could not run.
+            proxy_band: riskSignals.length > 0
+              ? "review"
+              : warnings.length > 0 ? "not fully checked" : "no major public flags",
             caveat:
               "Public off-site analytical dashboard; not an official CAMELS rating or confidential supervisory conclusion.",
           },
-          metrics: {
-            roa: formatRatio(financials?.ROA),
-            roe: formatRatio(financials?.ROE),
-            tier1_leverage: formatRatio(financials?.IDT1CER),
-            noncurrent_loans: formatRatio(financials?.NCLNLSR),
-            loan_to_deposit: formatRatio(financials?.LNLSDEPR),
-            net_interest_margin: formatRatio(financials?.NIMY),
-            efficiency_ratio: formatRatio(financials?.EEFFR),
-          },
+          metrics,
           risk_signals: riskSignals,
           warnings,
           sources: [
@@ -307,7 +344,7 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
             },
             raw: {
               institution,
-              financials: financials ?? null,
+              financials: rawFinancials ?? null,
             },
           },
         };

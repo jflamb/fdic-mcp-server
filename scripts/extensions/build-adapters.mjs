@@ -14,14 +14,17 @@
  *               Gemini integration guide
  *
  *   workflow  → Claude/Codex SKILL.md (multi-step task guide)
+ *               Plugin skill for Claude Code and Codex (skills/<id>/SKILL.md, self-contained)
  *               OpenAI prompt pack (with inlined shared context)
  *               Gemini agent guide (with inlined shared context)
  *               Gemini gem.yaml (Gemini Gem, YAML format)
  *
- *   legacy capability → same outputs as before (backward compat)
- *
  * All generated files carry a GENERATED_BANNER.
  * Output is deterministic given the same inputs.
+ *
+ * CLI flags (optional — defaults write to the repository root):
+ *   --out-dir <dir>   Write adapters/ and skills/ under <dir>
+ *   --schemas <file>  Read tool schemas from <file> instead of extensions/shared/tool-schemas.json
  *
  * Tool function schemas are read from the pre-generated registry at
  * extensions/shared/tool-schemas.json. To regenerate that file after
@@ -29,11 +32,52 @@
  */
 
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { resolve, dirname, join } from 'node:path';
+import { resolve, dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { stringify as yamlStringify } from 'yaml';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
-const ADAPTERS_DIR = join(ROOT, 'adapters');
+
+// ── CLI argument parsing ─────────────────────────────────────────────────
+
+export function parseCliArgs(argv) {
+  let outDir = ROOT;
+  let schemasPath = join(ROOT, 'extensions', 'shared', 'tool-schemas.json');
+  let schemasExplicit = false;
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--out-dir') {
+      const next = argv[i + 1];
+      if (!next || next.startsWith('--')) {
+        throw new Error('Missing value for --out-dir');
+      }
+      outDir = resolve(process.cwd(), next);
+      i++;
+    } else if (arg.startsWith('--out-dir=')) {
+      const val = arg.slice('--out-dir='.length);
+      if (!val) throw new Error('Missing value for --out-dir');
+      outDir = resolve(process.cwd(), val);
+    } else if (arg === '--schemas') {
+      const next = argv[i + 1];
+      if (!next || next.startsWith('--')) {
+        throw new Error('Missing value for --schemas');
+      }
+      schemasPath = resolve(process.cwd(), next);
+      schemasExplicit = true;
+      i++;
+    } else if (arg.startsWith('--schemas=')) {
+      const val = arg.slice('--schemas='.length);
+      if (!val) throw new Error('Missing value for --schemas');
+      schemasPath = resolve(process.cwd(), val);
+      schemasExplicit = true;
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
+    }
+  }
+
+  return { outDir, schemasPath, schemasExplicit };
+}
 
 // ── File discovery helper ────────────────────────────────────────────────
 
@@ -41,6 +85,7 @@ function listSubdirFiles(baseDir, filename) {
   if (!existsSync(baseDir)) return [];
   return readdirSync(baseDir, { withFileTypes: true })
     .filter(d => d.isDirectory())
+    .sort((a, b) => a.name.localeCompare(b.name))
     .map(d => join(baseDir, d.name, filename))
     .filter(f => existsSync(f));
 }
@@ -59,12 +104,33 @@ function ensureDir(dirPath) {
   mkdirSync(dirPath, { recursive: true });
 }
 
+export function normalizeSummary(summary) {
+  return String(summary ?? '').replace(/\s+/g, ' ').trim();
+}
+
+export function buildClaudeSkillFrontmatter(name, summary, extraLines = []) {
+  const safeName = /^[a-z][a-z0-9-]*$/.test(name) ? name : JSON.stringify(String(name ?? ''));
+  const normalized = normalizeSummary(summary);
+  const descriptionLines = normalized
+    ? ['description: >', `  ${normalized}`]
+    : ['description: ""'];
+  return [
+    '---',
+    `name: ${safeName}`,
+    ...descriptionLines,
+    ...extraLines,
+    '---',
+    '',
+    '',
+  ].join('\n');
+}
+
 function relativeSource(kind, id) {
   switch (kind) {
     case 'persona':   return `extensions/personas/${id}/`;
     case 'tool':      return `extensions/tools/${id}/`;
     case 'workflow':  return `extensions/workflows/${id}/`;
-    default:          return `extensions/capabilities/${id}/`;
+    default:          throw new Error(`Unsupported extension kind: ${String(kind)}`);
   }
 }
 
@@ -140,17 +206,23 @@ function deriveRecommendedFirstPrompt(manifest) {
 
 /**
  * Loads pre-generated OpenAI function-calling JSON Schema objects from the
- * static tool registry at extensions/shared/tool-schemas.json.
+ * static tool registry at extensions/shared/tool-schemas.json (or a custom
+ * path supplied via --schemas).
  *
  * The registry is generated from TypeScript source (not a built artifact) by
  * running: npm run extensions:extract-schemas
  *
  * Returns an empty Map with a warning if the registry has not been generated.
  */
-function loadToolSchemas() {
-  const schemaPath = join(ROOT, 'extensions', 'shared', 'tool-schemas.json');
+function loadToolSchemas(schemaPath, required = false) {
+  const displayPath = schemaPath.startsWith(ROOT + '/') || schemaPath.startsWith(ROOT + '\\')
+    ? relative(ROOT, schemaPath)
+    : schemaPath;
   if (!existsSync(schemaPath)) {
-    console.warn('  \u26a0 extensions/shared/tool-schemas.json not found');
+    if (required) {
+      throw new Error(`Tool schema registry not found: ${displayPath}`);
+    }
+    console.warn(`  \u26a0 ${displayPath} not found`);
     console.warn('    Run: npm run extensions:extract-schemas');
     return new Map();
   }
@@ -159,7 +231,7 @@ function loadToolSchemas() {
   for (const [name, { description, inputSchema }] of Object.entries(tools)) {
     map.set(name, { description, parameters: inputSchema });
   }
-  console.log(`  \u2713 Loaded ${map.size} tool schema(s) from extensions/shared/tool-schemas.json`);
+  console.log(`  \u2713 Loaded ${map.size} tool schema(s) from ${displayPath}`);
   return map;
 }
 
@@ -167,33 +239,26 @@ function loadToolSchemas() {
 // Persona = instruction-first outputs. Claude gets a SKILL.md with the
 // persona instructions. Gemini gets both a Gem guide (.md) and a Gem (.yaml).
 
-function buildPersonaClaudeSkill(manifest, dir) {
+function buildPersonaClaudeSkill(manifest, dir, adaptersDir) {
   const id = manifest.id;
   const skillName = manifest.adapters?.claude?.skill_name;
   if (!skillName) return null;
 
   const instructions = loadInstructionsText(manifest, dir);
-  const frontmatter = [
-    '---',
-    `name: ${skillName}`,
-    `description: >`,
-    `  ${manifest.summary}`,
-    '---',
-    '',
-  ].join('\n');
+  const frontmatter = buildClaudeSkillFrontmatter(skillName, manifest.summary);
 
   const content = [
-    generatedBanner('persona', id),
     frontmatter,
+    generatedBanner('persona', id),
     commentedRefs('Shared Context (from extensions/shared/context/)', manifest.instructions?.shared_context),
     commentedRefs('Policies (from extensions/shared/policies/)', manifest.instructions?.policies),
     instructions,
   ].join('');
 
-  return { path: join(ADAPTERS_DIR, 'claude', 'skills', skillName, 'SKILL.md'), content };
+  return { path: join(adaptersDir, 'claude', 'skills', skillName, 'SKILL.md'), content };
 }
 
-function buildPersonaGeminiGem(manifest, dir) {
+function buildPersonaGeminiGem(manifest, dir, adaptersDir) {
   const id = manifest.id;
   const gemName = manifest.adapters?.gemini?.gem_name || manifest.adapters?.gemini?.guide_name;
   if (!gemName) return null;
@@ -213,7 +278,7 @@ function buildPersonaGeminiGem(manifest, dir) {
     inlinedPolicies ? `\n## Operating Policies\n\n${inlinedPolicies}\n` : '',
   ].join('');
 
-  return { path: join(ADAPTERS_DIR, 'gemini', 'gems', `${gemName}.md`), content };
+  return { path: join(adaptersDir, 'gemini', 'gems', `${gemName}.md`), content };
 }
 
 /**
@@ -221,7 +286,7 @@ function buildPersonaGeminiGem(manifest, dir) {
  * The YAML format is machine-readable and can be imported directly into
  * Gemini as a Gem definition.
  */
-function buildPersonaGeminiGemYaml(manifest, dir) {
+function buildPersonaGeminiGemYaml(manifest, dir, adaptersDir) {
   const id = manifest.id;
   const gemName = manifest.adapters?.gemini?.gem_name || manifest.adapters?.gemini?.guide_name;
   if (!gemName) return null;
@@ -247,7 +312,7 @@ function buildPersonaGeminiGemYaml(manifest, dir) {
   ].join('\n');
 
   return {
-    path: join(ADAPTERS_DIR, 'gemini', 'gems', `${gemName}.yaml`),
+    path: join(adaptersDir, 'gemini', 'gems', `${gemName}.yaml`),
     content: banner + '\n' + yamlStringify(obj),
   };
 }
@@ -255,7 +320,7 @@ function buildPersonaGeminiGemYaml(manifest, dir) {
 // ── Tool adapters ─────────────────────────────────────────────────────────
 // Tool = integration/tool-bundle outputs.
 
-function buildToolClaudeConnector(manifest, dir) {
+function buildToolClaudeConnector(manifest, dir, adaptersDir) {
   const id = manifest.id;
   const connectorName = manifest.adapters?.claude?.connector_name || manifest.adapters?.claude?.extension_name;
   if (!connectorName) return null;
@@ -277,7 +342,7 @@ function buildToolClaudeConnector(manifest, dir) {
     usageText ? `## Usage\n\n${usageText}\n` : '',
   ].join('');
 
-  return { path: join(ADAPTERS_DIR, 'claude', 'connectors', `${connectorName}.md`), content };
+  return { path: join(adaptersDir, 'claude', 'connectors', `${connectorName}.md`), content };
 }
 
 /**
@@ -285,7 +350,7 @@ function buildToolClaudeConnector(manifest, dir) {
  * Includes OpenAI function-calling JSON Schema definitions for each exposed
  * tool, transpiled from the MCP server's Zod input schemas.
  */
-function buildToolOpenAIConnector(manifest, toolSchemaMap) {
+function buildToolOpenAIConnector(manifest, toolSchemaMap, adaptersDir) {
   const id = manifest.id;
   const connectorName = manifest.adapters?.openai?.connector_name || manifest.adapters?.openai?.app_name;
   if (!connectorName) return null;
@@ -317,10 +382,10 @@ function buildToolOpenAIConnector(manifest, toolSchemaMap) {
     functionDefsSection,
   ].join('');
 
-  return { path: join(ADAPTERS_DIR, 'openai', 'connectors', `${connectorName}.md`), content };
+  return { path: join(adaptersDir, 'openai', 'connectors', `${connectorName}.md`), content };
 }
 
-function buildToolGeminiIntegration(manifest) {
+function buildToolGeminiIntegration(manifest, adaptersDir) {
   const id = manifest.id;
   const integName = manifest.adapters?.gemini?.integration_name;
   if (!integName) return null;
@@ -330,7 +395,7 @@ function buildToolGeminiIntegration(manifest) {
     + `> **Kind:** Tool (Gemini Integration) \u2014 stub. Full generation TBD.\n\n`
     + `${manifest.summary}\n`;
 
-  return { path: join(ADAPTERS_DIR, 'gemini', 'integrations', `${integName}.md`), content };
+  return { path: join(adaptersDir, 'gemini', 'integrations', `${integName}.md`), content };
 }
 
 // ── Workflow adapters ─────────────────────────────────────────────────────
@@ -338,36 +403,28 @@ function buildToolGeminiIntegration(manifest) {
 // prompt pack with inlined shared context. Gemini gets an agent guide with
 // inlined shared context, plus a Gem YAML.
 
-function buildWorkflowClaudeSkill(manifest, dir) {
+function buildWorkflowClaudeSkill(manifest, dir, adaptersDir) {
   const id = manifest.id;
   const skillName = manifest.adapters?.claude?.skill_name;
   if (!skillName) return null;
 
   const instructions = loadInstructionsText(manifest, dir);
   const compositionNote = buildCompositionNote(manifest);
-
-  const frontmatter = [
-    '---',
-    `name: ${skillName}`,
-    `description: >`,
-    `  ${manifest.summary}`,
-    '---',
-    '',
-  ].join('\n');
+  const frontmatter = buildClaudeSkillFrontmatter(skillName, manifest.summary);
 
   const content = [
-    generatedBanner('workflow', id),
     frontmatter,
+    generatedBanner('workflow', id),
     commentedRefs('Shared Context (from extensions/shared/context/)', manifest.instructions?.shared_context),
     commentedRefs('Policies (from extensions/shared/policies/)', manifest.instructions?.policies),
     compositionNote,
     instructions,
   ].join('');
 
-  return { path: join(ADAPTERS_DIR, 'claude', 'skills', skillName, 'SKILL.md'), content };
+  return { path: join(adaptersDir, 'claude', 'skills', skillName, 'SKILL.md'), content };
 }
 
-function buildWorkflowCodexSkill(manifest, dir) {
+function buildWorkflowCodexSkill(manifest, dir, adaptersDir) {
   const id = manifest.id;
   const skillName = manifest.adapters?.codex?.skill_name;
   if (!skillName) return null;
@@ -375,6 +432,7 @@ function buildWorkflowCodexSkill(manifest, dir) {
   const instructions = loadInstructionsText(manifest, dir);
 
   const content = [
+    buildClaudeSkillFrontmatter(skillName, manifest.summary),
     generatedBanner('workflow', id),
     `# ${manifest.title}\n\n`,
     `> **Kind:** Workflow (Codex Skill)\n\n`,
@@ -382,7 +440,7 @@ function buildWorkflowCodexSkill(manifest, dir) {
     instructions,
   ].join('');
 
-  return { path: join(ADAPTERS_DIR, 'codex', 'skills', skillName, 'SKILL.md'), content };
+  return { path: join(adaptersDir, 'codex', 'skills', skillName, 'SKILL.md'), content };
 }
 
 /**
@@ -390,7 +448,7 @@ function buildWorkflowCodexSkill(manifest, dir) {
  * Inlines shared context and policy files so the full content is available
  * without requiring separate file reads.
  */
-function buildWorkflowOpenAIPromptPack(manifest, dir) {
+function buildWorkflowOpenAIPromptPack(manifest, dir, adaptersDir) {
   const id = manifest.id;
   const packName = manifest.adapters?.openai?.prompt_pack;
   if (!packName) return null;
@@ -409,14 +467,14 @@ function buildWorkflowOpenAIPromptPack(manifest, dir) {
     inlinedPolicies ? `\n## Operating Policies\n\n${inlinedPolicies}\n` : '',
   ].join('');
 
-  return { path: join(ADAPTERS_DIR, 'openai', 'prompt-packs', `${packName}.md`), content };
+  return { path: join(adaptersDir, 'openai', 'prompt-packs', `${packName}.md`), content };
 }
 
 /**
  * Generates a Gemini Agent Guide for a workflow extension.
  * Inlines shared context and policy files so the full content is available.
  */
-function buildWorkflowGeminiAgentGuide(manifest, dir) {
+function buildWorkflowGeminiAgentGuide(manifest, dir, adaptersDir) {
   const id = manifest.id;
   const guideName = manifest.adapters?.gemini?.guide_name;
   if (!guideName) return null;
@@ -435,7 +493,7 @@ function buildWorkflowGeminiAgentGuide(manifest, dir) {
     inlinedPolicies ? `\n## Operating Policies\n\n${inlinedPolicies}\n` : '',
   ].join('');
 
-  return { path: join(ADAPTERS_DIR, 'gemini', 'agent-guides', `${guideName}.md`), content };
+  return { path: join(adaptersDir, 'gemini', 'agent-guides', `${guideName}.md`), content };
 }
 
 /**
@@ -443,7 +501,7 @@ function buildWorkflowGeminiAgentGuide(manifest, dir) {
  * The YAML format is machine-readable and can be imported directly into
  * Gemini as a Gem definition. Coexists with the agent-guide .md output.
  */
-function buildWorkflowGeminiGemYaml(manifest, dir) {
+function buildWorkflowGeminiGemYaml(manifest, dir, adaptersDir) {
   const id = manifest.id;
   const guideName = manifest.adapters?.gemini?.guide_name;
   if (!guideName) return null;
@@ -469,7 +527,7 @@ function buildWorkflowGeminiGemYaml(manifest, dir) {
   ].join('\n');
 
   return {
-    path: join(ADAPTERS_DIR, 'gemini', 'gems', `${guideName}.yaml`),
+    path: join(adaptersDir, 'gemini', 'gems', `${guideName}.yaml`),
     content: banner + '\n' + yamlStringify(obj),
   };
 }
@@ -486,102 +544,95 @@ function buildCompositionNote(manifest) {
   return lines.join('\n') + '\n\n';
 }
 
-// ── Legacy capability adapter (backward compat) ───────────────────────────
+function loadClaudePluginMcpNamespace() {
+  const pluginPath = join(ROOT, '.claude-plugin', 'plugin.json');
+  if (!existsSync(pluginPath)) {
+    return { pluginName: 'fdic-mcp-server', serverName: 'fdic' };
+  }
+  const plugin = loadJson(pluginPath);
+  const pluginName = plugin.name || 'fdic-mcp-server';
+  const serverName = Object.keys(plugin.mcpServers || {})[0] || 'fdic';
+  return { pluginName, serverName };
+}
 
-function buildLegacyClaudeSkill(manifest, capDir) {
+/**
+ * Generates the plugin's copy of a workflow, read by both Claude Code and Codex.
+ * It has no $ARGUMENTS placeholder: Claude Code appends arguments itself, and
+ * Codex would show the placeholder as literal text.
+ */
+function buildWorkflowPluginSkill(manifest, dir, mcpNamespace, pluginSkillsDir) {
   const id = manifest.id;
   const skillName = manifest.adapters?.claude?.skill_name;
   if (!skillName) return null;
 
-  const instructions = loadInstructionsText(manifest, capDir);
+  const instructions = loadInstructionsText(manifest, dir).trim();
+  const inlinedContext = loadInlineRefs(manifest.instructions?.shared_context, dir).trim();
+  const inlinedPolicies = loadInlineRefs(manifest.instructions?.policies, dir).trim();
 
-  const frontmatter = [
-    '---',
-    `name: ${skillName}`,
-    `description: >`,
-    `  ${manifest.summary}`,
-    '---',
-    '',
-  ].join('\n');
+  const seenTools = new Set();
+  const workflowTools = [];
+  for (const step of manifest.workflow?.steps || []) {
+    for (const tool of step.tools || []) {
+      if (!seenTools.has(tool)) {
+        seenTools.add(tool);
+        workflowTools.push(tool);
+      }
+    }
+  }
+
+  const allowedToolLines = [];
+  for (const tool of workflowTools) {
+    allowedToolLines.push(
+      `  - mcp__plugin_${mcpNamespace.pluginName}_${mcpNamespace.serverName}__${tool}`,
+    );
+    allowedToolLines.push(`  - mcp__${mcpNamespace.serverName}__${tool}`);
+  }
+
+  const frontmatter = buildClaudeSkillFrontmatter(
+    skillName,
+    manifest.summary,
+    allowedToolLines.length ? ['allowed-tools:', ...allowedToolLines] : [],
+  );
+
+  const bodyParts = [instructions];
+  if (inlinedContext) bodyParts.push(`## FDIC Data Context\n\n${inlinedContext}`);
+  if (inlinedPolicies) bodyParts.push(`## Operating Policies\n\n${inlinedPolicies}`);
 
   const content = [
-    generatedBanner(null, id),
     frontmatter,
-    commentedRefs('Shared Context (from extensions/shared/context/)', manifest.instructions?.shared_context),
-    commentedRefs('Policies (from extensions/shared/policies/)', manifest.instructions?.policies),
-    instructions,
+    generatedBanner('workflow', id),
+    bodyParts.join('\n\n'),
+    '\n',
   ].join('');
 
-  return { path: join(ADAPTERS_DIR, 'claude', 'skills', skillName, 'SKILL.md'), content };
+  return { path: join(pluginSkillsDir, skillName, 'SKILL.md'), content };
 }
 
 // ── Write output helper ───────────────────────────────────────────────────
 
-function writeOutput(result, description) {
+function writeOutput(result, description, displayRoot) {
   if (!result) return 0;
   ensureDir(dirname(result.path));
   writeFileSync(result.path, result.content, 'utf-8');
-  const relPath = result.path.replace(ROOT + '\\', '').replace(ROOT + '/', '');
+  const relPath = relative(displayRoot, result.path);
   console.log(`  \u2192 ${relPath}${description ? ` (${description})` : ''}`);
   return 1;
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────
 
-function main() {
+export function buildAdapters({
+  outDir = ROOT,
+  schemasPath = join(ROOT, 'extensions', 'shared', 'tool-schemas.json'),
+  schemasExplicit = false,
+} = {}) {
+  const adaptersDir = join(outDir, 'adapters');
+  const pluginSkillsDir = join(outDir, 'skills');
+
   console.log('Building adapters from canonical extensions...\n');
   let total = 0;
 
-  // ── 1. Legacy capabilities (transitional — run FIRST so canonical overwrites)
-  // Note: canonical adapters below deliberately overwrite legacy outputs for
-  // any id that has been migrated to personas/workflows. This ensures the
-  // canonical source wins without requiring manual cleanup of legacy entries.
-  const legacyFiles = listSubdirFiles(join(ROOT, 'extensions', 'capabilities'), 'extension.json');
-  if (legacyFiles.length > 0) {
-    console.log('\nLegacy capabilities (transitional):');
-    for (const mf of legacyFiles) {
-      const manifest = loadJson(mf);
-      const dir = dirname(mf);
-      console.log(`  ${manifest.id}`);
-      // Legacy capabilities use the old generation path but still emit a banner
-      total += writeOutput(buildLegacyClaudeSkill(manifest, dir), 'Claude skill (legacy)');
-      // Codex stub
-      if (manifest.adapters?.codex?.skill_name) {
-        const outPath = join(ADAPTERS_DIR, 'codex', 'skills', manifest.adapters.codex.skill_name, 'SKILL.md');
-        ensureDir(dirname(outPath));
-        writeFileSync(outPath,
-          generatedBanner(null, manifest.id)
-          + `# ${manifest.title}\n\n> Codex adapter \u2014 stub. Full generation TBD.\n\n${manifest.summary}\n`,
-          'utf-8');
-        console.log(`  \u2192 adapters/codex/skills/${manifest.adapters.codex.skill_name}/SKILL.md (Codex stub, legacy)`);
-        total++;
-      }
-      // OpenAI stub
-      if (manifest.adapters?.openai?.prompt_pack) {
-        const outPath = join(ADAPTERS_DIR, 'openai', 'prompt-packs', `${manifest.adapters.openai.prompt_pack}.md`);
-        ensureDir(dirname(outPath));
-        writeFileSync(outPath,
-          generatedBanner(null, manifest.id)
-          + `# ${manifest.title}\n\n> OpenAI prompt pack \u2014 stub. Full generation TBD.\n\n${manifest.summary}\n`,
-          'utf-8');
-        console.log(`  \u2192 adapters/openai/prompt-packs/${manifest.adapters.openai.prompt_pack}.md (OpenAI stub, legacy)`);
-        total++;
-      }
-      // Gemini stub
-      if (manifest.adapters?.gemini?.guide_name) {
-        const outPath = join(ADAPTERS_DIR, 'gemini', 'agent-guides', `${manifest.adapters.gemini.guide_name}.md`);
-        ensureDir(dirname(outPath));
-        writeFileSync(outPath,
-          generatedBanner(null, manifest.id)
-          + `# ${manifest.title}\n\n> Gemini agent guide \u2014 stub. Full generation TBD.\n\n${manifest.summary}\n`,
-          'utf-8');
-        console.log(`  \u2192 adapters/gemini/agent-guides/${manifest.adapters.gemini.guide_name}.md (Gemini stub, legacy)`);
-        total++;
-      }
-    }
-  }
-
-  // ── 2. Personas (run after legacy so canonical wins for same skill names)
+  // ── 1. Personas (canonical)
   const personaFiles = listSubdirFiles(join(ROOT, 'extensions', 'personas'), 'persona.json');
   if (personaFiles.length > 0) {
     console.log('\nPersonas (canonical):');
@@ -589,15 +640,15 @@ function main() {
       const manifest = loadJson(mf);
       const dir = dirname(mf);
       console.log(`  ${manifest.id}`);
-      total += writeOutput(buildPersonaClaudeSkill(manifest, dir), 'Claude skill');
-      total += writeOutput(buildPersonaGeminiGem(manifest, dir), 'Gemini Gem');
-      total += writeOutput(buildPersonaGeminiGemYaml(manifest, dir), 'Gemini Gem YAML');
+      total += writeOutput(buildPersonaClaudeSkill(manifest, dir, adaptersDir), 'Claude skill', outDir);
+      total += writeOutput(buildPersonaGeminiGem(manifest, dir, adaptersDir), 'Gemini Gem', outDir);
+      total += writeOutput(buildPersonaGeminiGemYaml(manifest, dir, adaptersDir), 'Gemini Gem YAML', outDir);
     }
   }
 
-  // ── 3. Tools (schemas from pre-generated registry, no dist dependency)
+  // ── 2. Tools (schemas from pre-generated registry, no dist dependency)
   console.log('\nLoading tool schema registry...');
-  const toolSchemaMap = loadToolSchemas();
+  const toolSchemaMap = loadToolSchemas(schemasPath, schemasExplicit);
 
   const toolFiles = listSubdirFiles(join(ROOT, 'extensions', 'tools'), 'tool.json');
   if (toolFiles.length > 0) {
@@ -606,13 +657,14 @@ function main() {
       const manifest = loadJson(mf);
       const dir = dirname(mf);
       console.log(`  ${manifest.id}`);
-      total += writeOutput(buildToolClaudeConnector(manifest, dir), 'Claude connector');
-      total += writeOutput(buildToolOpenAIConnector(manifest, toolSchemaMap), 'OpenAI connector');
-      total += writeOutput(buildToolGeminiIntegration(manifest), 'Gemini integration');
+      total += writeOutput(buildToolClaudeConnector(manifest, dir, adaptersDir), 'Claude connector', outDir);
+      total += writeOutput(buildToolOpenAIConnector(manifest, toolSchemaMap, adaptersDir), 'OpenAI connector', outDir);
+      total += writeOutput(buildToolGeminiIntegration(manifest, adaptersDir), 'Gemini integration', outDir);
     }
   }
 
-  // ── 4. Workflows (run last so canonical wins over legacy for same skill names)
+  // ── 3. Workflows (canonical)
+  const mcpNamespace = loadClaudePluginMcpNamespace();
   const workflowFiles = listSubdirFiles(join(ROOT, 'extensions', 'workflows'), 'workflow.json');
   if (workflowFiles.length > 0) {
     console.log('\nWorkflows (canonical):');
@@ -620,16 +672,27 @@ function main() {
       const manifest = loadJson(mf);
       const dir = dirname(mf);
       console.log(`  ${manifest.id}`);
-      total += writeOutput(buildWorkflowClaudeSkill(manifest, dir), 'Claude skill');
-      total += writeOutput(buildWorkflowCodexSkill(manifest, dir), 'Codex skill');
-      total += writeOutput(buildWorkflowOpenAIPromptPack(manifest, dir), 'OpenAI prompt pack');
-      total += writeOutput(buildWorkflowGeminiAgentGuide(manifest, dir), 'Gemini agent guide');
-      total += writeOutput(buildWorkflowGeminiGemYaml(manifest, dir), 'Gemini Gem YAML');
+      total += writeOutput(buildWorkflowClaudeSkill(manifest, dir, adaptersDir), 'Claude skill', outDir);
+      total += writeOutput(buildWorkflowPluginSkill(manifest, dir, mcpNamespace, pluginSkillsDir), 'Plugin skill', outDir);
+      total += writeOutput(buildWorkflowCodexSkill(manifest, dir, adaptersDir), 'Codex skill', outDir);
+      total += writeOutput(buildWorkflowOpenAIPromptPack(manifest, dir, adaptersDir), 'OpenAI prompt pack', outDir);
+      total += writeOutput(buildWorkflowGeminiAgentGuide(manifest, dir, adaptersDir), 'Gemini agent guide', outDir);
+      total += writeOutput(buildWorkflowGeminiGemYaml(manifest, dir, adaptersDir), 'Gemini Gem YAML', outDir);
     }
   }
 
-  const sources = personaFiles.length + toolFiles.length + workflowFiles.length + legacyFiles.length;
+  const sources = personaFiles.length + toolFiles.length + workflowFiles.length;
   console.log(`\n\u2713 Generated ${total} adapter output(s) from ${sources} extension(s).`);
+  return { total, sources };
 }
 
-main();
+const isDirectRun = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+  try {
+    const options = parseCliArgs(process.argv.slice(2));
+    buildAdapters(options);
+  } catch (err) {
+    console.error(`\u2717 Adapter build failed: ${err.message}`);
+    process.exit(1);
+  }
+}

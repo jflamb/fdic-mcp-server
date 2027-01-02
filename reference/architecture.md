@@ -29,6 +29,7 @@ Repository reference for the end-to-end request flow and the code boundaries bet
 The `src/tools/shared/` directory contains reusable analysis modules:
 
 - `metricNormalization.ts` — canonical metric extraction with provenance tracking (reads primary FDIC field names)
+- `capitalRatios.ts` — shared rules for reading FDIC capital fields: tells a real 0% from an unreported ratio and detects community bank leverage ratio (CBLR) filers
 - `capitalClassification.ts` — PCA-style capital categorization using official regulatory thresholds (critically undercapitalized requires tangible-equity data not available from BankFind public financials)
 - `trendEngine.ts` — enhanced trend analysis with consecutive-worsening detection, reversal flags, and history-event awareness
 - `peerEngine.ts` — peer comparison with percentile computation, MAD-based robust z-scores, and outlier detection

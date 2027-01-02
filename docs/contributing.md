@@ -21,7 +21,7 @@ Repository reference docs for architecture, specifications, deployment, and hist
 - Update tests for behavior or contract changes.
 - Update the docs when prompts, client setup, or technical behavior changes.
 - Run `npm run typecheck`, `npm test`, and `npm run build` before opening a pull request.
-- Use Node.js 20 or 22 locally when possible to match CI, release publishing, and the production container baseline.
+- Use Node.js 20, 22, or 26 locally to match CI (Node 20/22/26), release publishing (Node 26), and the Docker container baseline (Node 22, also validated on Node 20).
 
 ## Repository Guide
 

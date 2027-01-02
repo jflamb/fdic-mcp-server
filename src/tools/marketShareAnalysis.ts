@@ -10,6 +10,7 @@ import {
 import { FdicAnalysisOutputSchema } from "../schemas/output.js";
 import { ANALYSIS_TIMEOUT_MS } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
 import {
   computeMarketShare,
   buildMarketConcentration,
@@ -158,128 +159,133 @@ Requires at least one of: msa (numeric MSABR code), or city + state.`,
       },
     },
     async (rawParams, ctx) => {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), ANALYSIS_TIMEOUT_MS);
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
-        // Validate inputs
-        if (!rawParams.msa && !rawParams.city) {
-          return formatToolError(
-            new Error(
-              "At least one of 'msa' (numeric MSABR code) or 'city' (with 'state') must be provided.",
-            ),
-          );
-        }
-        if (rawParams.city && !rawParams.state) {
-          return formatToolError(
-            new Error(
-              "'state' is required when using 'city' filter.",
-            ),
-          );
-        }
-
-        const year = rawParams.year ?? getDefaultSodYear();
-
-        // Build SOD filter
-        let filterStr: string;
-        let marketName: string;
-
-        if (rawParams.msa) {
-          filterStr = `MSABR:${rawParams.msa} AND YEAR:${year}`;
-          marketName = `MSA ${rawParams.msa}`;
-        } else {
-          filterStr = `CITYBR:"${rawParams.city}" AND STALPBR:${rawParams.state} AND YEAR:${year}`;
-          marketName = `${rawParams.city}, ${rawParams.state}`;
-        }
-
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.1,
-          "Fetching SOD records for market",
-        );
-
-        // Fetch all SOD records for the market
-        const response = await queryEndpoint(
-          ENDPOINTS.SOD,
+        return await withRequestAbortScope(
           {
-            filters: filterStr,
-            fields: SOD_FIELDS,
-            limit: SOD_FETCH_LIMIT,
-            sort_by: "DEPSUMBR",
-            sort_order: "DESC",
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Market share analysis",
           },
-          { signal: controller.signal },
-        );
+          async (controller) => {
+            // Validate inputs
+            if (!rawParams.msa && !rawParams.city) {
+              return formatToolError(
+                new Error(
+                  "At least one of 'msa' (numeric MSABR code) or 'city' (with 'state') must be provided.",
+                ),
+              );
+            }
+            if (rawParams.city && !rawParams.state) {
+              return formatToolError(
+                new Error(
+                  "'state' is required when using 'city' filter.",
+                ),
+              );
+            }
 
-        const records = extractRecords(response);
-        if (records.length === 0) {
-          return formatToolError(
-            new Error(
-              `No SOD records found for ${marketName} in ${year}. Verify the market name and year.`,
-            ),
-          );
-        }
+            const year = rawParams.year ?? getDefaultSodYear();
 
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.5,
-          "Computing market shares",
-        );
+            // Build SOD filter
+            let filterStr: string;
+            let marketName: string;
 
-        // Convert to BranchRecord array
-        const branches = records.map((r) => ({
-          cert: Number(r.CERT),
-          name: String(r.NAMEFULL ?? ""),
-          deposits: typeof r.DEPSUMBR === "number" ? r.DEPSUMBR : 0,
-        }));
+            if (rawParams.msa) {
+              filterStr = `MSABR:${rawParams.msa} AND YEAR:${year}`;
+              marketName = `MSA ${rawParams.msa}`;
+            } else {
+              filterStr = `CITYBR:"${rawParams.city}" AND STALPBR:${rawParams.state} AND YEAR:${year}`;
+              marketName = `${rawParams.city}, ${rawParams.state}`;
+            }
 
-        // Compute market share and concentration
-        const participants = computeMarketShare(branches);
-        const concentration = buildMarketConcentration(participants);
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.1,
+              "Fetching SOD records for market",
+            );
 
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.8,
-          "Formatting results",
-        );
+            // Fetch all SOD records for the market
+            const response = await queryEndpoint(
+              ENDPOINTS.SOD,
+              {
+                filters: filterStr,
+                fields: SOD_FIELDS,
+                limit: SOD_FETCH_LIMIT,
+                sort_by: "DEPSUMBR",
+                sort_order: "DESC",
+              },
+              { signal: controller.signal },
+            );
 
-        // Build highlighted institution if cert provided
-        let highlighted: MarketShareSummary["highlighted_institution"];
-        if (rawParams.cert) {
-          const found = participants.find((p) => p.cert === rawParams.cert);
-          if (found) {
-            highlighted = {
-              cert: found.cert,
-              name: found.name,
-              rank: found.rank,
-              market_share: found.market_share,
-              total_deposits: found.total_deposits,
-              branch_count: found.branch_count,
+            const records = extractRecords(response);
+            if (records.length === 0) {
+              return formatToolError(
+                new Error(
+                  `No SOD records found for ${marketName} in ${year}. Verify the market name and year.`,
+                ),
+              );
+            }
+
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.5,
+              "Computing market shares",
+            );
+
+            // Convert to BranchRecord array
+            const branches = records.map((r) => ({
+              cert: Number(r.CERT),
+              name: String(r.NAMEFULL ?? ""),
+              deposits: typeof r.DEPSUMBR === "number" ? r.DEPSUMBR : 0,
+            }));
+
+            // Compute market share and concentration
+            const participants = computeMarketShare(branches);
+            const concentration = buildMarketConcentration(participants);
+
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.8,
+              "Formatting results",
+            );
+
+            // Build highlighted institution if cert provided
+            let highlighted: MarketShareSummary["highlighted_institution"];
+            if (rawParams.cert) {
+              const found = participants.find((p) => p.cert === rawParams.cert);
+              if (found) {
+                highlighted = {
+                  cert: found.cert,
+                  name: found.name,
+                  rank: found.rank,
+                  market_share: found.market_share,
+                  total_deposits: found.total_deposits,
+                  branch_count: found.branch_count,
+                };
+              }
+            }
+
+            const summary: MarketShareSummary = {
+              market: { name: marketName, year },
+              concentration,
+              highlighted_institution: highlighted,
+              participants: participants.slice(0, 50),
             };
-          }
-        }
 
-        const summary: MarketShareSummary = {
-          market: { name: marketName, year },
-          concentration,
-          highlighted_institution: highlighted,
-          participants: participants.slice(0, 50),
-        };
+            const text = truncateIfNeeded(formatMarketShareText(summary), CHARACTER_LIMIT);
 
-        const text = truncateIfNeeded(formatMarketShareText(summary), CHARACTER_LIMIT);
-
-        return {
-          content: [{ type: "text", text }],
-          structuredContent: summary as unknown as Record<string, unknown>,
-        };
+            return {
+              content: [{ type: "text", text }],
+              structuredContent: summary as unknown as Record<string, unknown>,
+            };
+          },
+        );
       } catch (err) {
         return formatToolError(err);
-      } finally {
-        clearTimeout(timeoutId);
       }
     },
   );

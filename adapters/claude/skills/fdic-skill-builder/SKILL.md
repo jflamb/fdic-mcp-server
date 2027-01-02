@@ -1,13 +1,14 @@
-<!-- ⚠️ GENERATED FILE — DO NOT EDIT MANUALLY
-     Source: extensions/personas/fdic-skill-builder/
-     Generator: scripts/extensions/build-adapters.mjs
-     Edit the canonical extension definition and re-run: npm run extensions:build -->
-
 ---
 name: fdic-skill-builder
 description: >
   Meta-persona for building or modifying FDIC BankFind extensions that call FDIC BankFind MCP tools. Enforces contract verification, FDIC date-basis rules, dependency-tier modeling, graceful degradation, and documentation alignment. Activate before designing any new extension or making structural changes to an existing one.
 ---
+
+<!-- ⚠️ GENERATED FILE — DO NOT EDIT MANUALLY
+     Source: extensions/personas/fdic-skill-builder/
+     Generator: scripts/extensions/build-adapters.mjs
+     Edit the canonical extension definition and re-run: npm run extensions:build -->
+
 <!-- Shared Context (from extensions/shared/context/) -->
 <!-- - ../../shared/context/fdic-date-basis.md -->
 <!-- - ../../shared/context/fdic-units.md -->

@@ -1,3 +1,7 @@
+import { AxiosError } from "axios";
+import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import type { Express } from "express";
 import request, { type Response } from "supertest";
@@ -31,6 +35,7 @@ vi.mock("axios", () => {
 
 import {
   createApp,
+  createServer,
   parseAllowedOrigins,
   parseHttpHost,
   parseHttpPort,
@@ -192,11 +197,154 @@ describe("HTTP MCP server", () => {
     expect(response.headers["mcp-session-id"]).toBeUndefined();
     expect(response.body.result.supportedVersions).toContain(defaultProtocolVersion);
     expect(response.body.result.capabilities).toMatchObject({
-      tools: {}, resources: {}, prompts: {},
+      tools: {},
+      resources: {},
+      prompts: {},
+      extensions: {
+        "io.modelcontextprotocol/ui": {},
+      },
     });
     expect(response.body.result._meta["io.modelcontextprotocol/serverInfo"]).toMatchObject({
-      name: "fdic-mcp-server", version: expectedVersion,
+      name: "fdic-mcp-server",
+      title: "FDIC BankFind MCP Server",
+      version: expectedVersion,
+      description: expect.stringContaining("FDIC BankFind"),
+      websiteUrl: "https://jflamb.github.io/fdic-mcp-server/",
+      icons: [
+        expect.objectContaining({
+          src: "https://jflamb.github.io/fdic-mcp-server/assets/images/favicon.svg",
+          mimeType: "image/svg+xml",
+        }),
+      ],
     });
+    expect(response.body.result.ttlMs).toBe(300_000);
+    expect(response.body.result.cacheScope).toBe("public");
+  });
+
+  it("omits io.modelcontextprotocol/ui extension when the deep-dive widget profile is disabled", async () => {
+    const app = createApp({
+      serverFactory: () => createServer({ profile: "core" }),
+    });
+    const response = await mcpRequest(app, {
+      jsonrpc: "2.0", id: 1001, method: "server/discover", params: {},
+    });
+    expect(response.status).toBe(200);
+    expect(response.body.result.capabilities.extensions).toBeUndefined();
+  });
+
+  it("emits public SEP-2549 cache hints across cacheable 2026-07-28 operations", async () => {
+    const app = createApp();
+    const cases: Array<{ method: string; params: Record<string, unknown> }> = [
+      { method: "server/discover", params: {} },
+      { method: "tools/list", params: {} },
+      { method: "prompts/list", params: {} },
+      { method: "resources/list", params: {} },
+      { method: "resources/templates/list", params: {} },
+      { method: "resources/read", params: { uri: "fdic://schemas/index" } },
+    ];
+
+    for (const [index, entry] of cases.entries()) {
+      const response = await mcpRequest(app, {
+        jsonrpc: "2.0",
+        id: 1100 + index,
+        method: entry.method,
+        params: entry.params,
+      });
+      expect(response.status).toBe(200);
+      expect(response.body.result.ttlMs).toBe(300_000);
+      expect(response.body.result.cacheScope).toBe("public");
+    }
+  });
+
+  it("rejects compressed HTTP request bodies with 415 before creating a server", async () => {
+    const serverFactory = vi.fn(() => createServer());
+    const app = createApp({ serverFactory });
+    const payload = gzipSync(
+      Buffer.from(
+        JSON.stringify(
+          modernBody({ jsonrpc: "2.0", id: 1200, method: "tools/list", params: {} }),
+        ),
+      ),
+    );
+
+    const response = await request(app)
+      .post("/mcp")
+      .set("content-type", "application/json")
+      .set("content-encoding", "gzip")
+      .set("accept", mcpAcceptHeader)
+      .set("mcp-protocol-version", defaultProtocolVersion)
+      .set("mcp-method", "tools/list")
+      .send(payload);
+
+    expect(response.status).toBe(415);
+    expect(serverFactory).not.toHaveBeenCalled();
+    expect(getMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      label: "core search tool",
+      name: "fdic_search_institutions",
+      args: { filters: "CERT:3511" },
+    },
+    {
+      label: "analysis tool",
+      name: "fdic_analyze_bank_health",
+      args: { cert: 3511, repdte: "20241231" },
+    },
+    {
+      // Vitest fails the run if the second lookup's rejection goes unhandled.
+      label: "search with two lookups running",
+      name: "search",
+      args: { query: "branches in Austin" },
+    },
+  ])("propagates client request cancellation to in-flight upstream FDIC calls ($label)", async ({ name, args }) => {
+    const observedSignals: Array<AbortSignal | undefined> = [];
+    let markRequestStarted!: () => void;
+    const requestStarted = new Promise<void>((resolve) => {
+      markRequestStarted = resolve;
+    });
+
+    getMock.mockImplementation((_url: string, config?: { signal?: AbortSignal }) => {
+      observedSignals.push(config?.signal);
+      markRequestStarted();
+      return new Promise((_resolve, reject) => {
+        config?.signal?.addEventListener(
+          "abort",
+          () => reject(Object.assign(new Error("canceled"), { code: "ERR_CANCELED" })),
+          { once: true },
+        );
+      });
+    });
+
+    const client = new Client({ name: "cancel-test", version: "1.0.0" });
+    const server = createServer();
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([
+      server.connect(serverTransport),
+      client.connect(clientTransport),
+    ]);
+
+    try {
+      const abortController = new AbortController();
+      const pendingCall = client.callTool(
+        { name, arguments: args },
+        { signal: abortController.signal },
+      );
+
+      await requestStarted;
+      expect(observedSignals.length).toBeGreaterThan(0);
+      expect(observedSignals.every((sig) => sig !== undefined && !sig.aborted)).toBe(true);
+
+      abortController.abort();
+      await expect(pendingCall).rejects.toThrow();
+      await vi.waitFor(() => {
+        expect(observedSignals.every((sig) => sig?.aborted === true)).toBe(true);
+      });
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 
   it("serves independent requests across app instances without initialization or session affinity", async () => {
@@ -425,10 +573,11 @@ describe("HTTP MCP server", () => {
   });
 
   it("rejects mismatched method and tool headers before calling the FDIC API", async () => {
-    for (const headers of [
+    const headerCases: Array<Record<string, string>> = [
       { "mcp-method": "tools/list" },
       { "mcp-name": "different_tool" },
-    ]) {
+    ];
+    for (const headers of headerCases) {
       const response = await mcpRequest(createApp(), {
         jsonrpc: "2.0", id: 102, method: "tools/call",
         params: { name: "fdic_search_institutions", arguments: {} },
@@ -913,6 +1062,25 @@ describe("HTTP MCP server", () => {
     );
   });
 
+  it("tiers portfolio_surveillance by proxy bands the server actually returns", async () => {
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 1014,
+      method: "prompts/get",
+      params: { name: "portfolio_surveillance", arguments: { scope: "state:WY" } },
+    });
+
+    expect(response.status).toBe(200);
+    const text = response.body.result.messages[0].content.text as string;
+    // The prompt and the packaged workflow must tier banks by the same rules.
+    const tiers = readFileSync("extensions/workflows/fdic-portfolio-surveillance/instructions.md", "utf8")
+      .split("\n")
+      .filter((line) => /^\*\*(Escalate|Monitor|No Immediate Concern):\*\*/.test(line))
+      .map((line) => line.replaceAll("**", ""));
+    expect(tiers).toHaveLength(3);
+    for (const tier of tiers) expect(text).toContain(tier);
+  });
+
   it("renders the bank_deep_dive prompt with the bank argument", async () => {
     const response = await mcpPost({
       jsonrpc: "2.0",
@@ -1134,6 +1302,60 @@ describe("HTTP MCP server", () => {
     ]);
   });
 
+  it("does not retry search lookups, which have their own fallbacks", async () => {
+    getMock.mockRejectedValue(
+      Object.assign(new AxiosError("unavailable"), { response: { status: 503, headers: {} } }),
+    );
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 107,
+      method: "tools/call",
+      params: { name: "search", arguments: { query: "financials schema" } },
+    });
+    expect(response.body.result.structuredContent.results[0].id).toMatch(/^schema:/);
+    const urls = getMock.mock.calls.map(([url]) => url);
+    expect(urls).toContain("/institutions");
+    expect(new Set(urls).size).toBe(urls.length);
+  });
+
+  it("stops the dashboard's other request when one fails", async () => {
+    let signal!: AbortSignal;
+    getMock.mockImplementation((url: string, config: { signal: AbortSignal }) => {
+      if (url === "/institutions") return Promise.reject(new Error("bad filter"));
+      signal = config.signal;
+      return new Promise(() => {});
+    });
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 107,
+      method: "tools/call",
+      params: { name: "fdic_show_bank_deep_dive", arguments: { cert: 3511 } },
+    });
+    expect(response.body.result.isError).toBe(true);
+    expect(signal.aborted).toBe(true);
+  });
+
+  it("matches the LEI field only as a whole word in schema search", async () => {
+    getMock.mockResolvedValue({ data: { data: [], meta: { total: 0 } } });
+
+    const schemas = async (query: string) => {
+      const response = await mcpPost({
+        jsonrpc: "2.0",
+        id: 107,
+        method: "tools/call",
+        params: { name: "search", arguments: { query } },
+      });
+      const payload = JSON.parse(response.body.result.content[0].text);
+      return payload.results
+        .map((result: { id: string }) => result.id)
+        .filter((id: string) => id.startsWith("schema:"));
+    };
+
+    expect(await schemas("Raleigh SOD fields")).toEqual(["schema:sod"]);
+    expect(await schemas("Raleigh fields")).toEqual([]);
+    expect((await schemas("LEI field")).sort()).toEqual(["schema:financials", "schema:institutions"]);
+  });
+
   it("returns dashboard structuredContent for the ChatGPT bank deep-dive tool", async () => {
     getMock
       .mockResolvedValueOnce({
@@ -1166,7 +1388,7 @@ describe("HTTP MCP server", () => {
                 ASSET: 1000000,
                 DEP: 900000,
                 ROA: 1.25,
-                IDT1CER: 8.5,
+                RBC1AAJ: 8.5,
               },
             },
           ],
@@ -1222,6 +1444,33 @@ describe("HTTP MCP server", () => {
     expect(text).toContain(
       "[FDIC BankFind institution profile](https://banks.data.fdic.gov/bankfind-suite/bankfind/details/3511)",
     );
+  });
+
+  it.each([
+    { brokered: 180000, expected: ["Brokered deposits are 20.00% of total deposits, above the 15% review threshold."] },
+    { brokered: 135001, expected: [] }, // 15.0001% displays as 15.00%
+    { brokered: 90000, expected: [] },
+  ])("flags brokered deposits on the dashboard only above 15% of deposits ($brokered)", async ({ brokered, expected }) => {
+    const record = (data: Record<string, unknown>) => ({
+      data: { data: [{ data }], meta: { total: 1 } },
+    });
+    getMock
+      .mockResolvedValueOnce(record({ CERT: 10015, NAME: "Security Bank", ACTIVE: 1 }))
+      .mockResolvedValueOnce(record({ CERT: 10015, REPDTE: "20241231", DEP: 900000, BRO: brokered }));
+
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 108,
+      method: "tools/call",
+      params: {
+        name: "fdic_show_bank_deep_dive",
+        arguments: { cert: 10015, repdte: "20241231" },
+      },
+    });
+
+    expect(response.body.result.structuredContent.risk_signals).toEqual(expected);
+    // The signal depends on BRO, so the request has to ask for it.
+    expect(JSON.stringify(getMock.mock.calls)).toMatch(/[",]BRO[",]/);
   });
 
   it("reuses cached FDIC responses across sequential HTTP requests", async () => {
@@ -2337,8 +2586,8 @@ describe("HTTP MCP server", () => {
             callback();
           }
         });
-        return 0 as ReturnType<typeof setTimeout>;
-      }) as typeof setTimeout);
+        return 0 as unknown as ReturnType<typeof setTimeout>;
+      }) as unknown as typeof setTimeout);
 
     getMock.mockImplementation(
       (_url: string, config?: { signal?: AbortSignal }) =>
@@ -2603,6 +2852,63 @@ describe("HTTP MCP server", () => {
       multi_quarter_roa_decline: ["Trend Bank"],
     });
   });
+
+  it.each(["snapshot", "timeseries"])(
+    "draws no %s conclusion about profit for a foreign branch that reports none",
+    async (analysis_mode) => {
+      const rows: Record<string, object[]> = {
+        "/institutions": [{ CERT: 33648, NAME: "Foreign Branch" }, { CERT: 100, NAME: "Full Bank" }],
+        "/financials": ["20250930", "20260930"].flatMap((REPDTE, i) => [
+          { CERT: 33648, NAME: "Foreign Branch", REPDTE, ASSET: 100 + i * 37, DEP: 80, NETINC: null, ROA: 0, ROE: null },
+          { CERT: 100, NAME: "Full Bank", REPDTE, ASSET: 100, DEP: 80, NETINC: 2 - i, ROA: 2 - i, ROE: 10 },
+        ]),
+      };
+      getMock.mockImplementation(async (url: string, { params }: { params: { filters: string } }) => {
+        const data = (rows[url] ?? []).filter(
+          (row) => !("REPDTE" in row) || params.filters.includes("[") || params.filters.includes(String(row.REPDTE)),
+        );
+        return { data: { data: data.map((row) => ({ data: row })), meta: { total: data.length } } };
+      });
+      const compare = (limit: number, certs = [33648, 100]) => mcpPost({
+        jsonrpc: "2.0",
+        id: 1201,
+        method: "tools/call",
+        params: {
+          name: "fdic_compare_bank_snapshots",
+          arguments: {
+            certs, start_repdte: "20250930", end_repdte: "20260930", analysis_mode,
+            include_demographics: false, sort_by: "roa_change", sort_order: "ASC", limit,
+          },
+        },
+      });
+      const response = await compare(10);
+      const { comparisons, insights } = response.body.result.structuredContent;
+      // A measured decline is listed before a bank with no figure.
+      expect(comparisons).toMatchObject([
+        { cert: 100, roa_change: -1 },
+        { cert: 33648, asset_growth: 37, roa_change: null },
+      ]);
+      expect(response.body.result.content[0].text).toMatch(/1\. Full Bank[^]*–\. Foreign Branch/);
+      expect(response.body.result.content[0].text).toContain("ranked by roa_change using");
+      rows["/institutions"].pop();
+      const alone = (await compare(10, [33648])).body.result.content[0].text;
+      expect(alone).toContain("not ranked (no roa_change values) using");
+      rows["/institutions"].push({ CERT: 100, NAME: "Full Bank" });
+      // The note about the unranked bank stays when the limit leaves that bank out.
+      const limited = (await compare(1)).body.result.structuredContent;
+      expect(limited.comparisons).toHaveLength(1);
+      expect(limited.warnings).toEqual([
+        "1 of 2 institutions have no roa_change value, so they come last and are not ranked.",
+      ]);
+      if (analysis_mode === "timeseries") {
+        expect(comparisons).toMatchObject([
+          { roa_decline_streak: 1, roe_decline_streak: 0 },
+          { roa_decline_streak: null, roe_decline_streak: null },
+        ]);
+      }
+      expect(insights.balance_sheet_growth_without_profitability).toEqual([]);
+    },
+  );
 
   it("builds top-level insights from the full sorted population instead of the returned slice", async () => {
     getMock
@@ -3191,6 +3497,164 @@ describe("HTTP MCP server", () => {
     ]);
   });
 
+  it("ranks a partially rated bank last in a peer comparison and returns null ratings", async () => {
+    const shared = {
+      REPDTE: "20241231", DEP: 800_000, COREDEP: 700_000, BRO: 0, SC: 150_000, CHBALR: 10,
+      ROE: 14, NIMY: 4, LNLSDEPR: 70, NCLNLSR: 0.2, NTLNLSR: 0.05, NPERFV: 0.1, LNRESNCR: 250,
+    };
+    const fullBank = {
+      ...shared, CERT: 100, ASSET: 1_000_000, ROA: 0.6, EEFFR: 72, RWAJ: 600_000,
+      RBC1AAJ: 9, IDT1CER: 12, IDT1RWAJR: 12, RBCRWAJ: 13, EQV: 9,
+    };
+    const branch = { ...shared, CERT: 200, ASSET: 1_000_000, ROA: 1.5, EEFFR: 45, RWAJ: null, RBC1AAJ: 0 };
+    const reply = (rows: object[]) => ({
+      data: { data: rows.map((data) => ({ data })), meta: { total: rows.length } },
+    });
+    getMock
+      .mockResolvedValueOnce(reply([branch, fullBank]))
+      .mockResolvedValueOnce(reply([
+        { CERT: 100, NAME: "Full Bank", CITY: "Raleigh", STALP: "NC" },
+        { CERT: 200, NAME: "Foreign Branch", CITY: "New York", STALP: "NY" },
+      ]));
+
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 108,
+      method: "tools/call",
+      params: {
+        name: "fdic_compare_peer_health",
+        arguments: { certs: [100, 200], repdte: "20241231" },
+      },
+    });
+
+    expect(response.status).toBe(200);
+    const { structuredContent, content } = response.body.result;
+    const [first, last] = structuredContent.institutions;
+    expect(first).toMatchObject({
+      cert: 100, unrated_components: [], composite_unrated_components: [],
+    });
+    expect(last).toMatchObject({
+      cert: 200,
+      proxy_band: "satisfactory",
+      unrated_components: ["capital"],
+      composite_unrated_components: ["C"],
+      component_ratings: { C: null },
+    });
+    expect(last.proxy_score).toBeGreaterThan(first.proxy_score);
+    expect(content[0].text).toContain("partial: not enough data to rate capital");
+    expect(content[0].text).toContain("Partial ratings are listed after complete ones");
+    expect(content[0].text).toContain("C:n/a");
+
+    // Ranked by capital, a bank with no capital rating has no rank.
+    getMock.mockReset();
+    getMock
+      .mockResolvedValueOnce(reply([branch, fullBank]))
+      .mockResolvedValue(reply([
+        { CERT: 100, NAME: "Full Bank", CITY: "Raleigh", STALP: "NC", ASSET: 1_000_000 },
+        { CERT: 200, NAME: "Foreign Branch", CITY: "New York", STALP: "NY", ASSET: 1_000_000 },
+      ]));
+    const byCapital = await mcpPost({
+      jsonrpc: "2.0",
+      id: 109,
+      method: "tools/call",
+      params: {
+        name: "fdic_compare_peer_health",
+        arguments: { cert: 200, certs: [100, 200], repdte: "20241231", sort_by: "capital" },
+      },
+    });
+    expect(byCapital.body.result.structuredContent.subject_rank).toBeNull();
+    const text = byCapital.body.result.content[0].text;
+    expect(text).toContain("Not ranked (no capital rating)");
+    expect(text).toContain("1 institutions ranked by capital (1 not ranked: no capital rating)");
+    // The peer's median is known even though the subject reports nothing to compare.
+    const equity = byCapital.body.result.structuredContent.metrics.find(
+      (metric: { name: string }) => metric.name === "equity_capital_ratio_pct",
+    );
+    expect(equity).toMatchObject({ subject: null, peer_median: 9, percentile: null });
+
+    // The reverse: the subject's own figure stays when no peer reports one.
+    const noPeerValue = await mcpPost({
+      jsonrpc: "2.0",
+      id: 110,
+      method: "tools/call",
+      params: {
+        name: "fdic_compare_peer_health",
+        arguments: { cert: 100, certs: [100, 200], repdte: "20241231" },
+      },
+    });
+    expect(noPeerValue.body.result.structuredContent.metrics).toContainEqual(
+      expect.objectContaining({ name: "equity_capital_ratio_pct", subject: 9, peer_median: null, percentile: null }),
+    );
+  });
+
+  it("says which scanned banks were only partly checked, and lists them after complete ones in a tie", async () => {
+    const row = (CERT: number, extra: object) => ({
+      CERT, REPDTE: "20241231", ASSET: 1000, DEP: 800, COREDEP: 600, CHBALR: 5, LNLSDEPR: 105, NCLNLSR: 0.5, ...extra,
+    });
+    const complete = {
+      NETINC: 10, ROA: 1, ROE: 10, NIMY: 4, EEFFR: 60, RWAJ: 700, RBC1AAJ: 9, IDT1CER: 12, IDT1RWAJR: 12, RBCRWAJ: 13,
+      EQTOT: 100, EQV: 10, SC: 200,
+    };
+    // Cash this low gives the partial bank the worse composite rating.
+    const partial = { NETINC: null, ROA: 0, NIMY: 0, EEFFR: 0, CHBALR: 0, COREDEP: 0, SC: 900 };
+    const scan = async (rows: object[], limit: number) => {
+      clearQueryCache();
+      getMock.mockImplementation(async (url: string) => {
+        const data = url === "/financials" ? rows : [];
+        return { data: { data: data.map((item) => ({ data: item })), meta: { total: data.length } } };
+      });
+      const response = await mcpPost({
+        jsonrpc: "2.0",
+        id: 110,
+        method: "tools/call",
+        params: {
+          name: "fdic_detect_risk_signals",
+          arguments: { certs: [100, 33648], repdte: "20241231", min_severity: "warning", limit },
+        },
+      });
+      return response.body.result;
+    };
+
+    const tie = (await scan([row(33648, partial), row(100, complete)], 10)).structuredContent;
+    expect(tie.institutions.map((i: { warning_count: number }) => i.warning_count)).toEqual([1, 1]);
+    expect(tie.institutions[1].composite_rating).toBeGreaterThan(tie.institutions[0].composite_rating);
+    expect(tie.institutions.map((i: { cert: number }) => i.cert)).toEqual([100, 33648]);
+
+    const unflagged = await scan([row(33648, { ...partial, LNLSDEPR: 60 })], 10);
+    expect(unflagged.structuredContent).toMatchObject({ institutions_flagged: 0, partially_rated_certs: [33648] });
+    expect(unflagged.content[0].text).toContain("No flag does not mean no concern");
+    const full = await scan([row(100, complete)], 10);
+    expect(full.structuredContent.partially_rated_certs).toEqual([]);
+    expect(full.content[0].text).not.toContain("No flag does not mean");
+  });
+
+  it("does not show a foreign branch's placeholder zeros on the dashboard", async () => {
+    getMock.mockImplementation(async (url: string, { params }: { params: { fields: string } }) => {
+      const row: Record<string, unknown> = url === "/institutions"
+        ? { CERT: 33648, NAME: "Foreign Branch", ACTIVE: 1 }
+        : { CERT: 33648, REPDTE: "20241231", NETINC: null, ROA: 0, NIMY: 0, EEFFR: 0, NCLNLSR: 0 };
+      // Like FDIC, return only the fields that were requested.
+      const fields = params.fields.split(",");
+      const data = Object.fromEntries(Object.entries(row).filter(([key]) => fields.includes(key)));
+      return { data: { data: [{ data }], meta: { total: 1 } } };
+    });
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 109,
+      method: "tools/call",
+      params: { name: "fdic_show_bank_deep_dive", arguments: { cert: 33648, repdte: "20241231" } },
+    });
+    const { metrics } = response.body.result.structuredContent;
+    expect(metrics.noncurrent_loans).toBe("0.00%");
+    expect([metrics.roa, metrics.net_interest_margin, metrics.efficiency_ratio]).not.toContain("0.00%");
+    expect(response.body.result.structuredContent.warnings).toEqual([
+      "Not reported, so not checked for risk signals: Tier 1 leverage, return on assets, brokered deposits.",
+    ]);
+    expect(response.body.result.structuredContent.assessment.proxy_band).toBe("not fully checked");
+    // The raw record stays as FDIC returned it.
+    expect(response.body.result._meta.raw.financials).toMatchObject({ NETINC: null, ROA: 0 });
+  });
+
   it("returns flat peer-health metrics and explicit institution name sources", async () => {
     const financial = (
       cert: number,
@@ -3210,9 +3674,9 @@ describe("HTTP MCP server", () => {
       EQTOT: asset * (equityRatio / 100),
       EQV: equityRatio,
       NETINC: asset * (roa / 100),
-      IDT1CER: 9,
+      RBC1AAJ: 9,
       IDT1RWAJR: 11,
-      RBCT1J: 10,
+      IDT1CER: 10,
       RBCRWAJ: 12,
       ROA: roa,
       ROE: 9,
@@ -3224,7 +3688,7 @@ describe("HTTP MCP server", () => {
       NPERFV: 0.5,
       LNRESNCR: 160,
       ELNATRY: 0.2,
-      BROR: 3,
+      BRO: 120000,
       CHBALR: 9,
       SC: asset * 0.2,
     });

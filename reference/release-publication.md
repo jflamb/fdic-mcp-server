@@ -2,7 +2,8 @@
 
 The Release workflow normally runs after successful main CI. npm and GitHub
 release creation remain owned by semantic-release. Downstream publication waits
-for npm visibility with three checks, 60 seconds apart, before consuming the
+for npm visibility with up to six checks over 4.5 minutes (30 seconds after the
+first check, then 60 seconds between subsequent checks) before consuming the
 published package. Authentication and identity failures are not retried.
 
 When npm/GitHub succeeded but MCP Registry or GitHub Packages failed, dispatch
@@ -19,6 +20,16 @@ versions are checked before publishing; conflicting registry metadata fails
 closed. Each destination is read back afterward. An MCP Registry failure does
 not prevent GitHub Packages publication, but the run still fails and summarizes
 both outcomes. Fix the reported cause before dispatching another recovery.
+
+The MCP Registry publisher is pinned by version and SHA-256 in `publish.yml`,
+because it runs in a job that can publish packages. Dependabot does not track
+it. To update it, set both values from a newer release, preferably one that is
+at least three days old:
+
+```sh
+gh api repos/modelcontextprotocol/registry/releases/tags/v1.8.69 \
+  --jq '.assets[] | select(.name == "mcp-publisher_linux_amd64.tar.gz") | .digest'
+```
 
 Task-local `.tmp-publication-*` directories are disposable artifacts derived
 from the validated npm version; they contain no authoritative release state.

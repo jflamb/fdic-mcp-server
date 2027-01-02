@@ -24,17 +24,17 @@ Before debugging a client-specific issue, verify:
 
 ### Why does ChatGPT not connect to my local binary?
 
-ChatGPT Developer Mode expects a remotely reachable MCP server over HTTP or SSE. A local stdio command such as `/opt/homebrew/bin/fdic-mcp-server` is not enough by itself.
+ChatGPT expects a remotely reachable MCP server over Streamable HTTP (`POST /mcp`). Legacy HTTP+SSE is deprecated in MCP `2026-07-28` and is not supported by this server. A local stdio command such as `/opt/homebrew/bin/fdic-mcp-server` is not enough by itself.
 
 The project-operated public endpoint is retired. Supply your own reachable HTTPS endpoint, or choose a client that can run the local stdio server.
 
 If you are intentionally running your own local or self-hosted HTTP version, start it with:
 
 ```bash
-TRANSPORT=http PORT=3000 fdic-mcp-server
+ALLOWED_HOSTS="<your-public-host>,localhost,127.0.0.1" TRANSPORT=http PORT=3000 fdic-mcp-server
 ```
 
-Then expose it through a reachable HTTPS URL.
+Then expose it through a reachable HTTPS URL. `ALLOWED_HOSTS` must include the hostname the server receives, without `https://` or a port. That is the public hostname unless your proxy rewrites the `Host` header.
 
 If you are running the Docker image instead of the local binary, use port `8080` rather than `3000`.
 
@@ -64,6 +64,10 @@ Warnings usually mean the comparison has limits you should read before drawing c
 
 The tool still returns data, but you should read the warnings before drawing conclusions.
 
+### Why is a health rating marked partial?
+
+The bank did not report enough data to rate every category. U.S. branches of foreign banks, for example, report no capital or earnings. The overall rating then covers only the categories that could be rated. It is never "strong", and peer rankings by overall rating list it after banks with complete ratings. In structured results, `unrated_components` names the missing categories, and their scores are `null`.
+
 ### Why does peer group ranking denominator change by metric?
 
 Rankings are metric-specific. If some peers do not have a valid value for ROA, efficiency ratio, or another metric, they are excluded from that metric's denominator.
@@ -85,6 +89,14 @@ which fdic-mcp-server
 node dist/index.js
 ```
 
+### The server answers `403 Invalid Host`
+
+The server accepts only `localhost`, `127.0.0.1`, and `[::1]` by default. If you reach it through a tunnel, proxy, or public domain, add the hostname it forwards in the `Host` header to `ALLOWED_HOSTS` and restart the server. Setting `HOST` changes the bind address only.
+
+### The server answers `403 Forbidden Origin`
+
+A browser-based client sent an origin the server doesn't recognize. Add the full origin, such as `https://app.example.com`, to `ALLOWED_ORIGINS` and restart the server. The server does not support CORS, so a web page on another origin also needs a proxy that answers `OPTIONS` preflight requests and adds the CORS headers.
+
 ### The HTTP client connects but tool calls fail
 
 Check:
@@ -96,7 +108,7 @@ Check:
 
 ### ChatGPT shows stale tools or an old widget
 
-ChatGPT can cache tool descriptors and widget resources during Developer Mode testing.
+ChatGPT can cache tool descriptors and widget resources during testing.
 
 Check:
 
@@ -106,6 +118,10 @@ Check:
 - confirm widget CSP metadata allows exactly the domains the widget needs
 
 For local testing, expose the HTTP server with an HTTPS tunnel and connect ChatGPT to the tunneled `/mcp` URL.
+
+### Regional context says economic data is unavailable
+
+`fdic_regional_context` gets unemployment and interest rate data from FRED, which needs an API key. Request a free key from [FRED](https://fred.stlouisfed.org/docs/api/api_key.html) and set it as `FRED_API_KEY` in the server's environment. Every other tool works without it.
 
 ### The model keeps choosing the wrong tool
 

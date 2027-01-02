@@ -42,16 +42,20 @@ export function registerHistoryTools(server: McpServer): void {
         openWorldHint: true,
       },
     },
-    async ({ cert, ...params }) => {
+    async ({ cert, ...params }, ctx) => {
       try {
-        const response = await queryEndpoint(ENDPOINTS.HISTORY, {
-          ...params,
-          filters: buildFilterString({
-            cert,
-            rawFilters: params.filters,
-            rawFiltersPosition: "last",
-          }),
-        });
+        const response = await queryEndpoint(
+          ENDPOINTS.HISTORY,
+          {
+            ...params,
+            filters: buildFilterString({
+              cert,
+              rawFilters: params.filters,
+              rawFiltersPosition: "last",
+            }),
+          },
+          { signal: ctx.mcpReq.signal },
+        );
         const records = extractRecords(response);
         const pagination = buildPaginationInfo(
           response.meta.total,

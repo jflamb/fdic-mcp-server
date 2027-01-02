@@ -9,24 +9,30 @@ description: >
   everything about [bank name]," or needs counterparty due diligence,
   sponsor bank evaluation, board prep, or general bank research. Accepts
   a bank name or FDIC certificate number.
-# NOTE: The MCP tool ID prefix (UUID) is session-specific and must be
-# verified at runtime. The tools below follow the pattern:
-# mcp__<server-uuid>__<tool_name>
-allowed_tools: [
-  "mcp__5eab1597-730a-4070-ac1b-563968b18d28__fdic_search_institutions",
-  "mcp__5eab1597-730a-4070-ac1b-563968b18d28__fdic_get_institution",
-  "mcp__5eab1597-730a-4070-ac1b-563968b18d28__fdic_analyze_bank_health",
-  "mcp__5eab1597-730a-4070-ac1b-563968b18d28__fdic_ubpr_analysis",
-  "mcp__5eab1597-730a-4070-ac1b-563968b18d28__fdic_peer_group_analysis",
-  "mcp__5eab1597-730a-4070-ac1b-563968b18d28__fdic_analyze_credit_concentration",
-  "mcp__5eab1597-730a-4070-ac1b-563968b18d28__fdic_analyze_funding_profile",
-  "mcp__5eab1597-730a-4070-ac1b-563968b18d28__fdic_analyze_securities_portfolio",
-  "mcp__5eab1597-730a-4070-ac1b-563968b18d28__fdic_franchise_footprint",
-  "mcp__5eab1597-730a-4070-ac1b-563968b18d28__fdic_regional_context"
-]
+allowed-tools:
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_search_institutions
+  - mcp__fdic__fdic_search_institutions
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_get_institution
+  - mcp__fdic__fdic_get_institution
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_analyze_bank_health
+  - mcp__fdic__fdic_analyze_bank_health
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_ubpr_analysis
+  - mcp__fdic__fdic_ubpr_analysis
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_peer_group_analysis
+  - mcp__fdic__fdic_peer_group_analysis
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_analyze_credit_concentration
+  - mcp__fdic__fdic_analyze_credit_concentration
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_analyze_funding_profile
+  - mcp__fdic__fdic_analyze_funding_profile
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_analyze_securities_portfolio
+  - mcp__fdic__fdic_analyze_securities_portfolio
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_franchise_footprint
+  - mcp__fdic__fdic_franchise_footprint
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_regional_context
+  - mcp__fdic__fdic_regional_context
 ---
 
-# /fdic-bank-deep-dive
+# FDIC Bank Deep Dive
 
 ## Skill Type: RIGID
 
@@ -304,7 +310,7 @@ Present the proxy assessment summary table:
 | Sensitivity Proxy | [score] | [label] | |
 | **Overall** | [proxy_score] | **[proxy_band]** | |
 
-Extract component scores and labels from `structuredContent.proxy.component_assessment` (keys: `capital`, `asset_quality`, `earnings`, `liquidity_funding`, `sensitivity_proxy`). Extract the overall score from `structuredContent.proxy.overall.score` and the overall band from `structuredContent.proxy.overall.band`.
+If `structuredContent.proxy.overall.unrated_components` is not empty, show those components as "Not rated" and call the overall rating partial. Extract component scores and labels from `structuredContent.proxy.component_assessment` (keys: `capital`, `asset_quality`, `earnings`, `liquidity_funding`, `sensitivity_proxy`). Extract the overall score from `structuredContent.proxy.overall.score` and the overall band from `structuredContent.proxy.overall.band`.
 
 **Risk signals:** Read the v2 signal objects from `structuredContent.proxy.risk_signals`. Summarize by severity count: "[N] risk signals ([X] critical, [Y] warning, [Z] info)". List any critical signals by name.
 

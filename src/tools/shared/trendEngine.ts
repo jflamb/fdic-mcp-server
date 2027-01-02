@@ -121,11 +121,17 @@ export function analyzeTrendEnhanced(
   // reversal: compare full direction vs first-half direction
   const reversal = detectReversal(vals, higherIsBetter);
 
-  // prior_quarter_change
-  const priorQuarterChange = vals[vals.length - 1] - vals[vals.length - 2];
+  // Changes are measured to the report date, so they need a value for it.
+  const [previous, latest] = valid.slice(-2);
+  const hasCurrent = latest.repdte === timeseries[timeseries.length - 1].repdte;
+
+  // prior_quarter_change: only when the previous value is from the quarter before
+  const isPriorQuarter =
+    repdteToQuarterIndex(latest.repdte) - repdteToQuarterIndex(previous.repdte) === 1;
+  const priorQuarterChange = hasCurrent && isPriorQuarter ? latest.value - previous.value : null;
 
   // yoy_change: find value 4 quarters ago by matching REPDTE quarter
-  const yoyChange = computeYoyChange(valid);
+  const yoyChange = hasCurrent ? computeYoyChange(valid) : null;
 
   // volatility_spike: true when quarter-over-quarter changes have a coefficient
   // of variation > 1.5, indicating erratic movement rather than a steady trend.
@@ -213,14 +219,15 @@ function computeYoyChange(
 }
 
 function computeDataQuality(
-  _allEntries: { repdte: string; value: number | null }[],
+  allEntries: { repdte: string; value: number | null }[],
   valid: { repdte: string; value: number }[],
   historyEvents?: { repdte: string; event_type: string; description: string }[],
 ): TrendDataQuality {
   const sufficientData = valid.length >= 2;
 
-  // stale_period: check gaps between consecutive valid observations
-  let stalePeriod = false;
+  // stale_period: no value for the report date, or gaps between valid observations
+  let stalePeriod =
+    valid.length > 0 && valid[valid.length - 1].repdte !== allEntries[allEntries.length - 1].repdte;
   for (let i = 1; i < valid.length; i++) {
     const prevQ = repdteToQuarterIndex(valid[i - 1].repdte);
     const currQ = repdteToQuarterIndex(valid[i].repdte);

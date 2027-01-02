@@ -47,7 +47,7 @@ Do **not** activate for single-institution deep dives — use the `fdic-bank-dee
 |---|---|---|---|
 | `fdic_search_institutions` | **Hard** | Build the screening universe roster | **Hard-stop.** Cannot determine cohort. |
 | `fdic_detect_risk_signals` | **Hard** | Surface critical and warning-level signals per institution | **Hard-stop.** Cannot rank by risk. |
-| `fdic_compare_peer_health` | **Hard** | Rank institutions by proxy composite and component scores | **Hard-stop.** Cannot produce peer-relative health context. |
+| `fdic_compare_peer_health` | **Hard** | Rank institutions by proxy composite and component scores | **Hard-stop**, unless it only matched no institutions and the risk scan did match some (see Phase 2). Cannot produce peer-relative health context. |
 | `fdic_compare_bank_snapshots` | **Hard** | Confirm trends via two-point financial comparison | **Hard-stop.** Cannot validate trend persistence. |
 | `fdic_analyze_bank_health` | **Soft** | Detailed CAMELS-proxy assessment for escalated institutions | Note "detailed assessment unavailable" for that institution; preserve watchlist placement. |
 | `fdic_analyze_funding_profile` | **Context** | Funding composition for escalated institutions flagged with funding-domain signals | Note "funding follow-up unavailable"; preserve triage result. |
@@ -82,6 +82,12 @@ Record the effective `repdte` and `start_repdte` from the first tool response th
 ## Phase 2 — Risk Screening and Ranking
 
 Run the following three calls. They may be executed in parallel since they are independent.
+
+For Steps 3 and 4: both tools return at most 100 institutions, so set `limit: 100`. If more match in either step, say in the report how many were left out.
+
+The peer comparison ranks partially rated banks last, so they are cut off first. The risk scan selects institutions the way Step 1 does, and names every partially rated one in `partially_rated_certs`, flagged or not. If that list is not empty, call both tools again with only those `certs`, up to 50 at a time, and use those results for these banks. Then tier them like any other bank. An unrated component puts a bank in Monitor at least.
+
+The universe is every institution that matches the Step 1 filters, including any beyond the roster's row limit. Every bank in `partially_rated_certs` matches them, so never drop one for being absent from the roster. Asset limits apply to current assets, even for a past report date, while the peer comparison can apply them to assets at the report date. Leave out an institution from the peer comparison only if it does not match the Step 1 filters. If the peer comparison matches no institutions but the risk scan does, do not stop: call the peer comparison again with the `certs` of the partially rated and flagged institutions, up to 50 at a time.
 
 ### Step 3: Detect risk signals
 
@@ -133,7 +139,7 @@ Record for each institution: asset growth %, deposit growth %, ROA change, ROE c
 
 ### Step 6: Merge and classify
 
-Merge the results from Steps 3–5 by CERT. Classify each institution into one of three tiers:
+Merge the results from Steps 3–5 by CERT. Classify each institution into one of three tiers. Check them in this order and use the first that fits:
 
 **Escalate** — Any institution meeting one or more of:
 - Any critical-severity risk signal (capital undercapitalized, earnings loss, reserve coverage low)
@@ -144,22 +150,24 @@ Merge the results from Steps 3–5 by CERT. Classify each institution into one o
 
 **Monitor** — Any institution meeting one or more of:
 - One or two warning-severity signals without critical signals
-- Component rating of 3 or worse in any single CAMELS component
+- Component rating of 3 or worse, or not rated, in any single CAMELS component
 - Rapid asset growth (>15% over the comparison period) combined with any warning signal
 - Proxy band of `satisfactory` with any component rated 3+
 
 **No Immediate Concern** — Institutions with:
 - No critical or warning signals
-- Proxy band of `strong`
+- Proxy band of `strong` or `satisfactory`
 - All component ratings 1 or 2
 - No adverse trend indicators
 
 ### Step 7: Build the ranked watchlist
 
 Within each tier, rank institutions by severity:
-1. **Escalate:** Sort by critical signal count descending, then warning count descending, then proxy score ascending (lower proxy score = weaker institution; the proxy model maps 4.0 = strong, 1.0 = high risk).
+1. **Escalate:** Sort by critical signal count descending, then warning count descending, then proxy score ascending (lower proxy score = weaker institution; the scale runs from 1.0, weakest, to 4.0, strongest).
 2. **Monitor:** Sort by warning count descending, then worst component rating descending (higher component rating = worse; CAMELS components use 1 = Strong through 5 = Unsatisfactory).
 3. **No Immediate Concern:** Sort by proxy score descending (higher proxy score = stronger institution).
+
+Do not use the proxy score to order partially rated institutions (any with `unrated_components`), because their scores leave out those components. List them after the fully rated institutions they otherwise tie with, mark them as partially rated, and say that their place is not a measure of severity. Report the band the tool returns: a partial rating is never `strong`, whatever its score.
 
 Apply the user's `limit` to bound the total output. If the limit is smaller than the Escalate + Monitor population, prioritize Escalate institutions first.
 
@@ -282,7 +290,7 @@ Always include:
 
 | Condition | Action |
 |---|---|
-| Hard-dependency tool fails | Hard-stop. Report the error. Do not produce partial output. |
+| Hard-dependency tool fails | Hard-stop, unless the peer comparison only matched no institutions and the risk scan did match some (see Phase 2). Report the error. Do not produce partial output. |
 | Soft-dependency tool fails | Omit the section. Note the omission explicitly in the report. |
 | Context-dependency tool fails | Silently omit or note briefly. Preserve all triage results. |
 | Universe returns zero institutions | Report "No institutions matched the screening criteria" and stop. |

@@ -14,6 +14,10 @@ import {
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
 import {
+  formatTimeoutError,
+  withRequestAbortScope,
+} from "./shared/abortSignal.js";
+import {
   fetchFredSeries,
   stateFredSeries,
   type FredObservation,
@@ -155,162 +159,183 @@ NOTE: Requires FRED_API_KEY environment variable for reliable data access. Degra
       },
     },
     async (rawParams, ctx) => {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), ANALYSIS_TIMEOUT_MS);
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
-        // Validate: at least one of cert or state required
-        if (!rawParams.cert && !rawParams.state) {
-          return formatToolError(
-            new Error(
-              "At least one of 'cert' or 'state' is required. Provide a CERT number to auto-detect the state, or a two-letter state abbreviation directly.",
-            ),
-          );
-        }
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Regional context analysis",
+          },
+          async (controller) => {
+            // Validate: at least one of cert or state required
+            if (!rawParams.cert && !rawParams.state) {
+              return formatToolError(
+                new Error(
+                  "At least one of 'cert' or 'state' is required. Provide a CERT number to auto-detect the state, or a two-letter state abbreviation directly.",
+                ),
+              );
+            }
 
-        const repdte = rawParams.repdte ?? getDefaultReportDate();
+            const repdte = rawParams.repdte ?? getDefaultReportDate();
 
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.1,
-          "Resolving state",
-        );
-
-        // Determine state and optional institution info
-        let state: string;
-        let institution: { cert: number; name: string } | undefined;
-
-        if (rawParams.cert) {
-          const profileResponse = await queryEndpoint(
-            ENDPOINTS.INSTITUTIONS,
-            {
-              filters: `CERT:${rawParams.cert}`,
-              fields: "CERT,NAME,STALP",
-              limit: 1,
-            },
-            { signal: controller.signal },
-          );
-          const records = extractRecords(profileResponse);
-          if (records.length === 0) {
-            return formatToolError(
-              new Error(
-                `No institution found with CERT number ${rawParams.cert}.`,
-              ),
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.1,
+              "Resolving state",
             );
-          }
-          const profile = records[0];
-          state = String(profile.STALP ?? "").toUpperCase();
-          institution = {
-            cert: rawParams.cert,
-            name: String(profile.NAME ?? ""),
-          };
-          if (!state || state.length !== 2) {
-            return formatToolError(
-              new Error(
-                `Could not determine state for CERT ${rawParams.cert}. Try providing the 'state' parameter directly.`,
-              ),
+
+            // Determine state and optional institution info
+            let state: string;
+            let institution: { cert: number; name: string } | undefined;
+
+            if (rawParams.cert) {
+              const profileResponse = await queryEndpoint(
+                ENDPOINTS.INSTITUTIONS,
+                {
+                  filters: `CERT:${rawParams.cert}`,
+                  fields: "CERT,NAME,STALP",
+                  limit: 1,
+                },
+                { signal: controller.signal },
+              );
+              const records = extractRecords(profileResponse);
+              if (records.length === 0) {
+                return formatToolError(
+                  new Error(
+                    `No institution found with CERT number ${rawParams.cert}.`,
+                  ),
+                );
+              }
+              const profile = records[0];
+              state = String(profile.STALP ?? "").toUpperCase();
+              institution = {
+                cert: rawParams.cert,
+                name: String(profile.NAME ?? ""),
+              };
+              if (!state || state.length !== 2) {
+                return formatToolError(
+                  new Error(
+                    `Could not determine state for CERT ${rawParams.cert}. Try providing the 'state' parameter directly.`,
+                  ),
+                );
+              }
+            } else {
+              state = rawParams.state!.toUpperCase();
+            }
+
+            // Date range: 2 years back from repdte
+            const endDate = fdicToFredDate(repdte);
+            const startDate = twoYearsBefore(repdte);
+
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.3,
+              "Fetching FRED economic data",
             );
-          }
-        } else {
-          state = rawParams.state!.toUpperCase();
-        }
 
-        // Date range: 2 years back from repdte
-        const endDate = fdicToFredDate(repdte);
-        const startDate = twoYearsBefore(repdte);
+            // Fetch FRED series in parallel with graceful degradation
+            const series = stateFredSeries(state);
+            const [stateUnempResult, natUnempResult, fedFundsResult] =
+              await Promise.allSettled([
+                fetchFredSeries(series.unemployment, startDate, endDate, {
+                  signal: controller.signal,
+                }),
+                fetchFredSeries("UNRATE", startDate, endDate, {
+                  signal: controller.signal,
+                }),
+                fetchFredSeries("FEDFUNDS", startDate, endDate, {
+                  signal: controller.signal,
+                }),
+              ]);
 
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.3,
-          "Fetching FRED economic data",
+            if (controller.timedOut()) {
+              throw formatTimeoutError(
+                "Regional context analysis",
+                ANALYSIS_TIMEOUT_MS,
+              );
+            }
+            if (controller.signal.aborted) {
+              throw new Error("Regional context request was canceled.");
+            }
+
+            const stateUnemp: FredObservation[] =
+              stateUnempResult.status === "fulfilled"
+                ? stateUnempResult.value
+                : [];
+            const natUnemp: FredObservation[] =
+              natUnempResult.status === "fulfilled" ? natUnempResult.value : [];
+            const fedFunds: FredObservation[] =
+              fedFundsResult.status === "fulfilled" ? fedFundsResult.value : [];
+
+            // Check if all FRED fetches failed
+            const allFailed =
+              stateUnempResult.status === "rejected" &&
+              natUnempResult.status === "rejected" &&
+              fedFundsResult.status === "rejected";
+
+            if (allFailed) {
+              const summary: RegionalContextSummary = {
+                state,
+                institution,
+                date_range: { start: startDate, end: endDate },
+                context: {
+                  unemployment_trend: "stable",
+                  state_vs_national_unemployment: "at_parity",
+                  rate_environment: "moderate",
+                  latest_state_unemployment: null,
+                  latest_national_unemployment: null,
+                  latest_fed_funds: null,
+                  narrative:
+                    "Economic data is unavailable. Consider manually reviewing state unemployment trends, federal funds rate environment, and regional housing and employment conditions.",
+                },
+                fred_available: false,
+              };
+
+              const text = formatRegionalContextText(summary);
+              return {
+                content: [{ type: "text", text }],
+                structuredContent: summary as unknown as Record<string, unknown>,
+              };
+            }
+
+            await sendProgressNotification(
+              ctx.mcpReq,
+              progressToken,
+              0.7,
+              "Computing macro context",
+            );
+
+            const context = assessMacroContext({
+              state_unemployment: stateUnemp,
+              national_unemployment: natUnemp,
+              fed_funds: fedFunds,
+            });
+
+            const summary: RegionalContextSummary = {
+              state,
+              institution,
+              date_range: { start: startDate, end: endDate },
+              context,
+              fred_available: true,
+            };
+
+            const text = truncateIfNeeded(
+              formatRegionalContextText(summary),
+              CHARACTER_LIMIT,
+            );
+
+            return {
+              content: [{ type: "text", text }],
+              structuredContent: summary as unknown as Record<string, unknown>,
+            };
+          },
         );
-
-        // Fetch FRED series in parallel with graceful degradation
-        const series = stateFredSeries(state);
-        const [stateUnempResult, natUnempResult, fedFundsResult] =
-          await Promise.allSettled([
-            fetchFredSeries(series.unemployment, startDate, endDate),
-            fetchFredSeries("UNRATE", startDate, endDate),
-            fetchFredSeries("FEDFUNDS", startDate, endDate),
-          ]);
-
-        const stateUnemp: FredObservation[] =
-          stateUnempResult.status === "fulfilled"
-            ? stateUnempResult.value
-            : [];
-        const natUnemp: FredObservation[] =
-          natUnempResult.status === "fulfilled" ? natUnempResult.value : [];
-        const fedFunds: FredObservation[] =
-          fedFundsResult.status === "fulfilled" ? fedFundsResult.value : [];
-
-        // Check if all FRED fetches failed
-        const allFailed =
-          stateUnempResult.status === "rejected" &&
-          natUnempResult.status === "rejected" &&
-          fedFundsResult.status === "rejected";
-
-        if (allFailed) {
-          const summary: RegionalContextSummary = {
-            state,
-            institution,
-            date_range: { start: startDate, end: endDate },
-            context: {
-              unemployment_trend: "stable",
-              state_vs_national_unemployment: "at_parity",
-              rate_environment: "moderate",
-              latest_state_unemployment: null,
-              latest_national_unemployment: null,
-              latest_fed_funds: null,
-              narrative:
-                "Economic data is unavailable. Consider manually reviewing state unemployment trends, federal funds rate environment, and regional housing and employment conditions.",
-            },
-            fred_available: false,
-          };
-
-          const text = formatRegionalContextText(summary);
-          return {
-            content: [{ type: "text", text }],
-            structuredContent: summary as unknown as Record<string, unknown>,
-          };
-        }
-
-        await sendProgressNotification(
-          ctx.mcpReq,
-          progressToken,
-          0.7,
-          "Computing macro context",
-        );
-
-        const context = assessMacroContext({
-          state_unemployment: stateUnemp,
-          national_unemployment: natUnemp,
-          fed_funds: fedFunds,
-        });
-
-        const summary: RegionalContextSummary = {
-          state,
-          institution,
-          date_range: { start: startDate, end: endDate },
-          context,
-          fred_available: true,
-        };
-
-        const text = truncateIfNeeded(
-          formatRegionalContextText(summary),
-          CHARACTER_LIMIT,
-        );
-
-        return {
-          content: [{ type: "text", text }],
-          structuredContent: summary as unknown as Record<string, unknown>,
-        };
       } catch (err) {
         return formatToolError(err);
-      } finally {
-        clearTimeout(timeoutId);
       }
     },
   );

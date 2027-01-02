@@ -46,17 +46,21 @@ export function registerDemographicsTools(server: McpServer): void {
         openWorldHint: true,
       },
     },
-    async ({ cert, repdte, ...params }) => {
+    async ({ cert, repdte, ...params }, ctx) => {
       try {
-        const response = await queryEndpoint(ENDPOINTS.DEMOGRAPHICS, {
-          ...params,
-          filters: buildFilterString({
-            cert,
-            dateField: "REPDTE",
-            dateValue: repdte,
-            rawFilters: params.filters,
-          }),
-        });
+        const response = await queryEndpoint(
+          ENDPOINTS.DEMOGRAPHICS,
+          {
+            ...params,
+            filters: buildFilterString({
+              cert,
+              dateField: "REPDTE",
+              dateValue: repdte,
+              rawFilters: params.filters,
+            }),
+          },
+          { signal: ctx.mcpReq.signal },
+        );
         const records = extractRecords(response);
         const pagination = buildPaginationInfo(
           response.meta.total,

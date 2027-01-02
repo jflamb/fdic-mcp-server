@@ -1,13 +1,14 @@
-<!-- ⚠️ GENERATED FILE — DO NOT EDIT MANUALLY
-     Source: extensions/workflows/fdic-portfolio-surveillance/
-     Generator: scripts/extensions/build-adapters.mjs
-     Edit the canonical extension definition and re-run: npm run extensions:build -->
-
 ---
 name: fdic-portfolio-surveillance
 description: >
   Comprehensive portfolio-level FDIC surveillance workflow. Screens a defined universe of institutions, ranks them by emerging risk and relative health, and produces a decision-ready watchlist grouped into Escalate, Monitor, and No Immediate Concern tiers.
 ---
+
+<!-- ⚠️ GENERATED FILE — DO NOT EDIT MANUALLY
+     Source: extensions/workflows/fdic-portfolio-surveillance/
+     Generator: scripts/extensions/build-adapters.mjs
+     Edit the canonical extension definition and re-run: npm run extensions:build -->
+
 <!-- Shared Context (from extensions/shared/context/) -->
 <!-- - ../../shared/context/fdic-date-basis.md -->
 <!-- - ../../shared/context/fdic-units.md -->
@@ -53,22 +54,34 @@ Do **not** activate for single-institution deep dives.
 
 Zero results = **hard-stop**.
 
-### Step 2: Derive date parameters
-Record effective repdte and start_repdte from first tool response.
+### Step 2: Set parameters
+Use the values the user gives. Otherwise:
+- **repdte:** leave it out of Steps 3 and 4. Both tools default to the latest published quarter and return it as `report_date`. Use that value from then on.
+- **start_repdte:** the same quarter one year before repdte.
+- **Ranking emphasis:** overall. The alternatives are capital, earnings, funding, and growth.
+- **Limit:** 25 institutions in the ranked watchlist.
 
-## Phase 2 — Risk Screening (parallel)
+## Phase 2 — Risk Screening (Steps 3 and 4 in parallel, then Step 5)
+
+For Steps 3 and 4: both tools return at most 100 institutions, so set `limit: 100`. If more match in either step, say in the report how many were left out.
+
+The peer comparison ranks partially rated banks last, so they are cut off first. The risk scan selects institutions the way Step 1 does, and names every partially rated one in `partially_rated_certs`, flagged or not. If that list is not empty, call both tools again with only those `certs`, up to 50 at a time, and use those results for these banks. Then tier them like any other bank. An unrated component puts a bank in Monitor at least.
+
+The universe is every institution that matches the Step 1 filters, including any beyond the roster's row limit. Every bank in `partially_rated_certs` matches them, so never drop one for being absent from the roster. Asset limits apply to current assets, even for a past report date, while the peer comparison can apply them to assets at the report date. Leave out an institution from the peer comparison only if it does not match the Step 1 filters. If the peer comparison matches no institutions but the risk scan does, do not stop: call the peer comparison again with the `certs` of the partially rated and flagged institutions, up to 50 at a time.
 
 ### Step 3: Risk signals — `fdic_detect_risk_signals`, min_severity: warning
 ### Step 4: Peer health — `fdic_compare_peer_health`, sort_by: composite
-### Step 5: Snapshots — `fdic_compare_bank_snapshots` for trend confirmation
+### Step 5: Snapshots — `fdic_compare_bank_snapshots` with `start_repdte` and `end_repdte` (the repdte above) for trend confirmation
 
 ## Phase 3 — Triage
 
-**Escalate:** critical signal OR proxy band high_risk/weak OR composite 3+ OR 3+ warnings OR persistent adverse trend.
-**Monitor:** 1-2 warnings without critical OR component 3+ in any dimension OR rapid growth + warning.
-**No Immediate Concern:** no signals, strong proxy, all components 1-2.
+Check the tiers in this order and use the first that fits.
 
-Rank within tiers by severity. Every Escalate/Monitor institution gets explicit driver text.
+**Escalate:** critical signal OR proxy band high_risk/weak OR composite rating 3+ OR 3+ warnings OR persistent adverse trend.
+**Monitor:** 1-2 warnings without critical OR component 3+ or unrated in any dimension OR rapid growth + warning.
+**No Immediate Concern:** none of the above: no signals, strong or satisfactory proxy, all components 1-2.
+
+Rank within tiers by severity, putting signals that match the ranking emphasis first. Emphasis changes the order, never the tier. Never order partially rated institutions (any with `unrated_components`) by proxy score or composite rating, because those leave out the unrated categories. List them after the fully rated institutions they otherwise tie with, mark them as partially rated, and say that their place is not a measure of severity. If the limit leaves institutions out, fill the list from the highest tier down and say how many were omitted from each tier. Every Escalate/Monitor institution gets explicit driver text.
 
 ## Phase 4 — Follow-Through (top 3 Escalate)
 

@@ -1,9 +1,11 @@
-import axios, { AxiosError } from "axios";
+import https from "node:https";
+import axios, { AxiosError, type AxiosRequestConfig } from "axios";
 import {
   DEFAULT_FDIC_MAX_RESPONSE_BYTES,
   FDIC_API_BASE_URL,
   VERSION,
 } from "../constants.js";
+import { createRequestAbortScope } from "../tools/shared/abortSignal.js";
 import { validateEndpointQueryParams } from "./fdicSchema.js";
 
 const apiClient = axios.create({
@@ -26,6 +28,7 @@ interface QueryParams {
 
 interface QueryOptions {
   signal?: AbortSignal;
+  retry?: boolean; // default true
 }
 
 interface FdicResponse {
@@ -137,6 +140,130 @@ export function validateFdicResponseShape(
   };
 }
 
+// Waits before the first and second retry. A longer Retry-After is honored up to
+// the cap; past that, the caller gets the error and can decide when to retry.
+const RETRY_DELAYS_MS = [500, 1_500];
+const MAX_RETRY_AFTER_MS = 5_000;
+// Retries must finish this long after the first attempt began. MCP clients often give up
+// after 60 seconds.
+const RETRY_WINDOW_MS = 15_000;
+const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+const TIMEOUT_CODES = new Set(["ECONNABORTED", "ETIMEDOUT"]);
+const NETWORK_ERROR_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EAI_AGAIN",
+  "ENOTFOUND",
+  "EPIPE",
+  "ERR_NETWORK",
+]);
+
+function isTimeout(err: AxiosError): boolean {
+  return !err.response && TIMEOUT_CODES.has(err.code ?? "");
+}
+
+function isNetworkFailure(err: AxiosError): boolean {
+  // With a 200 response, the connection dropped partway through the body.
+  if (err.response && err.response.status !== 200) return false;
+  return NETWORK_ERROR_CODES.has(err.code ?? "") || err.message === "stream has been aborted";
+}
+
+/**
+ * The message for a proxy that did not open a connection, with Node's built-in proxy
+ * support. It leaves out the proxy's own text, which could be mistaken for another error.
+ */
+function describeTunnelFailure(err: AxiosError): string {
+  const status = (err.cause as { statusCode?: number } | undefined)?.statusCode;
+  const temporary = RETRYABLE_STATUSES.has(status ?? 0) || err.message.includes("ended unexpectedly");
+  const outcome = temporary ? "could not be reached" : "request failed";
+  return `FDIC API ${outcome}: the proxy did not open a connection${status ? ` (HTTP ${status})` : ""}.`;
+}
+
+function parseRetryAfterMs(header: unknown): number {
+  const text = String(header ?? "");
+  const ms = /^\s*\d+\s*$/.test(text) ? Number(text) * 1_000 : Date.parse(text) - Date.now();
+  return ms > 0 ? ms : 0;
+}
+
+/** Delay before retrying a failed request, or null if it should not be retried. */
+function getRetryDelayMs(err: unknown, attempt: number): number | null {
+  const base = RETRY_DELAYS_MS[attempt];
+  if (base === undefined || !(err instanceof AxiosError)) return null;
+  if (isTimeout(err) || isNetworkFailure(err)) return base;
+  if (!RETRYABLE_STATUSES.has(err.response?.status ?? 0)) return null;
+  const retryAfterMs = parseRetryAfterMs(err.response?.headers?.["retry-after"]);
+  return retryAfterMs <= MAX_RETRY_AFTER_MS ? Math.max(base, retryAfterMs) : null;
+}
+
+/** Waits, or rejects as soon as the signal aborts. */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error("FDIC API request was canceled."));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function awaitWithSignal<T>(
+  promise: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  if (signal.aborted) {
+    return Promise.reject(new Error("FDIC API request was canceled."));
+  }
+
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new Error("FDIC API request was canceled."));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
+async function getWithRetry(url: string, config: AxiosRequestConfig, { signal, retry = true }: QueryOptions) {
+  // A stalled connection cannot be closed when Node's built-in proxy support is on, so
+  // retrying there could pile them up.
+  if (!retry || (https.globalAgent.options as { proxyEnv?: object }).proxyEnv) {
+    return apiClient.get(url, { ...config, signal });
+  }
+  const deadline = Date.now() + RETRY_WINDOW_MS;
+  for (let attempt = 0; ; attempt++) {
+    // The Axios timeout stops counting once a response starts, so retries get a hard limit too.
+    const retryScope = attempt > 0
+      ? createRequestAbortScope(signal, deadline - Date.now())
+      : undefined;
+    // Axios cannot close a connection that a proxy has not answered yet, but an agent
+    // with the same signal can, so a retry that is cut off leaves nothing open.
+    const httpsAgent = retryScope
+      ? new https.Agent({ signal: retryScope.signal } as https.AgentOptions)
+      : undefined;
+    try {
+      return await apiClient.get(url, { ...config, httpsAgent, signal: retryScope?.signal ?? signal });
+    } catch (err) {
+      if (retryScope?.timedOut()) throw new AxiosError("Retry ran out of time", "ECONNABORTED");
+      const delay = signal?.aborted ? null : getRetryDelayMs(err, attempt);
+      if (delay === null || Date.now() + delay >= deadline) throw err;
+      await sleep(delay, signal);
+    } finally {
+      retryScope?.cleanup();
+    }
+  }
+}
+
 export async function queryEndpoint(
   endpoint: string,
   params: QueryParams,
@@ -148,16 +275,20 @@ export async function queryEndpoint(
     throw new Error("FDIC API request was canceled before it started.");
   }
 
-  const shouldUseCache = !options.signal;
   const now = Date.now();
   pruneExpiredQueryCache(now);
 
   const cacheKey = getCacheKey(endpoint, params);
-  const cached = shouldUseCache ? queryCache.get(cacheKey) : undefined;
+  const cached = queryCache.get(cacheKey);
 
   if (cached && cached.expiresAt > now) {
-    return cached.value;
+    return options.signal
+      ? awaitWithSignal(cached.value, options.signal)
+      : cached.value;
   }
+
+  const cacheInFlight = !options.signal;
+  const expiresAt = now + QUERY_CACHE_TTL_MS;
 
   const requestPromise = (async () => {
     try {
@@ -171,13 +302,12 @@ export async function queryEndpoint(
       if (params.sort_by) queryParams.sort_by = params.sort_by;
       if (params.sort_order) queryParams.sort_order = params.sort_order;
 
-      const response = await apiClient.get(`/${endpoint}`, {
+      const response = await getWithRetry(`/${endpoint}`, {
         params: queryParams,
-        signal: options.signal,
         maxContentLength: resolveFdicMaxResponseBytes(
           process.env.FDIC_MAX_RESPONSE_BYTES,
         ),
-      });
+      }, options);
       return validateFdicResponseShape(endpoint, response.data);
     } catch (err) {
       if (
@@ -208,10 +338,18 @@ export async function queryEndpoint(
           throw new Error(
             "FDIC API rate limit exceeded. Please wait a moment and try again.",
           );
-        } else if (status === 500) {
+        } else if (RETRYABLE_STATUSES.has(status ?? 0)) {
           throw new Error(
             "FDIC API server error. The service may be temporarily unavailable. Try again later.",
           );
+        } else if (err.code === "ERR_PROXY_TUNNEL") {
+          throw new Error(describeTunnelFailure(err));
+        } else if (isTimeout(err)) {
+          throw new Error("FDIC API request timed out. Try again later.");
+        } else if (isNetworkFailure(err)) {
+          throw new Error(`FDIC API could not be reached: ${detail}`);
+        } else if (status === undefined) {
+          throw new Error(`FDIC API request failed: ${detail}`);
         } else {
           throw new Error(`FDIC API error (HTTP ${status}): ${detail}`);
         }
@@ -220,18 +358,28 @@ export async function queryEndpoint(
     }
   })();
 
-  if (shouldUseCache) {
+  if (cacheInFlight) {
     queryCache.set(cacheKey, {
-      expiresAt: now + QUERY_CACHE_TTL_MS,
+      expiresAt,
       value: requestPromise,
     });
     evictOverflowQueryCache();
   }
 
   try {
-    return await requestPromise;
+    const result = await requestPromise;
+    // Retries can outlast the cache lifetime.
+    if (!cacheInFlight && expiresAt > Date.now()) {
+      queryCache.set(cacheKey, {
+        expiresAt,
+        value: Promise.resolve(result),
+      });
+      evictOverflowQueryCache();
+    }
+    return result;
   } catch (error) {
-    if (shouldUseCache) {
+    // A later request may have replaced this entry while this one was retrying.
+    if (queryCache.get(cacheKey)?.value === requestPromise) {
       queryCache.delete(cacheKey);
     }
     throw error;
@@ -352,6 +500,7 @@ export type FdicErrorCode =
   | "FDIC_RATE_LIMIT"
   | "FDIC_UPSTREAM_ERROR"
   | "FDIC_RESPONSE_TOO_LARGE"
+  | "FDIC_TIMEOUT"
   | "FDIC_CANCELED"
   | "FDIC_NOT_FOUND"
   | "FDIC_BAD_DATE"
@@ -372,12 +521,13 @@ const ERROR_CODE_FROM_MESSAGE: Array<{
 }> = [
   { pattern: /Bad request to FDIC API/, code: "FDIC_BAD_FILTER", retryable: false },
   { pattern: /rate limit/i, code: "FDIC_RATE_LIMIT", retryable: true },
-  { pattern: /server error/i, code: "FDIC_UPSTREAM_ERROR", retryable: true },
+  { pattern: /^FDIC API (server error|could not be reached)/, code: "FDIC_UPSTREAM_ERROR", retryable: true },
   {
     pattern: /response-size limit|maxContentLength/,
     code: "FDIC_RESPONSE_TOO_LARGE",
     retryable: false,
   },
+  { pattern: /timed out/i, code: "FDIC_TIMEOUT", retryable: true },
   { pattern: /canceled/i, code: "FDIC_CANCELED", retryable: true },
   { pattern: /No (institution|failure|financial)/i, code: "FDIC_NOT_FOUND", retryable: false },
   { pattern: /quarter-end date/i, code: "FDIC_BAD_DATE", retryable: false },

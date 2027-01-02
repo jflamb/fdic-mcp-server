@@ -14,7 +14,7 @@ describe("computeCamelsMetrics", () => {
   it("extracts direct FDIC fields and computes derived metrics", () => {
     const raw: Record<string, unknown> = {
       EQV: 10.5,
-      IDT1CER: 9.2,
+      RBC1AAJ: 9.2,
       IDT1RWAJR: 14.1,
       NPERFV: 0.8,
       NCLNLSR: 1.3,
@@ -36,7 +36,7 @@ describe("computeCamelsMetrics", () => {
       DEPDASTR: 85.0,
       DEP: 100000,
       COREDEP: 78000,
-      BROR: 4.5,
+      BRO: 4500,
       CHBALR: 6.0,
       SC: 25000,
       ASSET: 120000,
@@ -103,8 +103,8 @@ describe("scoreMetric", () => {
     expect(scoreMetric(75.0, SCORING_RULES.efficiency_ratio)).toBe(4);
   });
 
-  it("returns 3 (Fair) for null values", () => {
-    expect(scoreMetric(null, SCORING_RULES.tier1_leverage)).toBe(3);
+  it("does not rate missing values", () => {
+    expect(scoreMetric(null, SCORING_RULES.tier1_leverage)).toBeNull();
   });
 });
 

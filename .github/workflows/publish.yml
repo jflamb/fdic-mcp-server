@@ -70,7 +70,7 @@ jobs:
         if: github.event_name != 'workflow_run' || steps.release_target.outputs.current == 'true'
         uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "26"
           cache: npm
 
       - name: Install dependencies
@@ -106,8 +106,16 @@ jobs:
         id: registry_install
         if: steps.registry.outcome == 'success' && steps.registry.outputs.exists == 'false'
         continue-on-error: true
+        env:
+          # Update both values together; see reference/release-publication.md.
+          PUBLISHER_VERSION: v1.8.69
+          PUBLISHER_SHA256: f750aaa8036cc1073286149f22e1d45a11bbc06b6854b64486d812d24e4217be
         run: |
-          curl --fail --show-error -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
+          archive="$RUNNER_TEMP/mcp-publisher.tar.gz"
+          curl --fail --show-error --silent --location --output "$archive" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${PUBLISHER_SHA256}  ${archive}" | sha256sum -c
+          tar -xzf "$archive" mcp-publisher
 
       - name: Authenticate to MCP Registry
         id: registry_auth
@@ -137,7 +145,7 @@ jobs:
         if: steps.gpr_prepare.outcome == 'success'
         uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "26"
           registry-url: https://npm.pkg.github.com
           scope: "@jflamb"
 

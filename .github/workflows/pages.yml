@@ -7,6 +7,11 @@ on:
   release:
     types:
       - published
+  workflow_run:
+    workflows:
+      - Release
+    types:
+      - completed
   workflow_dispatch:
 
 permissions:
@@ -18,12 +23,59 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 concurrency:
-  group: deploy-docs-${{ github.ref }}
-  cancel-in-progress: true
+  group: deploy-docs
+  cancel-in-progress: false
 
 jobs:
+  check:
+    name: Check release deploy trigger
+    if: >
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    outputs:
+      should_deploy: ${{ steps.release_check.outputs.should_deploy }}
+    steps:
+      - name: Check whether a GitHub Release targets the workflow commit
+        id: release_check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          TAG="$(gh api "repos/${REPO}/releases?per_page=10" --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // ""')"
+          if [ -z "$TAG" ]; then
+            echo "No published GitHub Release found; skipping workflow_run docs deploy."
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          ENCODED_TAG="$(jq -rn --arg tag "$TAG" '$tag | @uri')"
+          TAG_SHA="$(gh api "repos/${REPO}/commits/${ENCODED_TAG}" --jq '.sha')"
+          echo "Latest release tag: ${TAG} (${TAG_SHA})"
+          echo "Release workflow head SHA: ${HEAD_SHA}"
+
+          if [ "$TAG_SHA" = "$HEAD_SHA" ]; then
+            echo "Release ${TAG} points at ${HEAD_SHA}; rebuilding docs."
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No GitHub Release points at ${HEAD_SHA}; skipping redundant docs deploy."
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build docs
+    needs: check
+    if: >
+      !cancelled() &&
+      (
+        github.event_name != 'workflow_run' ||
+        (
+          needs.check.result == 'success' &&
+          needs.check.outputs.should_deploy == 'true'
+        )
+      )
     runs-on: ubuntu-latest
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -44,6 +96,8 @@ jobs:
         run: npm ci
 
       - name: Generate docs release data
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/generate-docs-release-data.mjs
 
       - name: Configure Pages
@@ -75,6 +129,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
     steps:

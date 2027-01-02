@@ -27,6 +27,7 @@ export function registerSchemaResources(server: McpServer): void {
       contents: [
         {
           uri: INDEX_URI,
+          mimeType: "application/json",
           text: JSON.stringify(
             {
               resources: endpointMetadata.map((metadata) => ({
@@ -61,6 +62,7 @@ export function registerSchemaResources(server: McpServer): void {
         contents: [
           {
             uri,
+            mimeType: "application/json",
             text: JSON.stringify(
               {
                 endpoint: metadata.endpoint,

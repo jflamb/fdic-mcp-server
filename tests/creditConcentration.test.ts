@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   computeCreditMetrics,
   scoreCreditConcentration,
-  type CreditMetrics,
 } from "../src/tools/shared/creditConcentration.js";
 
 describe("computeCreditMetrics", () => {

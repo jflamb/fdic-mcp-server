@@ -1,7 +1,13 @@
+import { classifyCapital } from "./capitalClassification.js";
+import { extractCapitalRatios } from "./capitalRatios.js";
+import { brokeredDepositShare, withoutPlaceholderRatios } from "./financialMetrics.js";
+
 export type Rating = 1 | 2 | 3 | 4 | 5;
 
 export interface CamelsMetrics {
   // Capital
+  /** True when the reported ratios do not settle a capital category. */
+  capital_indeterminate?: boolean;
   equity_ratio: number | null;
   tier1_leverage: number | null;
   tier1_rbc: number | null;
@@ -79,13 +85,19 @@ const RATING_LABELS: Record<Rating, string> = {
   5: "Unsatisfactory",
 };
 
+export const NOT_RATED = "Not rated";
+
+function ratingLabel(rating: Rating | null): string {
+  return rating === null ? NOT_RATED : RATING_LABELS[rating];
+}
+
 export const CAMELS_FIELDS = [
   "CERT", "REPDTE", "ASSET",
-  "EQTOT", "EQV", "IDT1CER", "IDT1RWAJR",
+  "EQTOT", "EQV", "RBC1AAJ", "IDT1RWAJR", "RBC1RWAJ", "RWAJ",
   "NPERFV", "NCLNLSR", "NTLNLSR", "LNATRESR", "LNRESNCR", "ELNATRY",
   "ROA", "ROAPTX", "ROE", "NIMY", "EEFFR", "NETINC",
   "INTINC", "EINTEXP", "NONII", "NONIX",
-  "DEP", "COREDEP", "BROR", "LNLSDEPR", "DEPDASTR", "CHBALR",
+  "DEP", "COREDEP", "BRO", "LNLSDEPR", "DEPDASTR", "CHBALR",
   "SC",
 ].join(",");
 
@@ -98,10 +110,22 @@ function safeDivide(num: number | null, den: number | null): number | null {
   return num / den;
 }
 
+/**
+ * BankFind returns 0 for reserve coverage when there are no noncurrent loans to
+ * cover. A 0 alongside noncurrent loans is real: the bank holds no reserves.
+ */
+export function reserveCoverage(raw: Record<string, unknown>): number | null {
+  const coverage = safe(raw.LNRESNCR);
+  const hasNoncurrentLoans = (safe(raw.NCLNLSR) ?? 0) > 0;
+  return coverage === 0 && !hasNoncurrentLoans ? null : coverage;
+}
+
 export function computeCamelsMetrics(
-  current: Record<string, unknown>,
+  rawCurrent: Record<string, unknown>,
   prior?: Record<string, unknown>[],
 ): CamelsMetrics {
+  const current = withoutPlaceholderRatios(rawCurrent);
+  const capital = extractCapitalRatios(current);
   const dep = safe(current.DEP);
   const asset = safe(current.ASSET);
   const coredep = safe(current.COREDEP);
@@ -123,15 +147,25 @@ export function computeCamelsMetrics(
     ? (nonii / totalRevenue) * 100
     : null;
 
+  const { category } = classifyCapital({
+    totalRiskBasedPct: capital.totalRiskBased.value,
+    tier1RiskBasedPct: capital.tier1RiskBased.value,
+    cet1RatioPct: capital.cet1.value,
+    tier1LeveragePct: capital.leverage.value,
+    usesCblr: capital.usesCblr,
+    repdte: String(current.REPDTE ?? ""),
+  });
+
   return {
-    equity_ratio: safe(current.EQV),
-    tier1_leverage: safe(current.IDT1CER),
-    tier1_rbc: safe(current.IDT1RWAJR),
+    capital_indeterminate: category === "indeterminate",
+    equity_ratio: capital.equityToAssets.value,
+    tier1_leverage: capital.leverage.value,
+    tier1_rbc: capital.tier1RiskBased.value,
     noncurrent_assets_ratio: safe(current.NPERFV),
     noncurrent_loans_ratio: safe(current.NCLNLSR),
     net_chargeoff_ratio: safe(current.NTLNLSR),
     reserve_to_loans: safe(current.LNATRESR),
-    reserve_coverage: safe(current.LNRESNCR),
+    reserve_coverage: reserveCoverage(current),
     provision_ratio: safe(current.ELNATRY),
     roa: safe(current.ROA),
     roe: safe(current.ROE),
@@ -142,15 +176,17 @@ export function computeCamelsMetrics(
     loan_to_deposit: safe(current.LNLSDEPR),
     deposits_to_assets: safe(current.DEPDASTR),
     core_deposit_ratio: coreDepRatio !== null ? coreDepRatio * 100 : null,
-    brokered_deposit_ratio: safe(current.BROR),
+    brokered_deposit_ratio: brokeredDepositShare(current),
     cash_ratio: safe(current.CHBALR),
     securities_to_assets: secToAssets !== null ? secToAssets * 100 : null,
     nim_4q_change: nim4qChange,
   };
 }
 
-export function scoreMetric(value: number | null, rule: ScoringRule): Rating {
-  if (value === null) return 3;
+export function scoreMetric(value: number, rule: ScoringRule): Rating;
+export function scoreMetric(value: number | null, rule: ScoringRule): Rating | null;
+export function scoreMetric(value: number | null, rule: ScoringRule): Rating | null {
+  if (value === null) return null;
   const [t1, t2, t3, t4] = rule.thresholds;
   if (rule.higher_is_better) {
     if (value >= t1) return 1;
@@ -170,7 +206,8 @@ export interface MetricScore {
   name: string;
   label: string;
   value: number | null;
-  rating: Rating;
+  /** Null when the bank did not report the value. */
+  rating: Rating | null;
   rating_label: string;
   unit: string;
   peer_percentile?: number;
@@ -178,7 +215,8 @@ export interface MetricScore {
 
 export interface ComponentScore {
   component: "C" | "A" | "E" | "L" | "S";
-  rating: Rating;
+  /** Null when none of the component's metrics were reported. */
+  rating: Rating | null;
   label: string;
   metrics: MetricScore[];
   flags: string[];
@@ -204,24 +242,25 @@ export function scoreComponent(
       label: rule.label,
       value,
       rating,
-      rating_label: RATING_LABELS[rating],
+      rating_label: ratingLabel(rating),
       unit: rule.unit,
     });
 
-    if (value !== null) {
-      weightedSum += rating * rule.weight;
-      totalWeight += rule.weight;
-    }
+    if (value === null || rating === null) continue;
 
-    if (rating >= 4 && value !== null) {
+    weightedSum += rating * rule.weight;
+    totalWeight += rule.weight;
+
+    if (rating >= 4) {
       flags.push(`${rule.label} at ${value.toFixed(2)}${rule.unit} rated ${RATING_LABELS[rating]}`);
     }
   }
 
-  const raw = totalWeight > 0 ? weightedSum / totalWeight : 3;
-  const rating = Math.round(raw) as Rating;
+  // Without a capital category, a leftover ratio is not enough to rate capital.
+  const canRate = totalWeight > 0 && !(component === "C" && metrics.capital_indeterminate);
+  const rating = canRate ? (Math.round(weightedSum / totalWeight) as Rating) : null;
 
-  return { component, rating, label: RATING_LABELS[rating], metrics: scored, flags };
+  return { component, rating, label: ratingLabel(rating), metrics: scored, flags };
 }
 
 const COMPONENT_WEIGHTS: Record<string, number> = {
@@ -229,23 +268,51 @@ const COMPONENT_WEIGHTS: Record<string, number> = {
 };
 
 export interface CompositeResult {
-  rating: Rating;
+  /** Null when no component could be rated. */
+  rating: Rating | null;
   label: string;
+  /** Components left out of the rating for lack of data. Non-empty means the rating is partial. */
+  unrated_components: string[];
   components: ComponentScore[];
   flags: string[];
 }
 
+/** Average over the rated weights, without the float error that turns 3.5 into 3.4999999. */
+export function partialAverage(weightedSum: number, totalWeight: number): number {
+  return Number((weightedSum / totalWeight).toFixed(6));
+}
+
 export function compositeScore(components: ComponentScore[]): CompositeResult {
   let sum = 0;
+  let totalWeight = 0;
+  const unrated: string[] = [];
   const allFlags: string[] = [];
 
   for (const c of components) {
-    sum += c.rating * (COMPONENT_WEIGHTS[c.component] ?? 0);
     allFlags.push(...c.flags);
+    if (c.rating === null) {
+      unrated.push(c.component);
+      continue;
+    }
+    const weight = COMPONENT_WEIGHTS[c.component] ?? 0;
+    sum += c.rating * weight;
+    totalWeight += weight;
   }
 
-  const rating = Math.round(sum) as Rating;
-  return { rating, label: RATING_LABELS[rating], components, flags: allFlags };
+  let rating: Rating | null = null;
+  if (unrated.length === 0) {
+    rating = Math.round(sum) as Rating;
+  } else if (totalWeight > 0) {
+    // A bank cannot be called Strong on partial data.
+    rating = Math.max(2, Math.round(partialAverage(sum, totalWeight))) as Rating;
+  }
+  return {
+    rating,
+    label: ratingLabel(rating),
+    unrated_components: unrated,
+    components,
+    flags: allFlags,
+  };
 }
 
 export interface TrendAnalysis {
@@ -321,6 +388,6 @@ export function isStale(repdte: string): boolean {
   return daysSince > 120;
 }
 
-export function formatRating(rating: Rating): string {
-  return `${rating} - ${RATING_LABELS[rating]}`;
+export function formatRating(rating: Rating | null): string {
+  return rating === null ? NOT_RATED : `${rating} - ${RATING_LABELS[rating]}`;
 }

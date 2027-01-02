@@ -16,6 +16,12 @@ updates:
     labels:
       - "dependencies"
     groups:
+      # Group semantic-release and its plugins across major/minor/patch so
+      # Dependabot cannot split-upgrade plugins and cause hoisting mismatches.
+      semantic-release:
+        patterns:
+          - "semantic-release"
+          - "@semantic-release/*"
       vitest:
         patterns:
           - "vitest"
@@ -24,7 +30,7 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    # Vitest 5 requires Node >= 21 (Map.groupBy); hold major while engines supports Node 20.
+    # Vitest 5 requires Node 22.12 or later. Stay on 4.x while engines supports Node 20.
     ignore:
       - dependency-name: "vitest"
         update-types:

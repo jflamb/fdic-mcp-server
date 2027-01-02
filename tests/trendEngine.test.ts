@@ -27,6 +27,29 @@ describe("analyzeTrendEnhanced", () => {
     expect(result.consecutive_worsening).toBe(3);
   });
 
+  it("does not present an older change as current when the latest value is missing", () => {
+    const ts = [
+      { repdte: "20240630", value: 90 },
+      { repdte: "20240930", value: 90 },
+      { repdte: "20241231", value: 90 },
+      { repdte: "20250331", value: 90 },
+      { repdte: "20250630", value: 105 },
+      { repdte: "20250930", value: null },
+    ];
+    const result = analyzeTrendEnhanced("loan_to_deposit", ts, false);
+    expect(result).toMatchObject({ prior_quarter_change: null, yoy_change: null });
+    expect(result.data_quality.stale_period).toBe(true);
+  });
+
+  it("does not call a change over two quarters a prior-quarter change", () => {
+    const ts = [
+      { repdte: "20250331", value: 90 },
+      { repdte: "20250630", value: null },
+      { repdte: "20250930", value: 105 },
+    ];
+    expect(analyzeTrendEnhanced("loan_to_deposit", ts, false).prior_quarter_change).toBeNull();
+  });
+
   it("computes year-over-year change", () => {
     const ts = [
       { repdte: "20231231", value: 3.5 },

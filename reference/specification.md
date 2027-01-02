@@ -9,7 +9,7 @@ Repository reference for the MCP server contract: supported transports, exposed 
 ## Supported Transports
 
 - stdio for local MCP hosts
-- streamable HTTP for remote MCP hosts
+- Streamable HTTP (`POST /mcp`) for remote MCP hosts (legacy HTTP+SSE is deprecated in MCP `2026-07-28` and unsupported)
 
 ## Tool Surface
 
@@ -30,6 +30,7 @@ Server-side analysis tools:
 
 - `fdic_compare_bank_snapshots`
 - `fdic_peer_group_analysis`
+- `fdic_qbp_lite_data`
 
 Health and risk analysis tools:
 
@@ -71,11 +72,13 @@ Contract stability matters because MCP clients may automate against either or bo
 
 ## HTTP Transport Notes
 
-- The streamable HTTP MCP endpoint is served at `/mcp`.
+- The Streamable HTTP MCP endpoint is served at `POST /mcp` only (legacy HTTP+SSE is deprecated in MCP `2026-07-28` and is not supported).
 - MCP `2026-07-28` requests carry per-request protocol metadata and require no initialization or session identifier. SDK v2 compatibility handling also supports older clients.
+- `server/discover` advertises `capabilities.extensions["io.modelcontextprotocol/ui"]` when the deep-dive widget profile (`all` or `chatgpt`) is active, and emits SEP-2549 public cache hints (`ttlMs: 300000`, `cacheScope: "public"`) on discovery (`server/discover`), list (`tools/list`, `prompts/list`, `resources/list`, `resources/templates/list`), and `resources/read` results.
 - Each HTTP request uses a fresh server instance; multiple instances need no session affinity.
 - Progress notifications stream on the originating POST response. Standalone GET streams and DELETE session teardown are unsupported (405).
-- Inbound JSON request bodies are limited to 100 KiB.
+- Inbound JSON request bodies are limited to 100 KiB; compressed HTTP request bodies (`Content-Encoding` other than `identity`) are rejected with HTTP `415` (`inflate: false`).
+- Client disconnects and MCP request cancellations propagate via `AbortSignal` to in-flight FDIC and FRED calls (distinct from internal analysis timeouts).
 - Local HTTP runs bind to `127.0.0.1` by default unless `HOST` is set.
 - `ALLOWED_HOSTS` validates hostnames (defaults: `localhost`, `127.0.0.1`, `[::1]`); `ALLOWED_ORIGINS` validates exact browser origins. Neither control provides authentication.
 - `MCP_RATE_LIMIT_MAX_REQUESTS_PER_MINUTE` and `MCP_BLOCKED_IPS` continue to apply. Session and standalone-stream controls are retired.
@@ -111,13 +114,17 @@ All three tools include `model: "public_camels_proxy_v1"` and `official_status` 
 
 **Important:** This is a public-data analytical proxy — not an official CAMELS rating or confidential supervisory conclusion. The Management (M) component is not scored directly; it appears only as a pattern-based overlay.
 
-## Claude Code Skills
+## Plugin Skills
 
-The repository ships one Claude Code slash command skill in `.claude/commands/`:
+The plugin ships four workflow skills and one conventions skill under `skills/`, for Claude Code and Codex:
 
-| Skill file | Command | Description |
-|------------|---------|-------------|
-| `fdic-bank-deep-dive.md` | `/fdic-bank-deep-dive` | Chains nine MCP tools into a ten-section narrative report for a single institution. Accepts a bank name or CERT number and an optional quarter-end `repdte`. For inactive institutions, derives the analysis date from the institution's last reported `REPDTE`. |
+| Skill | Description |
+|-------|-------------|
+| `fdic-bank-deep-dive` | Chains nine MCP tools into a ten-section narrative report for a single institution. Accepts a bank name or CERT number and an optional quarter-end `repdte`. For inactive institutions, derives the analysis date from the institution's last reported `REPDTE`. |
+| `fdic-examiner-overlay` | Layers examiner inputs onto the public CAMELS proxy baseline, with bounded adjustments and a confirmation step. |
+| `fdic-failure-forensics` | Reconstructs the pre-failure timeline of a failed institution. |
+| `fdic-portfolio-surveillance` | Screens a group of institutions into a ranked watchlist. |
+| `fdic-mcp-server` | FDIC date, unit, and identifier conventions for using the tools. |
 
 Skills are prompt documents — not server-side code — and are versioned alongside the MCP tools they depend on.
 

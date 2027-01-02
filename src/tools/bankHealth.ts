@@ -15,6 +15,7 @@ import {
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
 import { sendProgressNotification } from "./shared/progress.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
 import {
   computeCamelsMetrics,
   scoreComponent,
@@ -28,7 +29,9 @@ import {
   type Rating,
 } from "./shared/camelsScoring.js";
 import { CANONICAL_FIELDS } from "./shared/metricNormalization.js";
-import { assembleProxyAssessment } from "./shared/publicCamelsProxy.js";
+import { reportedRatio } from "./shared/capitalRatios.js";
+import { withoutPlaceholderRatios } from "./shared/financialMetrics.js";
+import { assembleProxyAssessment, partialNote } from "./shared/publicCamelsProxy.js";
 import { fetchHistoryEvents } from "./shared/historyFetch.js";
 
 const COMPONENT_NAMES: Record<string, string> = {
@@ -40,7 +43,7 @@ const COMPONENT_NAMES: Record<string, string> = {
 };
 
 const TREND_METRICS: { key: keyof CamelsMetrics; fdic_field: string; higher_is_better: boolean }[] = [
-  { key: "tier1_leverage", fdic_field: "IDT1CER", higher_is_better: true },
+  { key: "tier1_leverage", fdic_field: "RBC1AAJ", higher_is_better: true },
   { key: "noncurrent_loans_ratio", fdic_field: "NCLNLSR", higher_is_better: false },
   { key: "roa", fdic_field: "ROA", higher_is_better: true },
   { key: "nim", fdic_field: "NIMY", higher_is_better: true },
@@ -59,7 +62,7 @@ export interface HealthSummary {
     report_date: string;
     data_staleness: string;
   };
-  composite: { rating: number; label: string };
+  composite: { rating: number | null; label: string; unrated_components?: string[] };
   components: ComponentScore[];
   trends: TrendAnalysis[];
   outliers: string[];
@@ -69,7 +72,9 @@ export interface HealthSummary {
   /** Proxy model overall band (e.g. "satisfactory") — added by proxy model */
   proxy_band?: string;
   /** Proxy model overall score on 1.0–4.0 scale */
-  proxy_score?: number;
+  proxy_score?: number | null;
+  /** Components the proxy model could not rate */
+  proxy_unrated_components?: string[];
   /** PCA capital classification category (e.g. "well_capitalized") */
   capital_category?: string;
 }
@@ -84,9 +89,10 @@ export function formatHealthSummaryText(summary: HealthSummary): string {
   parts.push("");
   parts.push("NOTE: This is a public off-site analytical proxy based on public financial data — not an official CAMELS rating or confidential supervisory conclusion.");
   parts.push("");
-  parts.push(`Composite Rating: ${formatRating(composite.rating as Rating)}`);
+  parts.push(`Composite Rating: ${formatRating(composite.rating as Rating | null)}${composite.unrated_components?.length ? " (partial)" : ""}`);
   if (summary.proxy_band !== undefined && summary.proxy_score !== undefined) {
-    parts.push(`Overall Assessment: ${summary.proxy_band} (score ${summary.proxy_score}/4.0)`);
+    const score = summary.proxy_score === null ? "no score" : `score ${summary.proxy_score}/4.0`;
+    parts.push(`Overall Assessment: ${summary.proxy_band} (${score}${partialNote(summary.proxy_unrated_components)})`);
   }
   if (summary.capital_category !== undefined) {
     parts.push(`Capital Classification: ${summary.capital_category}`);
@@ -146,14 +152,14 @@ function collectRiskSignals(
     signals.push(`Reserve coverage critically low at ${metrics.reserve_coverage.toFixed(1)}%`);
   }
   if (metrics.brokered_deposit_ratio !== null && metrics.brokered_deposit_ratio > 15) {
-    signals.push(`High brokered deposit reliance: ${metrics.brokered_deposit_ratio.toFixed(1)}%`);
+    signals.push(`High brokered deposit reliance: ${metrics.brokered_deposit_ratio.toFixed(2)}%`);
   }
   if (metrics.noncurrent_loans_ratio !== null && metrics.noncurrent_loans_ratio > 3) {
     signals.push(`Elevated noncurrent loans: ${metrics.noncurrent_loans_ratio.toFixed(2)}%`);
   }
 
   for (const comp of components) {
-    if (comp.rating >= 4) {
+    if (comp.rating !== null && comp.rating >= 4) {
       const name = COMPONENT_NAMES[comp.component] ?? comp.component;
       signals.push(`${name} component rated ${comp.rating} (${comp.label})`);
     }
@@ -220,158 +226,172 @@ NOTE: Management (M) is omitted from component scoring — cannot be assessed fr
     },
     async (rawParams, ctx) => {
       const params = { ...rawParams, repdte: rawParams.repdte ?? getDefaultReportDate() };
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), ANALYSIS_TIMEOUT_MS);
       const progressToken = ctx.mcpReq._meta?.progressToken;
 
       try {
-        const dateError = validateQuarterEndDate(params.repdte, "repdte");
-        if (dateError) {
-          return formatToolError(new Error(dateError));
-        }
-
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.1, "Fetching institution profile");
-
-        const [profileResponse, financialsResponse] = await Promise.all([
-          queryEndpoint(
-            ENDPOINTS.INSTITUTIONS,
-            {
-              filters: `CERT:${params.cert}`,
-              fields: "CERT,NAME,CITY,STALP,BKCLASS,ASSET,ACTIVE",
-              limit: 1,
-            },
-            { signal: controller.signal },
-          ),
-          queryEndpoint(
-            ENDPOINTS.FINANCIALS,
-            {
-              filters: `CERT:${params.cert} AND REPDTE:${params.repdte}`,
-              fields: CANONICAL_FIELDS,
-              limit: 1,
-            },
-            { signal: controller.signal },
-          ),
-        ]);
-
-        const profileRecords = extractRecords(profileResponse);
-        if (profileRecords.length === 0) {
-          return formatToolError(new Error(`No institution found with CERT number ${params.cert}.`));
-        }
-        const profile = profileRecords[0];
-
-        const financialRecords = extractRecords(financialsResponse);
-        if (financialRecords.length === 0) {
-          return formatToolError(
-            new Error(
-              `No financial data for CERT ${params.cert} at report date ${params.repdte}. ` +
-              `Try an earlier quarter-end date (0331, 0630, 0930, 1231).`,
-            ),
-          );
-        }
-        const currentFinancials = financialRecords[0];
-
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.3, "Fetching prior quarters and history");
-
-        const priorDates = getPriorQuarterDates(params.repdte, params.quarters);
-
-        // Fetch prior-quarter financials and structural-change history in parallel
-        const priorPromise = priorDates.length > 0
-          ? queryEndpoint(
-              ENDPOINTS.FINANCIALS,
-              {
-                filters: `CERT:${params.cert} AND (${priorDates.map((d) => `REPDTE:${d}`).join(" OR ")})`,
-                fields: CANONICAL_FIELDS,
-                sort_by: "REPDTE",
-                sort_order: "DESC",
-                limit: params.quarters,
-              },
-              { signal: controller.signal },
-            ).then(extractRecords)
-          : Promise.resolve([]);
-
-        const historyPromise = fetchHistoryEvents(params.cert, { signal: controller.signal, repdte: params.repdte });
-
-        const [priorQuarters, historyEvents] = await Promise.all([priorPromise, historyPromise]);
-
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.6, "Computing CAMELS scores");
-
-        const metrics = computeCamelsMetrics(currentFinancials, priorQuarters);
-
-        const components: ComponentScore[] = (["C", "A", "E", "L", "S"] as const).map(
-          (c) => scoreComponent(c, metrics),
-        );
-        const composite = compositeScore(components);
-
-        await sendProgressNotification(ctx.mcpReq, progressToken, 0.8, "Analyzing trends");
-
-        const allQuarters = [currentFinancials, ...priorQuarters];
-        const trends: TrendAnalysis[] = [];
-        for (const tm of TREND_METRICS) {
-          const timeseries = allQuarters.map((q) => ({
-            repdte: String(q.REPDTE ?? ""),
-            value: typeof q[tm.fdic_field] === "number" ? (q[tm.fdic_field] as number) : null,
-          }));
-          timeseries.reverse();
-          trends.push(analyzeTrend(String(tm.key), timeseries, tm.higher_is_better));
-        }
-
-        const riskSignals = collectRiskSignals(metrics, components, trends);
-        const staleness = isStale(params.repdte) ? "stale (>120 days old)" : "current";
-
-        // Assemble the new proxy model assessment alongside legacy scoring
-        const proxyAssessment = assembleProxyAssessment({
-          rawFinancials: currentFinancials,
-          priorQuarters,
-          repdte: params.repdte,
-          historyEvents,
-        });
-
-        const summary: HealthSummary = {
-          institution: {
-            cert: params.cert,
-            name: String(profile.NAME ?? ""),
-            city: String(profile.CITY ?? ""),
-            state: String(profile.STALP ?? ""),
-            charter_class: String(profile.BKCLASS ?? ""),
-            total_assets: typeof currentFinancials.ASSET === "number" ? currentFinancials.ASSET : 0,
-            report_date: params.repdte,
-            data_staleness: staleness,
+        return await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Bank health analysis",
           },
-          composite: { rating: composite.rating, label: composite.label },
-          components,
-          trends,
-          outliers: [],
-          risk_signals: riskSignals,
-          proxy_band: proxyAssessment.overall.band,
-          proxy_score: proxyAssessment.overall.score,
-          capital_category: proxyAssessment.capital_classification.category,
-        };
+          async (controller) => {
+            const dateError = validateQuarterEndDate(params.repdte, "repdte");
+            if (dateError) {
+              return formatToolError(new Error(dateError));
+            }
 
-        const text = truncateIfNeeded(
-          formatHealthSummaryText(summary),
-          CHARACTER_LIMIT,
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.1, "Fetching institution profile");
+
+            const [profileResponse, financialsResponse] = await Promise.all([
+              queryEndpoint(
+                ENDPOINTS.INSTITUTIONS,
+                {
+                  filters: `CERT:${params.cert}`,
+                  fields: "CERT,NAME,CITY,STALP,BKCLASS,ASSET,ACTIVE",
+                  limit: 1,
+                },
+                { signal: controller.signal },
+              ),
+              queryEndpoint(
+                ENDPOINTS.FINANCIALS,
+                {
+                  filters: `CERT:${params.cert} AND REPDTE:${params.repdte}`,
+                  fields: CANONICAL_FIELDS,
+                  limit: 1,
+                },
+                { signal: controller.signal },
+              ),
+            ]);
+
+            const profileRecords = extractRecords(profileResponse);
+            if (profileRecords.length === 0) {
+              return formatToolError(new Error(`No institution found with CERT number ${params.cert}.`));
+            }
+            const profile = profileRecords[0];
+
+            const financialRecords = extractRecords(financialsResponse);
+            if (financialRecords.length === 0) {
+              return formatToolError(
+                new Error(
+                  `No financial data for CERT ${params.cert} at report date ${params.repdte}. ` +
+                  `Try an earlier quarter-end date (0331, 0630, 0930, 1231).`,
+                ),
+              );
+            }
+            const currentFinancials = financialRecords[0];
+
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.3, "Fetching prior quarters and history");
+
+            const priorDates = getPriorQuarterDates(params.repdte, params.quarters);
+
+            // Fetch prior-quarter financials and structural-change history in parallel
+            const priorPromise = priorDates.length > 0
+              ? queryEndpoint(
+                  ENDPOINTS.FINANCIALS,
+                  {
+                    filters: `CERT:${params.cert} AND (${priorDates.map((d) => `REPDTE:${d}`).join(" OR ")})`,
+                    fields: CANONICAL_FIELDS,
+                    sort_by: "REPDTE",
+                    sort_order: "DESC",
+                    limit: params.quarters,
+                  },
+                  { signal: controller.signal },
+                ).then(extractRecords)
+              : Promise.resolve([]);
+
+            const historyPromise = fetchHistoryEvents(params.cert, { signal: controller.signal, repdte: params.repdte });
+
+            const [priorQuarters, historyEvents] = await Promise.all([priorPromise, historyPromise]);
+
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.6, "Computing CAMELS scores");
+
+            const metrics = computeCamelsMetrics(currentFinancials, priorQuarters);
+
+            const components: ComponentScore[] = (["C", "A", "E", "L", "S"] as const).map(
+              (c) => scoreComponent(c, metrics),
+            );
+            const composite = compositeScore(components);
+
+            await sendProgressNotification(ctx.mcpReq, progressToken, 0.8, "Analyzing trends");
+
+            const allQuarters = [currentFinancials, ...priorQuarters].map(withoutPlaceholderRatios);
+            const trends: TrendAnalysis[] = [];
+            for (const tm of TREND_METRICS) {
+              const timeseries = allQuarters.map((q) => ({
+                repdte: String(q.REPDTE ?? ""),
+                value:
+                  tm.key === "tier1_leverage"
+                    ? reportedRatio(q[tm.fdic_field], q.RWAJ)
+                    : typeof q[tm.fdic_field] === "number" ? (q[tm.fdic_field] as number) : null,
+              }));
+              timeseries.reverse();
+              const trend = analyzeTrend(String(tm.key), timeseries, tm.higher_is_better);
+              if (trend.quarters_analyzed > 0) trends.push(trend);
+            }
+
+            const riskSignals = collectRiskSignals(metrics, components, trends);
+            const staleness = isStale(params.repdte) ? "stale (>120 days old)" : "current";
+
+            // Assemble the new proxy model assessment alongside legacy scoring
+            const proxyAssessment = assembleProxyAssessment({
+              rawFinancials: currentFinancials,
+              priorQuarters,
+              repdte: params.repdte,
+              historyEvents,
+            });
+
+            const summary: HealthSummary = {
+              institution: {
+                cert: params.cert,
+                name: String(profile.NAME ?? ""),
+                city: String(profile.CITY ?? ""),
+                state: String(profile.STALP ?? ""),
+                charter_class: String(profile.BKCLASS ?? ""),
+                total_assets: typeof currentFinancials.ASSET === "number" ? currentFinancials.ASSET : 0,
+                report_date: params.repdte,
+                data_staleness: staleness,
+              },
+              composite: {
+                rating: composite.rating,
+                label: composite.label,
+                unrated_components: composite.unrated_components,
+              },
+              components,
+              trends,
+              outliers: [],
+              risk_signals: riskSignals,
+              proxy_band: proxyAssessment.overall.band,
+              proxy_score: proxyAssessment.overall.score,
+              proxy_unrated_components: proxyAssessment.overall.unrated_components,
+              capital_category: proxyAssessment.capital_classification.category,
+            };
+
+            const text = truncateIfNeeded(
+              formatHealthSummaryText(summary),
+              CHARACTER_LIMIT,
+            );
+
+            return {
+              content: [{ type: "text", text }],
+              structuredContent: {
+                model: "public_camels_proxy_v1" as const,
+                official_status: "public off-site proxy, not official CAMELS" as const,
+                proxy: proxyAssessment,
+
+                // Legacy compatibility fields (existing shape preserved)
+                institution: summary.institution,
+                composite: summary.composite,
+                components: summary.components,
+                trends: summary.trends,
+                outliers: summary.outliers,
+                risk_signals: summary.risk_signals,
+              } as unknown as Record<string, unknown>,
+            };
+          },
         );
-
-        return {
-          content: [{ type: "text", text }],
-          structuredContent: {
-            model: "public_camels_proxy_v1" as const,
-            official_status: "public off-site proxy, not official CAMELS" as const,
-            proxy: proxyAssessment,
-
-            // Legacy compatibility fields (existing shape preserved)
-            institution: summary.institution,
-            composite: summary.composite,
-            components: summary.components,
-            trends: summary.trends,
-            outliers: summary.outliers,
-            risk_signals: summary.risk_signals,
-          } as unknown as Record<string, unknown>,
-        };
       } catch (err) {
         return formatToolError(err);
-      } finally {
-        clearTimeout(timeoutId);
       }
     },
   );

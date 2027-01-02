@@ -1,3 +1,5 @@
+import { cet1MeasureExists, qualifiesUnderCblr } from "./capitalRatios.js";
+
 export type CapitalCategory =
   | "well_capitalized"
   | "adequately_capitalized"
@@ -26,6 +28,13 @@ export const PCA_THRESHOLDS = {
   critically_undercapitalized_tangible_equity_pct: 2.0,
 } as const;
 
+/** Former 12 CFR 325.103, for report dates before 2015. CET1 did not exist. */
+export const PCA_THRESHOLDS_PRE_2015 = {
+  well_capitalized: { totalRiskBased: 10.0, tier1RiskBased: 6.0, cet1: 0, leverage: 5.0 },
+  adequately_capitalized: { totalRiskBased: 8.0, tier1RiskBased: 4.0, cet1: 0, leverage: 4.0 },
+  significantly_undercapitalized: { totalRiskBased: 6.0, tier1RiskBased: 3.0, cet1: 0, leverage: 3.0 },
+} as const;
+
 const CATEGORY_LABELS: Record<CapitalCategory, string> = {
   well_capitalized: "Well Capitalized",
   adequately_capitalized: "Adequately Capitalized",
@@ -41,6 +50,10 @@ interface RatioInput {
   cet1RatioPct: number | null;
   tier1LeveragePct: number | null;
   tangibleEquityToAssetsPct?: number | null;
+  /** Bank elected the community bank leverage ratio framework. */
+  usesCblr?: boolean;
+  /** Report date (YYYYMMDD); selects the rules in force. Defaults to current rules. */
+  repdte?: string;
 }
 
 interface RatioEntry {
@@ -50,6 +63,8 @@ interface RatioEntry {
 }
 
 export function classifyCapital(ratios: RatioInput): CapitalClassification {
+  const hasCet1Measure = cet1MeasureExists(ratios.repdte);
+  const thresholds = hasCet1Measure ? PCA_THRESHOLDS : PCA_THRESHOLDS_PRE_2015;
   const entries: RatioEntry[] = [
     { name: "totalRiskBased", value: ratios.totalRiskBasedPct, key: "totalRiskBased" },
     { name: "tier1RiskBased", value: ratios.tier1RiskBasedPct, key: "tier1RiskBased" },
@@ -64,14 +79,18 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
     leverage: ratios.tier1LeveragePct,
   };
 
-  const dataGaps: string[] = [];
-  for (const entry of entries) {
-    if (entry.value === null) {
-      dataGaps.push(`${entry.name}: not available`);
-    }
-  }
+  const qualifiesAsCblr =
+    ratios.usesCblr === true && qualifiesUnderCblr(ratios.tier1LeveragePct, ratios.repdte);
+  const applicable = entries.filter((e) => e.key !== "cet1" || hasCet1Measure);
+  const available = applicable.filter((e) => e.value !== null);
 
-  const available = entries.filter((e) => e.value !== null);
+  const dataGaps = applicable
+    .filter((e) => e.value === null)
+    .map((e) =>
+      qualifiesAsCblr
+        ? `${e.name}: not reported — bank uses the community bank leverage ratio framework`
+        : `${e.name}: not available`,
+    );
 
   // Need at least 1 ratio to classify
   if (available.length < 1) {
@@ -90,8 +109,18 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
     };
   }
 
+  // CBLR banks report only the leverage ratio, which stands in for all four.
+  if (qualifiesAsCblr) {
+    return {
+      category: "well_capitalized",
+      label: CATEGORY_LABELS.well_capitalized,
+      ratios_used,
+      dataGaps,
+    };
+  }
+
   // 2. Significantly undercapitalized: any ratio below sig-undercap thresholds
-  const sigThresholds = PCA_THRESHOLDS.significantly_undercapitalized;
+  const sigThresholds = thresholds.significantly_undercapitalized;
   for (const entry of available) {
     if (entry.value! < sigThresholds[entry.key]) {
       return {
@@ -105,7 +134,7 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
   }
 
   // 3. Undercapitalized: any ratio below adequately-capitalized thresholds
-  const adqThresholds = PCA_THRESHOLDS.adequately_capitalized;
+  const adqThresholds = thresholds.adequately_capitalized;
   for (const entry of available) {
     if (entry.value! < adqThresholds[entry.key]) {
       return {
@@ -118,18 +147,25 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
     }
   }
 
-  // 4. Well capitalized: ALL FOUR ratios must be present and meet well-cap thresholds
-  const wellThresholds = PCA_THRESHOLDS.well_capitalized;
-  const allFourPresent = available.length === 4;
+  // 4. Well capitalized: every required ratio must be present and meet well-cap thresholds
+  const wellThresholds = thresholds.well_capitalized;
+  const allRequiredPresent = available.length === applicable.length;
   const allMeetWellCap = available.every((e) => e.value! >= wellThresholds[e.key]);
 
-  if (allFourPresent && allMeetWellCap) {
+  if (allRequiredPresent && allMeetWellCap) {
     return {
       category: "well_capitalized",
       label: CATEGORY_LABELS.well_capitalized,
       ratios_used,
       dataGaps,
     };
+  }
+
+  // A CBLR bank at or below the floor owes the risk-based ratios. One ratio is
+  // enough to fail (steps 2 and 3), but leverage alone cannot show that the bank
+  // is adequately capitalized.
+  if (ratios.usesCblr && !allRequiredPresent) {
+    return { category: "indeterminate", label: CATEGORY_LABELS.indeterminate, ratios_used, dataGaps };
   }
 
   // 5. Adequately capitalized: all above adequate but not all meeting well-cap

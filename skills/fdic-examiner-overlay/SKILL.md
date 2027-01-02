@@ -1,12 +1,12 @@
 ---
 name: fdic-examiner-overlay
 description: Guided examiner workflow that layers qualitative analyst knowledge onto a public_camels_proxy_v1 baseline. Produces a blended assessment with explicit provenance separating public-data findings from examiner overlay inputs. Use when the analyst wants to enrich a bank health assessment with examination-grade qualitative context.
-# NOTE: The MCP tool ID prefix (UUID) is session-specific and must be verified at runtime.
-# The fdic_analyze_bank_health tool follows the pattern: mcp__<server-uuid>__fdic_analyze_bank_health
-allowed_tools: ["Bash", "Read", "Write", "Grep", "Glob", "mcp__5eab1597-730a-4070-ac1b-563968b18d28__fdic_analyze_bank_health"]
+allowed-tools:
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_analyze_bank_health
+  - mcp__fdic__fdic_analyze_bank_health
 ---
 
-# /fdic-examiner-overlay
+# FDIC Examiner Overlay
 
 ## Skill Type: RIGID
 
@@ -43,7 +43,7 @@ If the tool call fails or returns no data, report the error and stop. Do not pro
 
 ## Step 2: Present Baseline Summary
 
-Present the baseline to the analyst in this exact format:
+Present the baseline to the analyst in this exact format. Show `null` scores as "Not rated", without "/4.0". If `proxy.overall.unrated_components` is not empty, add "(partial: not enough data to rate [components])" to every Overall line, here and in the final output:
 
 ---
 
@@ -316,6 +316,8 @@ For each non-management overlaid domain, compute the adjustment as follows:
 
 For domains that were NOT selected for overlay, the adjusted score equals the baseline score with adjustment = 0.0.
 
+**Unrated components:** If a component's baseline `score` is `null`, the bank did not report enough data to rate it. Keep the adjusted score `null` with adjustment 0.0, even if the analyst selected that domain. Show it as "Not rated", and keep the analyst's evidence in the narrative.
+
 ### 5b. Management domain (separate overlay path)
 
 Management does NOT produce a numeric component score adjustment. Instead, it modifies the management overlay level (normal / watch / elevated_concern).
@@ -362,8 +364,10 @@ Record the management overlay computation:
 
 2. **Compute the weighted average:**
    - `adjusted_overall = C * 0.30 + A * 0.25 + E * 0.20 + L * 0.15 + S * 0.10`
+   - If any component score is `null`, leave it out and divide the sum by the total weight of the rated components. Never treat `null` as 0.
+   - If every component score is `null`, the overall score is `null` and the band is `not_rated`. Skip steps 3 and 4.
 
-3. **Map score to band:**
+3. **Round the score to 2 decimal places, then map it to a band:**
    - `>= 3.25` maps to `strong`
    - `>= 2.50` maps to `satisfactory`
    - `>= 1.75` maps to `weak`
@@ -375,6 +379,7 @@ Record the management overlay computation:
      - `satisfactory` becomes `weak`
      - `weak` becomes `high_risk`
      - `high_risk` stays at `high_risk` (already at minimum)
+   - Then, if any component is unrated, the result is partial: change `strong` to `satisfactory`, and name the unrated components wherever the overall band appears.
 
 5. **Record the overall computation:**
    - `baseline_score` and `adjusted_score`
@@ -713,9 +718,9 @@ Output a fenced JSON code block containing the complete machine-readable workshe
 - `model`: always the string `"fdic_examiner_overlay_v1"`
 - `official_status`: always the string `"blended public-data proxy with examiner overlay, not official CAMELS"`
 - `analyst_confirmed`: boolean, true if analyst confirmed in Step 6, false if cancelled (though cancellation should not reach Step 7)
-- `proxy_baseline.overall_score`: numeric overall score from the proxy baseline (2 decimal places)
+- `proxy_baseline.overall_score`: numeric overall score from the proxy baseline (2 decimal places), or `null` if nothing could be rated
 - `proxy_baseline.overall_band`: string band label from the proxy baseline
-- `proxy_baseline.components`: object with keys `capital`, `asset_quality`, `earnings`, `liquidity_funding`, `sensitivity_proxy`, each containing `score` (number) and `label` (string)
+- `proxy_baseline.components`: object with keys `capital`, `asset_quality`, `earnings`, `liquidity_funding`, `sensitivity_proxy`, each containing `score` (number, or `null` if not rated) and `label` (string)
 - `proxy_baseline.management_overlay.level`: string level from the proxy baseline (`normal`, `watch`, or `elevated_concern`)
 - `proxy_baseline.management_overlay.caps_band`: boolean, true if the proxy baseline overlay capped the band
 - `overlaid_domains`: array of strings — the domains the analyst selected for overlay
@@ -735,17 +740,17 @@ Output a fenced JSON code block containing the complete machine-readable workshe
   - `severe_overrides_triggered`: array of strings, field names that triggered severe overrides (empty array if none)
   - `effect`: string description of the adjustment or overlay change (e.g., "adjustment -0.38 applied to asset quality score" or "overlay elevated from normal to watch")
 - `adjustments.component_scores`: object with keys for all five components. Each contains:
-  - `baseline`: number, the proxy baseline score
+  - `baseline`: number, the proxy baseline score, or `null` if not rated
   - `adjustment`: number, the domain_adjustment applied (0.0 for non-overlaid domains and capital)
-  - `adjusted`: number, the final adjusted score
+  - `adjusted`: number, the final adjusted score, or `null` if not rated
 - `adjustments.management_overlay`: object containing:
   - `baseline_level`: string, the proxy baseline overlay level
   - `adjusted_level`: string, the overlay level after examiner input
   - `caps_band`: boolean, true if adjusted_level is `elevated_concern`
   - `reason`: string explanation of the change
 - `adjustments.overall`: object containing:
-  - `baseline_score`: number, the proxy baseline overall score
-  - `adjusted_score`: number, the recomputed overall score from Step 5c
+  - `baseline_score`: number, the proxy baseline overall score, or `null` if nothing could be rated
+  - `adjusted_score`: number, the recomputed overall score from Step 5c, or `null` if nothing could be rated
   - `baseline_band`: string, the proxy baseline band
   - `adjusted_band`: string, the final band after score mapping and management overlay cap
 - `caveats`: array of strings, all caveats from Section 5 (mandatory caveats first, then domain-specific, then data quality)

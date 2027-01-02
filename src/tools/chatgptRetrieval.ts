@@ -193,7 +193,8 @@ function schemaSearchResults(query: string): SearchResult[] {
         return true;
       }
       return Object.keys(endpoint.fields).some((field) =>
-        normalized.includes(field.toLowerCase()),
+        // "LEI" is also inside words such as "Raleigh", so match it only as a word.
+        field === "LEI" ? /\blei\b/.test(normalized) : normalized.includes(field.toLowerCase()),
       );
     })
     .slice(0, 2)
@@ -204,43 +205,61 @@ function schemaSearchResults(query: string): SearchResult[] {
     }));
 }
 
-async function searchInstitutions(query: string): Promise<SearchResult[]> {
+// These lookups are not retried: `search` already repeats failed ones as fallbacks, one after another.
+async function searchInstitutions(
+  query: string,
+  signal?: AbortSignal,
+): Promise<SearchResult[]> {
   const cert = extractCertLikeNumber(query);
   const filters =
     cert !== undefined
       ? `CERT:${cert}`
       : `NAME:"${escapeFilterValue(query)}"`;
-  const response = await queryEndpoint(ENDPOINTS.INSTITUTIONS, {
-    filters,
-    fields: "CERT,NAME,CITY,STALP,ACTIVE",
-    limit: 3,
-    sort_by: "ACTIVE",
-    sort_order: "DESC",
-  });
+  const response = await queryEndpoint(
+    ENDPOINTS.INSTITUTIONS,
+    {
+      filters,
+      fields: "CERT,NAME,CITY,STALP,ACTIVE",
+      limit: 3,
+      sort_by: "ACTIVE",
+      sort_order: "DESC",
+    },
+    { signal, retry: false },
+  );
   return extractRecords(response)
     .map(institutionSearchResult)
     .filter((result): result is SearchResult => result !== undefined);
 }
 
-async function searchFailures(query: string): Promise<SearchResult[]> {
+async function searchFailures(
+  query: string,
+  signal?: AbortSignal,
+): Promise<SearchResult[]> {
   const cert = extractCertLikeNumber(query);
   const filters =
     cert !== undefined
       ? `CERT:${cert}`
       : `NAME:"${escapeFilterValue(query)}"`;
-  const response = await queryEndpoint(ENDPOINTS.FAILURES, {
-    filters,
-    fields: "CERT,NAME,CITY,STALP,FAILDATE,RESTYPE",
-    limit: 2,
-    sort_by: "FAILDATE",
-    sort_order: "DESC",
-  });
+  const response = await queryEndpoint(
+    ENDPOINTS.FAILURES,
+    {
+      filters,
+      fields: "CERT,NAME,CITY,STALP,FAILDATE,RESTYPE",
+      limit: 2,
+      sort_by: "FAILDATE",
+      sort_order: "DESC",
+    },
+    { signal, retry: false },
+  );
   return extractRecords(response)
     .map(failureSearchResult)
     .filter((result): result is SearchResult => result !== undefined);
 }
 
-async function searchBranches(query: string): Promise<SearchResult[]> {
+async function searchBranches(
+  query: string,
+  signal?: AbortSignal,
+): Promise<SearchResult[]> {
   const cert = extractCertLikeNumber(query);
   const normalized = normalizeQuery(query);
   const zip = normalized.match(/\b\d{5}\b/)?.[0];
@@ -251,13 +270,17 @@ async function searchBranches(query: string): Promise<SearchResult[]> {
         ? `ZIP:${zip}`
         : `CITY:"${escapeFilterValue(normalized)}"`;
 
-  const response = await queryEndpoint(ENDPOINTS.LOCATIONS, {
-    filters,
-    fields: "UNINUM,CERT,NAME,OFFNAME,ADDRESS,CITY,STALP,ZIP",
-    limit: 3,
-    sort_by: "UNINUM",
-    sort_order: "ASC",
-  });
+  const response = await queryEndpoint(
+    ENDPOINTS.LOCATIONS,
+    {
+      filters,
+      fields: "UNINUM,CERT,NAME,OFFNAME,ADDRESS,CITY,STALP,ZIP",
+      limit: 3,
+      sort_by: "UNINUM",
+      sort_order: "ASC",
+    },
+    { signal, retry: false },
+  );
   return extractRecords(response)
     .map(branchSearchResult)
     .filter((result): result is SearchResult => result !== undefined);
@@ -265,10 +288,14 @@ async function searchBranches(query: string): Promise<SearchResult[]> {
 
 async function safeSearch(
   searcher: () => Promise<SearchResult[]>,
+  signal?: AbortSignal,
 ): Promise<SearchResult[]> {
   try {
     return await searcher();
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) {
+      throw err;
+    }
     return [];
   }
 }
@@ -294,11 +321,18 @@ function recordText(record: Record<string, unknown>, fields: string[]): string {
     .join("\n");
 }
 
-async function fetchInstitution(cert: number): Promise<FetchResult> {
-  const response = await queryEndpoint(ENDPOINTS.INSTITUTIONS, {
-    filters: `CERT:${cert}`,
-    limit: 1,
-  });
+async function fetchInstitution(
+  cert: number,
+  signal?: AbortSignal,
+): Promise<FetchResult> {
+  const response = await queryEndpoint(
+    ENDPOINTS.INSTITUTIONS,
+    {
+      filters: `CERT:${cert}`,
+      limit: 1,
+    },
+    { signal },
+  );
   const record = extractRecords(response)[0];
   if (!record) {
     throw new Error(`No institution found for CERT ${cert}.`);
@@ -326,11 +360,18 @@ async function fetchInstitution(cert: number): Promise<FetchResult> {
   };
 }
 
-async function fetchFailure(cert: number): Promise<FetchResult> {
-  const response = await queryEndpoint(ENDPOINTS.FAILURES, {
-    filters: `CERT:${cert}`,
-    limit: 1,
-  });
+async function fetchFailure(
+  cert: number,
+  signal?: AbortSignal,
+): Promise<FetchResult> {
+  const response = await queryEndpoint(
+    ENDPOINTS.FAILURES,
+    {
+      filters: `CERT:${cert}`,
+      limit: 1,
+    },
+    { signal },
+  );
   const record = extractRecords(response)[0];
   if (!record) {
     throw new Error(`No failure record found for CERT ${cert}.`);
@@ -354,7 +395,10 @@ async function fetchFailure(cert: number): Promise<FetchResult> {
   };
 }
 
-async function fetchBranch(rawId: string): Promise<FetchResult> {
+async function fetchBranch(
+  rawId: string,
+  signal?: AbortSignal,
+): Promise<FetchResult> {
   const decoded = decodeURIComponent(rawId);
   const [cert, brnum, zip] = decoded.split("~");
   const filters =
@@ -363,10 +407,14 @@ async function fetchBranch(rawId: string): Promise<FetchResult> {
           .filter(Boolean)
           .join(" AND ")
       : `UNINUM:${decoded}`;
-  const response = await queryEndpoint(ENDPOINTS.LOCATIONS, {
-    filters,
-    limit: 1,
-  });
+  const response = await queryEndpoint(
+    ENDPOINTS.LOCATIONS,
+    {
+      filters,
+      limit: 1,
+    },
+    { signal },
+  );
   const record = extractRecords(response)[0];
   if (!record) {
     throw new Error(`No branch/location found for id ${rawId}.`);
@@ -435,7 +483,10 @@ function fetchSchema(endpoint: string): FetchResult {
   };
 }
 
-async function fetchById(id: string): Promise<FetchResult> {
+async function fetchById(
+  id: string,
+  signal?: AbortSignal,
+): Promise<FetchResult> {
   const [kind, rawValue] = id.split(":", 2);
   if (!kind || !rawValue) {
     throw new Error(
@@ -448,7 +499,7 @@ async function fetchById(id: string): Promise<FetchResult> {
     if (!Number.isInteger(cert) || cert <= 0) {
       throw new Error(`Invalid institution CERT in id ${id}.`);
     }
-    return fetchInstitution(cert);
+    return fetchInstitution(cert, signal);
   }
 
   if (kind === "failure") {
@@ -456,11 +507,11 @@ async function fetchById(id: string): Promise<FetchResult> {
     if (!Number.isInteger(cert) || cert <= 0) {
       throw new Error(`Invalid failure CERT in id ${id}.`);
     }
-    return fetchFailure(cert);
+    return fetchFailure(cert, signal);
   }
 
   if (kind === "branch") {
-    return fetchBranch(rawValue);
+    return fetchBranch(rawValue, signal);
   }
 
   if (kind === "schema") {
@@ -470,29 +521,32 @@ async function fetchById(id: string): Promise<FetchResult> {
   throw new Error(`Unsupported fetch id kind: ${kind}.`);
 }
 
-async function runSearch(query: string): Promise<{ results: SearchResult[] }> {
+async function runSearch(
+  query: string,
+  signal?: AbortSignal,
+): Promise<{ results: SearchResult[] }> {
   const normalized = normalizeQuery(query);
   const shouldIncludeFailures = shouldSearchFailures(normalized);
   const shouldIncludeBranches = shouldSearchBranches(normalized);
   const shouldIncludeSchemas = shouldSearchSchemas(normalized);
 
   const [institutions, failures, branches] = await Promise.all([
-    safeSearch(() => searchInstitutions(normalized)),
+    safeSearch(() => searchInstitutions(normalized, signal), signal),
     shouldIncludeFailures
-      ? safeSearch(() => searchFailures(normalized))
+      ? safeSearch(() => searchFailures(normalized, signal), signal)
       : Promise.resolve([]),
     shouldIncludeBranches
-      ? safeSearch(() => searchBranches(normalized))
+      ? safeSearch(() => searchBranches(normalized, signal), signal)
       : Promise.resolve([]),
   ]);
 
   const fallbackFailures =
     failures.length === 0 && institutions.length === 0
-      ? await safeSearch(() => searchFailures(normalized))
+      ? await safeSearch(() => searchFailures(normalized, signal), signal)
       : [];
   const fallbackBranches =
     branches.length === 0 && institutions.length === 0
-      ? await safeSearch(() => searchBranches(normalized))
+      ? await safeSearch(() => searchBranches(normalized, signal), signal)
       : [];
   const schemas = shouldIncludeSchemas ? schemaSearchResults(normalized) : [];
 
@@ -529,12 +583,16 @@ function registerSearchTool(server: McpServer, name: string): void {
         openWorldHint: true,
       },
     },
-    async ({ query }) => {
-      const payload = await runSearch(query);
-      return {
-        content: [{ type: "text", text: jsonText(payload) }],
-        structuredContent: payload,
-      };
+    async ({ query }, ctx) => {
+      try {
+        const payload = await runSearch(query, ctx.mcpReq.signal);
+        return {
+          content: [{ type: "text", text: jsonText(payload) }],
+          structuredContent: payload,
+        };
+      } catch (err) {
+        return formatToolError(err);
+      }
     },
   );
 }
@@ -555,9 +613,9 @@ function registerFetchTool(server: McpServer, name: string): void {
         openWorldHint: true,
       },
     },
-    async ({ id }) => {
+    async ({ id }, ctx) => {
       try {
-        const result = await fetchById(id);
+        const result = await fetchById(id, ctx.mcpReq.signal);
         return {
           content: [{ type: "text", text: jsonText(result) }],
           structuredContent: result as unknown as Record<string, unknown>,

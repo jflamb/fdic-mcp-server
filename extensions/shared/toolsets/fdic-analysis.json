@@ -15,6 +15,7 @@
     "fdic_market_share_analysis",
     "fdic_franchise_footprint",
     "fdic_holding_company_profile",
-    "fdic_regional_context"
+    "fdic_regional_context",
+    "fdic_qbp_lite_data"
   ]
 }

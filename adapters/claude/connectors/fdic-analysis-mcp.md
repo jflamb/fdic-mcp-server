@@ -28,6 +28,7 @@ FDIC analytical and comparison tool bundle. Provides health assessment, peer ben
 - `fdic_franchise_footprint`
 - `fdic_holding_company_profile`
 - `fdic_regional_context`
+- `fdic_qbp_lite_data`
 
 ## Usage
 
@@ -52,6 +53,7 @@ The `fdic-analysis-mcp` tool bundle exposes FDIC analytical and comparison tools
 | `fdic_franchise_footprint` | Branch network footprint |
 | `fdic_holding_company_profile` | Holding company structure and affiliates |
 | `fdic_regional_context` | Macro/regional economic backdrop via FRED |
+| `fdic_qbp_lite_data` | Chart-ready Quarterly Banking Profile (QBP Lite) industry aggregation |
 
 ## Authentication
 

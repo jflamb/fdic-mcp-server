@@ -16,6 +16,7 @@ Detailed operational guide moved out of [AGENTS.md](../AGENTS.md) so the root gu
 
 - `semantic-release` owns version calculation, tagging, GitHub Releases, and publishing. Never manually bump `package.json` versions or create release tags.
 - Use conventional commit subjects and PR titles (for squash merges): `fix:` for patches, `feat:` for user-facing capabilities, and `!` / `BREAKING CHANGE:` for breaking changes. Never hide behavior changes under `docs:` or `chore:`.
+- Dependabot updates titled `chore(deps): bump …` or `chore(deps-dev): bump …` never cause a release, whatever their PR body quotes. The rule is in `.releaserc.json`. A dependency change that breaks users needs `!` in its title, such as `chore(deps)!: …`.
 - Describe user-facing impact in subjects (e.g., `fix: correct deposit ranking for tied institutions`).
 
 ## Issue Batch Macros

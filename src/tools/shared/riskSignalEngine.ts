@@ -91,7 +91,10 @@ export function classifyRiskSignalsV2(params: {
         code: "capital_buffer_erosion",
         severity: "warning",
         category: "capital",
-        message: `Reported capital remains above PCA minimums, but ${detail}.`,
+        message:
+          capitalClassification.category === "indeterminate"
+            ? `${detail}.`
+            : `Reported capital remains above PCA minimums, but ${detail}.`,
         metric_name: leverageEroded ? "tier1LeveragePct" : "equityCapitalRatioPct",
         metric_value: leverageEroded
           ? (metrics.tier1LeveragePct ?? undefined)
@@ -263,7 +266,7 @@ export function classifyRiskSignalsV2(params: {
       code: "funding_stress",
       severity: "warning",
       category: "liquidity",
-      message: `Reported brokered deposits represent ${metrics.brokeredDepositsSharePct.toFixed(1)}% of total deposits, suggesting elevated funding concentration.`,
+      message: `Reported brokered deposits represent ${metrics.brokeredDepositsSharePct.toFixed(2)}% of total deposits, suggesting elevated funding concentration.`,
       metric_name: "brokeredDepositsSharePct",
       metric_value: metrics.brokeredDepositsSharePct,
     });

@@ -1,6 +1,8 @@
 import { asNumber } from "./queryUtils.js";
+import { brokeredDepositShare, withoutPlaceholderRatios } from "./financialMetrics.js";
+import { extractCapitalRatios, reportedRatio } from "./capitalRatios.js";
 
-export const UBPR_FIELDS = "CERT,REPDTE,ASSET,ROA,ROE,ROAPTX,NIMY,EEFFR,INTINC,EINTEXP,NONII,NONIX,NETINC,ELNATRY,LNLSNET,LNRE,LNCI,LNCON,LNAG,DEP,COREDEP,DEPDOM,DEPFOR,BROR,FREPP,IDT1CER,IDT1RWAJR,EQV,EQTOT,LNLSDEPR,DEPDASTR,CHBALR,NPERFV,NCLNLSR,NTLNLSR,LNATRESR,LNRESNCR,SC";
+export const UBPR_FIELDS = "CERT,REPDTE,ASSET,ROA,ROE,ROAPTX,NIMY,EEFFR,INTINC,EINTEXP,NONII,NONIX,NETINC,ELNATRY,LNLSNET,LNRE,LNCI,LNCON,LNAG,DEP,COREDEP,DEPDOM,DEPFOR,BRO,FREPP,RBC1AAJ,IDT1RWAJR,RBC1RWAJ,RWAJ,EQV,EQTOT,LNLSDEPR,DEPDASTR,CHBALR,NPERFV,NCLNLSR,NTLNLSR,LNATRESR,LNRESNCR,SC";
 
 export interface UbprSummary {
   roa: number | null;
@@ -53,7 +55,8 @@ function growthRate(current: number | null, prior: number | null): number | null
   return ((current - prior) / prior) * 100;
 }
 
-export function computeUbprRatios(raw: Record<string, unknown>): UbprRatioGroup {
+export function computeUbprRatios(rawFinancials: Record<string, unknown>): UbprRatioGroup {
+  const raw = withoutPlaceholderRatios(rawFinancials);
   const lnlsnet = asNumber(raw.LNLSNET);
   const lnre = asNumber(raw.LNRE);
   const lnci = asNumber(raw.LNCI);
@@ -63,6 +66,7 @@ export function computeUbprRatios(raw: Record<string, unknown>): UbprRatioGroup 
   const coredep = asNumber(raw.COREDEP);
   const asset = asNumber(raw.ASSET);
   const eqtot = asNumber(raw.EQTOT);
+  const capital = extractCapitalRatios(raw);
 
   return {
     summary: {
@@ -79,14 +83,14 @@ export function computeUbprRatios(raw: Record<string, unknown>): UbprRatioGroup 
       ag_share: safePct(lnag, lnlsnet),
     },
     capital: {
-      tier1_leverage: asNumber(raw.IDT1CER),
-      tier1_rbc: asNumber(raw.IDT1RWAJR),
-      equity_ratio: safePct(eqtot, asset),
+      tier1_leverage: capital.leverage.value,
+      tier1_rbc: capital.tier1RiskBased.value,
+      equity_ratio: reportedRatio(safePct(eqtot, asset)),
     },
     liquidity: {
       loan_to_deposit: safePct(lnlsnet, dep),
       core_deposit_ratio: safePct(coredep, dep),
-      brokered_ratio: asNumber(raw.BROR),
+      brokered_ratio: brokeredDepositShare(raw),
       cash_ratio: asNumber(raw.CHBALR),
     },
   };

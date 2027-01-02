@@ -1,8 +1,8 @@
 ---
 title: "Portfolio Surveillance"
 nav_group: skills
-kicker: Skill
-summary: A Claude Code skill that screens a universe of FDIC-insured institutions and produces a ranked watchlist with escalation tiers.
+kicker: Workflow
+summary: Screen a group of FDIC-insured institutions and produce a ranked watchlist with escalation tiers.
 breadcrumbs:
   - title: Overview
     url: /
@@ -10,9 +10,18 @@ breadcrumbs:
     url: /skills/
 ---
 
-The `/fdic-portfolio-surveillance` command screens a defined universe of institutions, ranks them by emerging risk and relative health, and produces a decision-ready watchlist grouped into escalation tiers.
+Portfolio Surveillance screens a defined universe of institutions, ranks them by emerging risk and relative health, and produces a decision-ready watchlist grouped into escalation tiers.
 
-This is a **Claude Code skill**, not an MCP tool. It requires Claude Code with the plugin installed. If you are using another MCP client, you can approximate this workflow by combining `fdic_detect_risk_signals`, `fdic_compare_peer_health`, and `fdic_compare_bank_snapshots` in sequence — see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
+## How to Run It
+
+| Client | How to run it |
+|--------|---------------|
+| Any client that supports MCP prompts | Choose the `portfolio_surveillance` prompt |
+| Claude Code with the [plugin]({{ '/clients/#claude-code' | relative_url }}) | `/fdic-portfolio-surveillance` |
+| Codex with the [plugin]({{ '/clients/#codex' | relative_url }}) | Type `$` and choose `fdic-portfolio-surveillance` |
+| Any other MCP client | Describe the report you want, or ask for the [tools listed below](#under-the-hood) |
+
+The rest of this page describes the plugin version. The MCP prompt is shorter: it takes fewer inputs and may call different tools.
 
 ## When to Use It
 
@@ -68,11 +77,13 @@ A fixed-section report:
 
 ### Watchlist Tiers
 
+Each bank goes in the first tier it fits, from top to bottom.
+
 | Tier | Criteria |
 |------|----------|
 | **Escalate** | Critical risk signals, weak health scores, persistent adverse trends |
-| **Monitor** | Warning-level signals without critical issues, deteriorating but not yet critical |
-| **No Immediate Concern** | Strong health, no signals, stable or improving trends |
+| **Monitor** | Warning-level signals without critical issues, deteriorating but not yet critical, or too little data to rate a category |
+| **No Immediate Concern** | Strong or satisfactory health with every category rated, no signals, stable or improving trends |
 
 Each placement includes explicit reason codes — never opaque scores.
 
@@ -80,15 +91,15 @@ Each placement includes explicit reason codes — never opaque scores.
 
 - **Quarterly data basis**: Screening uses quarterly Call Report data. The report states the effective `REPDTE` and comparison window.
 - **Dollar amounts**: FDIC financials are in thousands of dollars.
-- **Publication lag**: Data is typically available ~90 days after quarter-end. The skill warns if the report date is more than 120 days old.
+- **Publication lag**: Data is typically available ~90 days after quarter-end. The workflow warns if the report date is more than 120 days old.
 - **Peer set size**: If the universe produces fewer than 10 institutions, peer health comparisons are noted as limited.
-- **Mixed date bases**: If the skill supplements quarterly data with annual SOD data, the date basis difference is stated explicitly.
-- **Screening scope**: The skill focuses on screening and triage. It does not produce full narrative reports for every institution in the universe — only the top escalated banks receive detailed follow-through.
+- **Mixed date bases**: If the workflow supplements quarterly data with annual SOD data, the date basis difference is stated explicitly.
+- **Screening scope**: The workflow focuses on screening and triage. It does not produce full narrative reports for every institution in the universe — only the top escalated banks receive detailed follow-through.
 - **Proxy, not regulatory**: All health and risk assessments are public-data analytical proxies, not official supervisory ratings.
 
 ## Under the Hood
 
-The skill orchestrates these MCP tools:
+The workflow orchestrates these MCP tools:
 
 | Tool | Purpose |
 |------|---------|
@@ -102,4 +113,4 @@ The skill orchestrates these MCP tools:
 | `fdic_ubpr_analysis` | UBPR-equivalent ratios for escalated institutions |
 | `fdic_regional_context` | Macro/regional economic backdrop |
 
-Hard-dependency tools (institution search, risk signals, peer health, snapshots) must succeed or the skill stops. Soft-dependency tools (regional context) degrade gracefully. Context tools (funding, credit, UBPR) are invoked only for escalated institutions when signals implicate those domains.
+Hard-dependency tools (institution search, risk signals, peer health, snapshots) must succeed or the workflow stops. One exception: if the peer comparison matches no institutions but the risk scan does, the workflow runs the peer comparison again for the flagged and partially rated institutions. Soft-dependency tools (regional context) degrade gracefully. Context tools (funding, credit, UBPR) are invoked only for escalated institutions when signals implicate those domains.

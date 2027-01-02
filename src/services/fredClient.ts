@@ -67,19 +67,39 @@ export async function fetchFredSeries(
   seriesId: string,
   start: string,
   end: string,
+  options: { signal?: AbortSignal } = {},
 ): Promise<FredObservation[]> {
+  if (options.signal?.aborted) {
+    throw new Error("FRED API request was canceled before it started.");
+  }
+
   const apiKey = process.env.FRED_API_KEY;
   const url = buildFredUrl(seriesId, { start, end, apiKey });
 
-  const response = await axios.get(url, {
-    timeout: 15_000,
-    headers: {
-      Accept: "application/json",
-      "User-Agent": `fdic-mcp-server/${VERSION}`,
-    },
-  });
+  try {
+    const response = await axios.get(url, {
+      timeout: 15_000,
+      signal: options.signal,
+      headers: {
+        Accept: "application/json",
+        "User-Agent": `fdic-mcp-server/${VERSION}`,
+      },
+    });
 
-  return parseFredResponse(response.data);
+    return parseFredResponse(response.data);
+  } catch (err) {
+    if (
+      options.signal?.aborted ||
+      (typeof err === "object" &&
+        err !== null &&
+        "code" in err &&
+        (err as { code?: string }).code === "ERR_CANCELED") ||
+      (err instanceof DOMException && err.name === "AbortError")
+    ) {
+      throw new Error("FRED API request was canceled.");
+    }
+    throw err;
+  }
 }
 
 /**

@@ -1,7 +1,8 @@
+import { brokeredDepositShare } from "./financialMetrics.js";
 import { asNumber } from "./queryUtils.js";
 
 export const FUNDING_FIELDS =
-  "CERT,REPDTE,ASSET,DEP,DEPDOM,DEPFOR,COREDEP,BROR,FREPP,EFREPP,EINTEXP,DEPDASTR,CHBALR,LNLSDEPR";
+  "CERT,REPDTE,ASSET,DEP,DEPDOM,DEPFOR,COREDEP,BRO,FREPP,EFREPP,EINTEXP,DEPDASTR,CHBALR,LNLSDEPR";
 
 export interface FundingMetrics {
   core_deposit_ratio: number | null;
@@ -30,7 +31,6 @@ export function computeFundingMetrics(raw: Record<string, unknown>): FundingMetr
   const dep = asNumber(raw.DEP);
   const depfor = asNumber(raw.DEPFOR);
   const coredep = asNumber(raw.COREDEP);
-  const bror = asNumber(raw.BROR);
   const frepp = asNumber(raw.FREPP);
   const chbalr = asNumber(raw.CHBALR);
 
@@ -42,7 +42,7 @@ export function computeFundingMetrics(raw: Record<string, unknown>): FundingMetr
 
   return {
     core_deposit_ratio: safePct(coredep, dep),
-    brokered_deposit_ratio: bror,
+    brokered_deposit_ratio: brokeredDepositShare(raw),
     wholesale_funding_ratio: safePct(wholesaleNum, asset),
     fhlb_to_assets: safePct(frepp, asset),
     foreign_deposit_share: safePct(depfor, dep),
@@ -64,7 +64,7 @@ export function scoreFundingRisks(m: FundingMetrics): FundingSignal[] {
     signals.push({
       severity: "warning",
       category: "funding_risk",
-      message: `Brokered deposits at ${m.brokered_deposit_ratio.toFixed(1)}% exceed 15% threshold, indicating potential funding volatility`,
+      message: `Brokered deposits at ${m.brokered_deposit_ratio.toFixed(2)}% of total deposits exceed 15% threshold, indicating potential funding volatility`,
     });
   }
 

@@ -4,7 +4,7 @@ import {
   type MacroInputs,
 } from "../src/tools/shared/regionalContext.js";
 
-function makeObs(values: number[], startDate = "2023-01-01"): { date: string; value: number }[] {
+function makeObs(values: number[]): { date: string; value: number }[] {
   return values.map((v, i) => ({
     date: `2023-${String(i + 1).padStart(2, "0")}-01`,
     value: v,

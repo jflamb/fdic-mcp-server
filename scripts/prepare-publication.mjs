@@ -17,19 +17,23 @@ export function validateRelease(version, release, commit) {
   if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error("Invalid release commit.");
 }
 
+const NPM_VISIBILITY_RETRY_DELAYS_MS = [30000, 60000, 60000, 60000, 60000];
+
 // npm publication can be accepted before version metadata is readable.
-// This operation owns the full retry budget: 3 attempts, 60 seconds apart.
+// This operation owns the full retry budget: 6 attempts over 4.5 minutes
+// (30s after the first check, then 60s between subsequent checks).
 export async function waitForNpm(version, commit, {
   fetchFn = fetch,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
   const url = `https://registry.npmjs.org/fdic-mcp-server/${encodeURIComponent(version)}`;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const maxAttempts = NPM_VISIBILITY_RETRY_DELAYS_MS.length + 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     let response;
     try {
       response = await fetchFn(url, { signal: AbortSignal.timeout(15000) });
     } catch (error) {
-      if (attempt === 2) throw error;
+      if (attempt === maxAttempts - 1) throw error;
     }
     if (response?.ok) {
       const data = await response.json();
@@ -41,9 +45,11 @@ export async function waitForNpm(version, commit, {
     if (response && response.status !== 404 && response.status !== 429 && response.status < 500) {
       throw new Error(`npm visibility check failed: HTTP ${response.status}.`);
     }
-    if (attempt < 2) await sleep(60000);
+    if (attempt < NPM_VISIBILITY_RETRY_DELAYS_MS.length) {
+      await sleep(NPM_VISIBILITY_RETRY_DELAYS_MS[attempt]);
+    }
   }
-  throw new Error("npm version is still processing or unavailable after 3 checks; recover this release later.");
+  throw new Error(`npm version is still processing or unavailable after ${maxAttempts} checks; recover this release later.`);
 }
 
 function run(command, args, options = {}) {

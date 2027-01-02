@@ -147,7 +147,7 @@ Extensions must respect the MCP tool contracts exposed by this repository.
 
 2. **Do not describe tool behavior you cannot observe.** If you need a tool to return a new field, the server tool must be updated first.
 
-3. **Field names are case-sensitive.** Use exact field names from `src/fdicEndpointMetadata.ts`.
+3. **Field names are case-sensitive.** Verify exact field names via the runtime MCP schema resources (`fdic://schemas/index` and `fdic://schemas/<endpoint>`).
 
 4. **Output path fidelity:** Extensions referencing `structuredContent` paths must use verified paths from actual tool responses, not guesses.
 
