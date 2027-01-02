@@ -48,8 +48,8 @@ Do **not** activate for single-institution deep dives.
 
 ### Step 1: Build the institution roster
 `fdic_search_institutions` with universe parameters:
-- State: `filters: "STALP:<XX> AND ACTIVE:1"`, fields: CERT,NAME,ASSET,DEP,STALP,BKCLASS,ACTIVE, sort: ASSET DESC, limit: 500
-- Asset range: `filters: "ACTIVE:1 AND ASSET:[<min> TO <max>]"`
+- State: `filters: "STALP:<XX> AND ACTIVE:1"`, fields: CERT,NAME,ASSET,DEP,STALP,BKCLASS,ACTIVE, sort: ASSET DESC, limit: 10000
+- Asset range: `filters: "ACTIVE:1 AND ASSET:[<min> TO <max>]"`, same fields, sort, and limit
 - CERT list: `filters: "CERT:(<cert1> OR <cert2> OR ...)"`
 
 Zero results = **hard-stop**.
@@ -63,11 +63,10 @@ Use the values the user gives. Otherwise:
 
 ## Phase 2 — Risk Screening (Steps 3 and 4 in parallel, then Step 5)
 
+Both tools take at most 50 `certs` and return at most 100 institutions. For a CERT list over 50, or any universe over 100, call them with `certs` in batches of 50 and `limit: 50` so that none are cut off.
+
 ### Step 3: Risk signals — `fdic_detect_risk_signals`, min_severity: warning
 ### Step 4: Peer health — `fdic_compare_peer_health`, sort_by: composite
-
-Set `limit` to the universe size. For more than 100 institutions, call it with `certs` in batches of 50 so that none are cut off.
-
 ### Step 5: Snapshots — `fdic_compare_bank_snapshots` with `start_repdte` and `end_repdte` (the repdte above) for trend confirmation
 
 ## Phase 3 — Triage

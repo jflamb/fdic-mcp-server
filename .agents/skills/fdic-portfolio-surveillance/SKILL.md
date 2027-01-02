@@ -63,9 +63,9 @@ Do **not** activate for single-institution deep dives — use the `fdic-bank-dee
 
 Call `fdic_search_institutions` with the user's universe definition.
 
-- **State-based:** `filters: "STALP:<XX> AND ACTIVE:1"`, `fields: "CERT,NAME,ASSET,DEP,STALP,BKCLASS,ACTIVE"`, `sort_by: "ASSET"`, `sort_order: "DESC"`, `limit: 500`
-- **Asset-based:** `filters: "ACTIVE:1 AND ASSET:[<min> TO <max>]"`, same fields and sort
-- **CERT list:** `filters: "CERT:(<cert1> OR <cert2> OR ...)"`, same fields
+- **State-based:** `filters: "STALP:<XX> AND ACTIVE:1"`, `fields: "CERT,NAME,ASSET,DEP,STALP,BKCLASS,ACTIVE"`, `sort_by: "ASSET"`, `sort_order: "DESC"`, `limit: 10000`
+- **Asset-based:** `filters: "ACTIVE:1 AND ASSET:[<min> TO <max>]"`, same fields, sort, and limit
+- **CERT list:** `filters: "CERT:(<cert1> OR <cert2> OR ...)"`, same fields and limit
 
 Record the total count and the list of CERTs. This is the **screening universe**.
 
@@ -82,6 +82,8 @@ Record the effective `repdte` and `start_repdte` from the first tool response th
 ## Phase 2 — Risk Screening and Ranking
 
 Run the following three calls. They may be executed in parallel since they are independent.
+
+For Steps 3 and 4: both tools take at most 50 `certs` and return at most 100 institutions. For a CERT list over 50, or any universe over 100, call them with `certs` in batches of 50 and `limit: 50` so that none are cut off.
 
 ### Step 3: Detect risk signals
 
@@ -103,7 +105,7 @@ Call `fdic_compare_peer_health` with matching parameters.
 - **Asset-based:** `asset_min`, `asset_max`
 - **CERT list:** `certs: [<cert1>, <cert2>, ...]`
 
-Set `limit` to at least the universe size. For more than 100 institutions, call it with `certs` in batches of 50 so that none are cut off. Default `sort_by: "composite"`.
+Set `limit` to at least the universe size (up to 100). Default `sort_by: "composite"`.
 
 Record for each institution: CERT, name, proxy score, proxy band, composite rating, component ratings (C/A/E/L/S), and flags.
 

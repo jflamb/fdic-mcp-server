@@ -35,9 +35,10 @@ structuredContent.components[i].metrics     Metric[]                           [
 structuredContent.components[i].flags       string[]                           [live]
 structuredContent.trends                    TrendAnalysis[]                    [live]
 structuredContent.risk_signals              string[]                           [live]
-structuredContent.proxy_band                string (e.g. "satisfactory")       [live]
-structuredContent.proxy_score               number (1.0–4.0) | null            [live]
-structuredContent.capital_category          string (e.g. "well_capitalized")   [live]
+structuredContent.proxy.overall.band        string (e.g. "satisfactory")       [live]
+structuredContent.proxy.overall.score       number (1.0–4.0) | null            [live]
+structuredContent.proxy.overall.unrated_components  string[]                   [live]
+structuredContent.proxy.capital_classification.category  string (e.g. "well_capitalized")  [live]
 ```
 
 ---

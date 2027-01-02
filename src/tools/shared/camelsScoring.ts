@@ -276,6 +276,11 @@ export interface CompositeResult {
   flags: string[];
 }
 
+/** Average over the rated weights, without the float error that turns 3.5 into 3.4999999. */
+export function partialAverage(weightedSum: number, totalWeight: number): number {
+  return Number((weightedSum / totalWeight).toFixed(6));
+}
+
 export function compositeScore(components: ComponentScore[]): CompositeResult {
   let sum = 0;
   let totalWeight = 0;
@@ -298,7 +303,7 @@ export function compositeScore(components: ComponentScore[]): CompositeResult {
     rating = Math.round(sum) as Rating;
   } else if (totalWeight > 0) {
     // A bank cannot be called Strong on partial data.
-    rating = Math.max(2, Math.round(sum / totalWeight)) as Rating;
+    rating = Math.max(2, Math.round(partialAverage(sum, totalWeight))) as Rating;
   }
   return {
     rating,

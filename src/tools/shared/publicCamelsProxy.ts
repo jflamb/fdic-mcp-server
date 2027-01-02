@@ -17,6 +17,7 @@ import { analyzeTrendEnhanced, type EnhancedTrendResult } from "./trendEngine.js
 import { assessManagementOverlay, type ManagementOverlay } from "./managementOverlay.js";
 import { classifyRiskSignalsV2, type RiskSignalV2 } from "./riskSignalEngine.js";
 import {
+  partialAverage,
   scoreComponent,
   isStale,
   NOT_RATED,
@@ -368,7 +369,7 @@ export function assembleProxyAssessment(params: {
     totalWeight += PROXY_WEIGHTS[name];
   }
   const isPartial = unratedComponents.length > 0;
-  const rawScore = isPartial ? weightedSum / totalWeight : weightedSum;
+  const rawScore = isPartial ? partialAverage(weightedSum, totalWeight) : weightedSum;
 
   // Round to 2 decimal places
   const overallScore = totalWeight > 0 ? Math.round(rawScore * 100) / 100 : null;

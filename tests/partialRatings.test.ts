@@ -79,6 +79,15 @@ describe("ratings with missing data", () => {
     expect(overall.band).toBe("satisfactory");
   });
 
+  it("rounds a partial average up at the midpoint", () => {
+    const rated = (component: "C" | "L", rating: 1 | 5) => ({
+      component, rating, label: "", metrics: [], flags: [],
+    });
+    const unrated = { component: "A" as const, rating: null, label: "", metrics: [], flags: [] };
+    // (5 * 0.25 + 1 * 0.15) / 0.40 = 3.5
+    expect(compositeScore([rated("C", 5), rated("L", 1), unrated]).rating).toBe(4);
+  });
+
   it("still reports weakness in a partially rated bank", () => {
     const weak = {
       ...FOREIGN_BRANCH, ROA: -2, ROE: -15, NIMY: 1, EEFFR: 120,

@@ -43,7 +43,7 @@ If the tool call fails or returns no data, report the error and stop. Do not pro
 
 ## Step 2: Present Baseline Summary
 
-Present the baseline to the analyst in this exact format. Show `null` scores as "Not rated". If `proxy.overall.unrated_components` is not empty, add "(partial: not enough data to rate [components])" to every Overall line, here and in the final output:
+Present the baseline to the analyst in this exact format. Show `null` scores as "Not rated", without "/4.0". If `proxy.overall.unrated_components` is not empty, add "(partial: not enough data to rate [components])" to every Overall line, here and in the final output:
 
 ---
 
@@ -367,7 +367,7 @@ Record the management overlay computation:
    - If any component score is `null`, leave it out and divide the sum by the total weight of the rated components. Never treat `null` as 0.
    - If every component score is `null`, the overall score is `null` and the band is `not_rated`. Skip steps 3 and 4.
 
-3. **Map score to band:**
+3. **Round the score to 2 decimal places, then map it to a band:**
    - `>= 3.25` maps to `strong`
    - `>= 2.50` maps to `satisfactory`
    - `>= 1.75` maps to `weak`
