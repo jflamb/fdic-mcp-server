@@ -38,6 +38,8 @@ import {
   formatToolError,
   getQueryCacheSize,
   queryEndpoint,
+  resolveFdicCacheMaxEntries,
+  resolveFdicCacheTtlMs,
   resolveFdicMaxResponseBytes,
   truncateIfNeeded,
   validateFdicResponseShape,
@@ -512,6 +514,8 @@ describe("fdicClient", () => {
     { text: "HTTP/1.1 429 Rate Limit Exceeded", statusCode: 429, code: "FDIC_UPSTREAM_ERROR" },
     { text: "Connection to establish proxy tunnel ended unexpectedly", code: "FDIC_UPSTREAM_ERROR" },
     { text: "HTTP/1.1 407 Proxy Authentication Required (timed out)", statusCode: 407, code: "FDIC_UNKNOWN" },
+    { text: "HTTP/1.1 407 Session ended unexpectedly", statusCode: 407, code: "FDIC_UNKNOWN" },
+    { text: "HTTP/1.1 500 maxContentLength size of 1", statusCode: 500, code: "FDIC_UPSTREAM_ERROR" },
     { text: "Proxy response headers exceeded 16384 bytes", code: "FDIC_UNKNOWN" },
   ])("labels a proxy refusal by its status: $text", async ({ text, statusCode, code }) => {
     getMock.mockRejectedValue(
@@ -824,5 +828,69 @@ describe("fdicClient", () => {
     expect(
       formatToolError(new Error("FDIC API error (HTTP 501): Internal Server Error")).structuredContent,
     ).toMatchObject({ retryable: false });
+  });
+
+  it("resolves default and custom FDIC_CACHE_TTL_MS and FDIC_CACHE_MAX_ENTRIES values", () => {
+    expect(resolveFdicCacheTtlMs(undefined)).toBe(60_000);
+    expect(resolveFdicCacheTtlMs("")).toBe(60_000);
+    expect(resolveFdicCacheTtlMs("0")).toBe(0);
+    expect(resolveFdicCacheTtlMs(" 15000 ")).toBe(15_000);
+
+    expect(resolveFdicCacheMaxEntries(undefined)).toBe(500);
+    expect(resolveFdicCacheMaxEntries("   ")).toBe(500);
+    expect(resolveFdicCacheMaxEntries("0")).toBe(0);
+    expect(resolveFdicCacheMaxEntries("25")).toBe(25);
+  });
+
+  it("rejects invalid FDIC_CACHE_TTL_MS and FDIC_CACHE_MAX_ENTRIES values", () => {
+    expect(() => resolveFdicCacheTtlMs("-1")).toThrow(
+      "Invalid FDIC_CACHE_TTL_MS value: -1. Expected a non-negative integer.",
+    );
+    expect(() => resolveFdicCacheTtlMs("1000ms")).toThrow(
+      "Invalid FDIC_CACHE_TTL_MS value: 1000ms. Expected a non-negative integer.",
+    );
+    expect(() => resolveFdicCacheMaxEntries("-5")).toThrow(
+      "Invalid FDIC_CACHE_MAX_ENTRIES value: -5. Expected a non-negative integer.",
+    );
+    expect(() => resolveFdicCacheMaxEntries("10.5")).toThrow(
+      "Invalid FDIC_CACHE_MAX_ENTRIES value: 10.5. Expected a non-negative integer.",
+    );
+  });
+
+  it("honors FDIC_CACHE_TTL_MS and FDIC_CACHE_MAX_ENTRIES in queryEndpoint", async () => {
+    const prevTtl = process.env.FDIC_CACHE_TTL_MS;
+    const prevMax = process.env.FDIC_CACHE_MAX_ENTRIES;
+    vi.useFakeTimers();
+    try {
+      process.env.FDIC_CACHE_TTL_MS = "1000";
+      process.env.FDIC_CACHE_MAX_ENTRIES = "2";
+      getMock.mockResolvedValue({
+        data: { data: [{ data: { CERT: 1 } }], meta: { total: 1 } },
+      });
+
+      await queryEndpoint("institutions", { filters: "CERT:1" });
+      await queryEndpoint("institutions", { filters: "CERT:1" });
+      expect(getMock).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(1_001);
+      await queryEndpoint("institutions", { filters: "CERT:1" });
+      expect(getMock).toHaveBeenCalledTimes(2);
+
+      // Exceeding max entries (2) evicts the oldest cached key.
+      await queryEndpoint("institutions", { filters: "CERT:2" });
+      await queryEndpoint("institutions", { filters: "CERT:3" });
+      expect(getQueryCacheSize()).toBe(2);
+
+      // Setting TTL to 0 bypasses and disables caching.
+      process.env.FDIC_CACHE_TTL_MS = "0";
+      await queryEndpoint("institutions", { filters: "CERT:3" });
+      expect(getMock).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+      if (prevTtl === undefined) delete process.env.FDIC_CACHE_TTL_MS;
+      else process.env.FDIC_CACHE_TTL_MS = prevTtl;
+      if (prevMax === undefined) delete process.env.FDIC_CACHE_MAX_ENTRIES;
+      else process.env.FDIC_CACHE_MAX_ENTRIES = prevMax;
+    }
   });
 });
