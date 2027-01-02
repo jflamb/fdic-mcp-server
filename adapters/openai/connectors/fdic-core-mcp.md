@@ -34,34 +34,34 @@ Core FDIC BankFind data retrieval tool bundle. Provides institution lookup, fina
       "type": "object",
       "properties": {
         "filters": {
-          "description": "FDIC API filter using ElasticSearch query string syntax. Combine conditions with AND/OR, use quotes for multi-word values, and [min TO max] for ranges (* = unbounded). Common fields: NAME (institution name), STNAME (state name), STALP (two-letter state code), CERT (certificate number), ASSET (total assets in $thousands), ACTIVE (1=active, 0=inactive). Examples: STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *], NAME:\"Chase\"",
+          "description": "ElasticSearch filter (AND/OR, quotes, [min TO max]). E.g., STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *]",
           "type": "string"
         },
         "fields": {
-          "description": "Comma-separated list of FDIC field names to return. Leave empty to return all fields. Field names are ALL_CAPS (e.g., NAME, CERT, ASSET, DEP, STALP). Example: NAME,CERT,ASSET,DEP,STALP",
+          "description": "Comma-separated ALL_CAPS FDIC fields (e.g., NAME,CERT,ASSET,DEP,STALP). Empty = all.",
           "type": "string"
         },
         "limit": {
           "default": 20,
-          "description": "Maximum number of records to return (1-10000, default: 20)",
+          "description": "Max records (1-10000).",
           "type": "integer",
           "minimum": 1,
           "maximum": 10000
         },
         "offset": {
           "default": 0,
-          "description": "Number of records to skip for pagination (default: 0)",
+          "description": "Records to skip.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
         "sort_by": {
-          "description": "Field name to sort results by. Example: ASSET, NAME, FAILDATE",
+          "description": "Sort field (e.g., ASSET, NAME, FAILDATE).",
           "type": "string"
         },
         "sort_order": {
           "default": "ASC",
-          "description": "Sort direction: ASC (ascending) or DESC (descending)",
+          "description": "Sort direction.",
           "type": "string",
           "enum": [
             "ASC",
@@ -88,10 +88,10 @@ Core FDIC BankFind data retrieval tool bundle. Provides institution lookup, fina
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991,
-          "description": "FDIC Certificate Number — the unique identifier for an institution"
+          "description": "FDIC Certificate Number."
         },
         "fields": {
-          "description": "Comma-separated list of fields to return",
+          "description": "Comma-separated FDIC fields to return.",
           "type": "string"
         }
       },
@@ -114,34 +114,34 @@ Core FDIC BankFind data retrieval tool bundle. Provides institution lookup, fina
       "type": "object",
       "properties": {
         "filters": {
-          "description": "FDIC API filter using ElasticSearch query string syntax. Combine conditions with AND/OR, use quotes for multi-word values, and [min TO max] for ranges (* = unbounded). Common fields: NAME (institution name), STNAME (state name), STALP (two-letter state code), CERT (certificate number), ASSET (total assets in $thousands), ACTIVE (1=active, 0=inactive). Examples: STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *], NAME:\"Chase\"",
+          "description": "ElasticSearch filter (AND/OR, quotes, [min TO max]). E.g., STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *]",
           "type": "string"
         },
         "fields": {
-          "description": "Comma-separated list of FDIC field names to return. Leave empty to return all fields. Field names are ALL_CAPS (e.g., NAME, CERT, ASSET, DEP, STALP). Example: NAME,CERT,ASSET,DEP,STALP",
+          "description": "Comma-separated ALL_CAPS FDIC fields (e.g., NAME,CERT,ASSET,DEP,STALP). Empty = all.",
           "type": "string"
         },
         "limit": {
           "default": 20,
-          "description": "Maximum number of records to return (1-10000, default: 20)",
+          "description": "Max records (1-10000).",
           "type": "integer",
           "minimum": 1,
           "maximum": 10000
         },
         "offset": {
           "default": 0,
-          "description": "Number of records to skip for pagination (default: 0)",
+          "description": "Records to skip.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
         "sort_by": {
-          "description": "Field name to sort results by. Example: ASSET, NAME, FAILDATE",
+          "description": "Sort field (e.g., ASSET, NAME, FAILDATE).",
           "type": "string"
         },
         "sort_order": {
           "default": "ASC",
-          "description": "Sort direction: ASC (ascending) or DESC (descending)",
+          "description": "Sort direction.",
           "type": "string",
           "enum": [
             "ASC",
@@ -168,10 +168,10 @@ Core FDIC BankFind data retrieval tool bundle. Provides institution lookup, fina
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991,
-          "description": "FDIC Certificate Number — the unique identifier for an institution"
+          "description": "FDIC Certificate Number."
         },
         "fields": {
-          "description": "Comma-separated list of fields to return",
+          "description": "Comma-separated FDIC fields to return.",
           "type": "string"
         }
       },
@@ -194,34 +194,34 @@ Core FDIC BankFind data retrieval tool bundle. Provides institution lookup, fina
       "type": "object",
       "properties": {
         "filters": {
-          "description": "FDIC API filter using ElasticSearch query string syntax. Combine conditions with AND/OR, use quotes for multi-word values, and [min TO max] for ranges (* = unbounded). Common fields: NAME (institution name), STNAME (state name), STALP (two-letter state code), CERT (certificate number), ASSET (total assets in $thousands), ACTIVE (1=active, 0=inactive). Examples: STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *], NAME:\"Chase\"",
+          "description": "ElasticSearch filter (AND/OR, quotes, [min TO max]). E.g., STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *]",
           "type": "string"
         },
         "fields": {
-          "description": "Comma-separated list of FDIC field names to return. Leave empty to return all fields. Field names are ALL_CAPS (e.g., NAME, CERT, ASSET, DEP, STALP). Example: NAME,CERT,ASSET,DEP,STALP",
+          "description": "Comma-separated ALL_CAPS FDIC fields (e.g., NAME,CERT,ASSET,DEP,STALP). Empty = all.",
           "type": "string"
         },
         "limit": {
           "default": 20,
-          "description": "Maximum number of records to return (1-10000, default: 20)",
+          "description": "Max records (1-10000).",
           "type": "integer",
           "minimum": 1,
           "maximum": 10000
         },
         "offset": {
           "default": 0,
-          "description": "Number of records to skip for pagination (default: 0)",
+          "description": "Records to skip.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
         "sort_by": {
-          "description": "Field name to sort results by. Example: ASSET, NAME, FAILDATE",
+          "description": "Sort field (e.g., ASSET, NAME, FAILDATE).",
           "type": "string"
         },
         "sort_order": {
           "default": "DESC",
-          "description": "Sort direction: DESC (descending, default for most recent first) or ASC (ascending)",
+          "description": "Sort direction (default DESC, most recent first).",
           "type": "string",
           "enum": [
             "ASC",
@@ -229,13 +229,13 @@ Core FDIC BankFind data retrieval tool bundle. Provides institution lookup, fina
           ]
         },
         "cert": {
-          "description": "Filter by FDIC Certificate Number to get financials for a specific institution",
+          "description": "Filter by FDIC Certificate Number.",
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
         },
         "repdte": {
-          "description": "Filter by Report Date (REPDTE) in YYYYMMDD format (quarter-end: 0331, 0630, 0930, 1231). If omitted, returns all available dates (sorted most recent first).",
+          "description": "Quarter-end REPDTE (YYYYMMDD: 0331/0630/0930/1231). Empty = all dates.",
           "type": "string"
         }
       },
@@ -255,34 +255,34 @@ Core FDIC BankFind data retrieval tool bundle. Provides institution lookup, fina
       "type": "object",
       "properties": {
         "filters": {
-          "description": "FDIC API filter using ElasticSearch query string syntax. Combine conditions with AND/OR, use quotes for multi-word values, and [min TO max] for ranges (* = unbounded). Common fields: NAME (institution name), STNAME (state name), STALP (two-letter state code), CERT (certificate number), ASSET (total assets in $thousands), ACTIVE (1=active, 0=inactive). Examples: STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *], NAME:\"Chase\"",
+          "description": "ElasticSearch filter (AND/OR, quotes, [min TO max]). E.g., STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *]",
           "type": "string"
         },
         "fields": {
-          "description": "Comma-separated list of FDIC field names to return. Leave empty to return all fields. Field names are ALL_CAPS (e.g., NAME, CERT, ASSET, DEP, STALP). Example: NAME,CERT,ASSET,DEP,STALP",
+          "description": "Comma-separated ALL_CAPS FDIC fields (e.g., NAME,CERT,ASSET,DEP,STALP). Empty = all.",
           "type": "string"
         },
         "limit": {
           "default": 20,
-          "description": "Maximum number of records to return (1-10000, default: 20)",
+          "description": "Max records (1-10000).",
           "type": "integer",
           "minimum": 1,
           "maximum": 10000
         },
         "offset": {
           "default": 0,
-          "description": "Number of records to skip for pagination (default: 0)",
+          "description": "Records to skip.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
         "sort_by": {
-          "description": "Field name to sort results by. Example: ASSET, NAME, FAILDATE",
+          "description": "Sort field (e.g., ASSET, NAME, FAILDATE).",
           "type": "string"
         },
         "sort_order": {
           "default": "ASC",
-          "description": "Sort direction: ASC (ascending) or DESC (descending)",
+          "description": "Sort direction.",
           "type": "string",
           "enum": [
             "ASC",
@@ -318,34 +318,34 @@ Core FDIC BankFind data retrieval tool bundle. Provides institution lookup, fina
       "type": "object",
       "properties": {
         "filters": {
-          "description": "FDIC API filter using ElasticSearch query string syntax. Combine conditions with AND/OR, use quotes for multi-word values, and [min TO max] for ranges (* = unbounded). Common fields: NAME (institution name), STNAME (state name), STALP (two-letter state code), CERT (certificate number), ASSET (total assets in $thousands), ACTIVE (1=active, 0=inactive). Examples: STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *], NAME:\"Chase\"",
+          "description": "ElasticSearch filter (AND/OR, quotes, [min TO max]). E.g., STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *]",
           "type": "string"
         },
         "fields": {
-          "description": "Comma-separated list of FDIC field names to return. Leave empty to return all fields. Field names are ALL_CAPS (e.g., NAME, CERT, ASSET, DEP, STALP). Example: NAME,CERT,ASSET,DEP,STALP",
+          "description": "Comma-separated ALL_CAPS FDIC fields (e.g., NAME,CERT,ASSET,DEP,STALP). Empty = all.",
           "type": "string"
         },
         "limit": {
           "default": 20,
-          "description": "Maximum number of records to return (1-10000, default: 20)",
+          "description": "Max records (1-10000).",
           "type": "integer",
           "minimum": 1,
           "maximum": 10000
         },
         "offset": {
           "default": 0,
-          "description": "Number of records to skip for pagination (default: 0)",
+          "description": "Records to skip.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
         "sort_by": {
-          "description": "Field name to sort results by. Example: ASSET, NAME, FAILDATE",
+          "description": "Sort field (e.g., ASSET, NAME, FAILDATE).",
           "type": "string"
         },
         "sort_order": {
           "default": "ASC",
-          "description": "Sort direction: ASC (ascending) or DESC (descending)",
+          "description": "Sort direction.",
           "type": "string",
           "enum": [
             "ASC",
@@ -375,34 +375,34 @@ Core FDIC BankFind data retrieval tool bundle. Provides institution lookup, fina
       "type": "object",
       "properties": {
         "filters": {
-          "description": "FDIC API filter using ElasticSearch query string syntax. Combine conditions with AND/OR, use quotes for multi-word values, and [min TO max] for ranges (* = unbounded). Common fields: NAME (institution name), STNAME (state name), STALP (two-letter state code), CERT (certificate number), ASSET (total assets in $thousands), ACTIVE (1=active, 0=inactive). Examples: STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *], NAME:\"Chase\"",
+          "description": "ElasticSearch filter (AND/OR, quotes, [min TO max]). E.g., STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *]",
           "type": "string"
         },
         "fields": {
-          "description": "Comma-separated list of FDIC field names to return. Leave empty to return all fields. Field names are ALL_CAPS (e.g., NAME, CERT, ASSET, DEP, STALP). Example: NAME,CERT,ASSET,DEP,STALP",
+          "description": "Comma-separated ALL_CAPS FDIC fields (e.g., NAME,CERT,ASSET,DEP,STALP). Empty = all.",
           "type": "string"
         },
         "limit": {
           "default": 20,
-          "description": "Maximum number of records to return (1-10000, default: 20)",
+          "description": "Max records (1-10000).",
           "type": "integer",
           "minimum": 1,
           "maximum": 10000
         },
         "offset": {
           "default": 0,
-          "description": "Number of records to skip for pagination (default: 0)",
+          "description": "Records to skip.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
         "sort_by": {
-          "description": "Field name to sort results by. Example: ASSET, NAME, FAILDATE",
+          "description": "Sort field (e.g., ASSET, NAME, FAILDATE).",
           "type": "string"
         },
         "sort_order": {
           "default": "ASC",
-          "description": "Sort direction: ASC (ascending) or DESC (descending)",
+          "description": "Sort direction.",
           "type": "string",
           "enum": [
             "ASC",
@@ -432,34 +432,34 @@ Core FDIC BankFind data retrieval tool bundle. Provides institution lookup, fina
       "type": "object",
       "properties": {
         "filters": {
-          "description": "FDIC API filter using ElasticSearch query string syntax. Combine conditions with AND/OR, use quotes for multi-word values, and [min TO max] for ranges (* = unbounded). Common fields: NAME (institution name), STNAME (state name), STALP (two-letter state code), CERT (certificate number), ASSET (total assets in $thousands), ACTIVE (1=active, 0=inactive). Examples: STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *], NAME:\"Chase\"",
+          "description": "ElasticSearch filter (AND/OR, quotes, [min TO max]). E.g., STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *]",
           "type": "string"
         },
         "fields": {
-          "description": "Comma-separated list of FDIC field names to return. Leave empty to return all fields. Field names are ALL_CAPS (e.g., NAME, CERT, ASSET, DEP, STALP). Example: NAME,CERT,ASSET,DEP,STALP",
+          "description": "Comma-separated ALL_CAPS FDIC fields (e.g., NAME,CERT,ASSET,DEP,STALP). Empty = all.",
           "type": "string"
         },
         "limit": {
           "default": 20,
-          "description": "Maximum number of records to return (1-10000, default: 20)",
+          "description": "Max records (1-10000).",
           "type": "integer",
           "minimum": 1,
           "maximum": 10000
         },
         "offset": {
           "default": 0,
-          "description": "Number of records to skip for pagination (default: 0)",
+          "description": "Records to skip.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
         "sort_by": {
-          "description": "Field name to sort results by. Example: ASSET, NAME, FAILDATE",
+          "description": "Sort field (e.g., ASSET, NAME, FAILDATE).",
           "type": "string"
         },
         "sort_order": {
           "default": "ASC",
-          "description": "Sort direction: ASC (ascending) or DESC (descending)",
+          "description": "Sort direction.",
           "type": "string",
           "enum": [
             "ASC",
@@ -495,34 +495,34 @@ Core FDIC BankFind data retrieval tool bundle. Provides institution lookup, fina
       "type": "object",
       "properties": {
         "filters": {
-          "description": "FDIC API filter using ElasticSearch query string syntax. Combine conditions with AND/OR, use quotes for multi-word values, and [min TO max] for ranges (* = unbounded). Common fields: NAME (institution name), STNAME (state name), STALP (two-letter state code), CERT (certificate number), ASSET (total assets in $thousands), ACTIVE (1=active, 0=inactive). Examples: STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *], NAME:\"Chase\"",
+          "description": "ElasticSearch filter (AND/OR, quotes, [min TO max]). E.g., STNAME:\"California\", ACTIVE:1 AND ASSET:[1000000 TO *]",
           "type": "string"
         },
         "fields": {
-          "description": "Comma-separated list of FDIC field names to return. Leave empty to return all fields. Field names are ALL_CAPS (e.g., NAME, CERT, ASSET, DEP, STALP). Example: NAME,CERT,ASSET,DEP,STALP",
+          "description": "Comma-separated ALL_CAPS FDIC fields (e.g., NAME,CERT,ASSET,DEP,STALP). Empty = all.",
           "type": "string"
         },
         "limit": {
           "default": 20,
-          "description": "Maximum number of records to return (1-10000, default: 20)",
+          "description": "Max records (1-10000).",
           "type": "integer",
           "minimum": 1,
           "maximum": 10000
         },
         "offset": {
           "default": 0,
-          "description": "Number of records to skip for pagination (default: 0)",
+          "description": "Records to skip.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
         "sort_by": {
-          "description": "Field name to sort results by. Example: ASSET, NAME, FAILDATE",
+          "description": "Sort field (e.g., ASSET, NAME, FAILDATE).",
           "type": "string"
         },
         "sort_order": {
           "default": "ASC",
-          "description": "Sort direction: ASC (ascending) or DESC (descending)",
+          "description": "Sort direction.",
           "type": "string",
           "enum": [
             "ASC",

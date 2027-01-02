@@ -115,23 +115,17 @@ const RegionalContextSchema = z.object({
     .int()
     .positive()
     .optional()
-    .describe(
-      "FDIC Certificate Number \u2014 auto-detects state from institution record.",
-    ),
+    .describe("FDIC CERT (auto-detects state)."),
   state: z
     .string()
     .length(2)
     .optional()
-    .describe(
-      "Two-letter state abbreviation (e.g., TX). Alternative to cert-based lookup.",
-    ),
+    .describe("Two-letter state code (e.g., TX)."),
   repdte: z
     .string()
     .regex(/^\d{8}$/)
     .optional()
-    .describe(
-      "Reference report date (YYYYMMDD). FRED data fetched for 2 years before this date.",
-    ),
+    .describe("Reference REPDTE (YYYYMMDD); fetches 2 prior years of FRED data."),
 });
 
 export function registerRegionalContextTools(server: McpServer): void {
@@ -140,15 +134,8 @@ export function registerRegionalContextTools(server: McpServer): void {
     "fdic_regional_context",
     {
       title: "Regional Economic Context",
-      description: `Overlay macro/regional economic data on a bank's geographic context. Uses FRED (Federal Reserve Economic Data) for state unemployment, national unemployment, and federal funds rate. Provides trend analysis and narrative context for bank performance assessment. Gracefully degrades if FRED API is unavailable.
-
-Output includes:
-  - State and national unemployment rates with trend analysis
-  - Federal funds rate and rate environment classification
-  - Narrative assessment of macro conditions for bank performance
-  - Structured JSON for programmatic consumption
-
-NOTE: Requires FRED_API_KEY environment variable for reliable data access. Degrades gracefully without it.`,
+      description:
+        "Overlay FRED macro/regional indicators (state and national unemployment, fed funds rate, trends) onto a bank's state via cert or state. Uses FRED_API_KEY when set; degrades gracefully without it.",
       inputSchema: RegionalContextSchema.meta({ additionalProperties: false }),
       outputSchema: FdicAnalysisOutputSchema,
       annotations: {

@@ -199,43 +199,43 @@ const PeerHealthInputSchema = z.object({
     .int()
     .positive()
     .optional()
-    .describe("Subject institution CERT to highlight in the ranking. Optional."),
+    .describe("Subject CERT to highlight."),
   certs: z
     .array(z.number().int().positive())
     .max(50)
     .optional()
-    .describe("Explicit list of CERTs to compare (max 50)."),
+    .describe("Explicit CERT list (max 50)."),
   state: z
     .string()
     .regex(/^[A-Z]{2}$/)
     .optional()
-    .describe('Two-letter state code to select all active institutions (e.g., "WY").'),
+    .describe('Two-letter state code (e.g., "WY").'),
   asset_min: z
     .number()
     .positive()
     .optional()
-    .describe("Minimum total assets ($thousands) for peer selection."),
+    .describe("Min assets ($thousands)."),
   asset_max: z
     .number()
     .positive()
     .optional()
-    .describe("Maximum total assets ($thousands) for peer selection."),
+    .describe("Max assets ($thousands)."),
   repdte: z
     .string()
     .regex(/^\d{8}$/)
     .optional()
-    .describe("Report Date (YYYYMMDD). Defaults to the most recent quarter."),
+    .describe("Quarter-end REPDTE (YYYYMMDD). Defaults to latest quarter."),
   sort_by: z
     .enum(["composite", "capital", "asset_quality", "earnings", "liquidity", "sensitivity"])
     .default("composite")
-    .describe("Sort results by composite or a specific CAMELS component rating."),
+    .describe("Sort by composite or CAMELS component."),
   limit: z
     .number()
     .int()
     .min(1)
     .max(100)
     .default(25)
-    .describe("Max institutions to return in the response."),
+    .describe("Max institutions returned."),
 });
 
 function sortKeyToComponent(key: string): string | null {
@@ -255,18 +255,8 @@ export function registerPeerHealthTools(server: McpServer): void {
     "fdic_compare_peer_health",
     {
       title: "Compare Peer Health (CAMELS Rankings)",
-      description: `Compare CAMELS-style health scores across a group of FDIC-insured institutions.
-
-Three usage modes:
-  - Explicit list: provide certs (up to 50) for a specific comparison set
-  - State-wide scan: provide state to compare all active institutions in that state
-  - Asset-based: provide asset_min/asset_max to compare institutions by size
-
-Optionally provide cert to highlight a subject institution's position in the ranking.
-
-Output: structuredContent includes {model, official_status, report_date, institutions, metrics, peer_context, proxy_summary, proxy, deprecations}. Institutions include proxy scores and name_source. When a subject cert is provided, metrics[] is the preferred subject-vs-peer array for new UI bindings and proxy_summary is a flattened subject proxy. peer_context.subject_percentiles is deprecated, remains for backward compatibility, and is targeted for removal only in a future coordinated major release. Auto-peer selection derives asset bands from report-date financials and broadens the cohort if fewer than 10 peers match.
-
-NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
+      description:
+        "Compare public CAMELS-style proxy scores across institutions selected by certs (up to 50), state, or asset_min/asset_max, optionally highlighting a subject cert (auto-deriving and broadening peers if <10 match). Prefer metrics[] and proxy_summary for UI bindings; peer_context.subject_percentiles is deprecated. Public off-site proxy, not official supervisory ratings.",
       inputSchema: PeerHealthInputSchema.meta({ additionalProperties: false }),
       outputSchema: FdicPeerHealthOutputSchema,
       annotations: {

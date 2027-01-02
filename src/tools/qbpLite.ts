@@ -75,24 +75,18 @@ const QbpLiteSchema = z.object({
     .string()
     .regex(/^\d{8}$/)
     .optional()
-    .describe(
-      "Quarter-end Report Date (REPDTE) in YYYYMMDD format. If omitted, the tool searches backward from the latest likely published quarter until data is found.",
-    ),
+    .describe("Quarter-end REPDTE (YYYYMMDD); defaults to latest published quarter."),
   trend_quarters: z
     .number()
     .int()
     .min(8)
     .max(40)
     .default(20)
-    .describe(
-      "Number of quarterly observations to return for trend charts, including the current quarter. Default 20 quarters.",
-    ),
+    .describe("Quarterly observations to return for trends."),
   include_community_banks: z
     .boolean()
     .default(true)
-    .describe(
-      "Include a compact community-bank-vs-industry comparison using the public community-bank flag.",
-    ),
+    .describe("Include community-bank vs. industry comparison."),
 });
 
 type QbpLiteParams = z.infer<typeof QbpLiteSchema>;

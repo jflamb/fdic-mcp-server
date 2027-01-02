@@ -98,16 +98,8 @@ export function registerFundingProfileTools(server: McpServer): void {
     "fdic_analyze_funding_profile",
     {
       title: "Analyze Funding Profile",
-      description: `Analyze deposit composition, wholesale funding reliance, and funding risk for an FDIC-insured institution.
-
-Output includes:
-  - Deposit composition (core, brokered, foreign deposit shares)
-  - Wholesale funding reliance and FHLB advances relative to assets
-  - Cash ratio for near-term liquidity
-  - Funding risk signals based on supervisory thresholds
-  - Structured JSON for programmatic consumption
-
-NOTE: This is an analytical tool based on public financial data.`,
+      description:
+        "Analyze deposit composition (core, brokered, foreign), wholesale funding and FHLB reliance, cash ratio, and supervisory funding risk signals.",
       inputSchema: FundingProfileSchema.meta({ additionalProperties: false }),
       outputSchema: FdicAnalysisOutputSchema,
       annotations: {
