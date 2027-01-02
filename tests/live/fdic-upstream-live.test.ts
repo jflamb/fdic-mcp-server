@@ -24,14 +24,14 @@ import {
 import { ENDPOINTS } from "../../src/constants.js";
 
 const TIMEOUT = 20_000;
-const BANK_OF_AMERICA_CERT = 3511;
+const WELLS_FARGO_CERT = 3511;
 
 describe("FDIC upstream connectivity", () => {
   it(
     "institutions endpoint returns valid envelope",
     async () => {
       const response = await queryEndpoint(ENDPOINTS.INSTITUTIONS, {
-        filters: `CERT:${BANK_OF_AMERICA_CERT}`,
+        filters: `CERT:${WELLS_FARGO_CERT}`,
         fields: "CERT,NAME,STALP,ASSET,ACTIVE",
         limit: 1,
       });
@@ -48,7 +48,7 @@ describe("FDIC upstream connectivity", () => {
       expect(records.length).toBe(1);
 
       const record = records[0] as Record<string, unknown>;
-      expect(record.CERT).toBe(BANK_OF_AMERICA_CERT);
+      expect(record.CERT).toBe(WELLS_FARGO_CERT);
       expect(record.NAME).toBeDefined();
       expect(record.STALP).toBeDefined();
 
@@ -64,7 +64,7 @@ describe("FDIC upstream connectivity", () => {
     "financials endpoint returns quarterly data",
     async () => {
       const response = await queryEndpoint(ENDPOINTS.FINANCIALS, {
-        filters: `CERT:${BANK_OF_AMERICA_CERT} AND REPDTE:20231231`,
+        filters: `CERT:${WELLS_FARGO_CERT} AND REPDTE:20231231`,
         limit: 1,
       });
 
@@ -75,7 +75,7 @@ describe("FDIC upstream connectivity", () => {
       expect(records.length).toBe(1);
 
       const record = records[0] as Record<string, unknown>;
-      expect(record.CERT).toBe(BANK_OF_AMERICA_CERT);
+      expect(record.CERT).toBe(WELLS_FARGO_CERT);
       expect(record.REPDTE).toBe("20231231");
       expect(typeof record.ASSET).toBe("number");
     },
@@ -108,7 +108,7 @@ describe("FDIC upstream connectivity", () => {
     "demographics endpoint returns office data",
     async () => {
       const response = await queryEndpoint(ENDPOINTS.DEMOGRAPHICS, {
-        filters: `CERT:${BANK_OF_AMERICA_CERT} AND REPDTE:20231231`,
+        filters: `CERT:${WELLS_FARGO_CERT} AND REPDTE:20231231`,
         limit: 1,
       });
 
@@ -129,7 +129,7 @@ describe("FDIC upstream connectivity", () => {
     "sod endpoint returns branch deposit data",
     async () => {
       const response = await queryEndpoint(ENDPOINTS.SOD, {
-        filters: `CERT:${BANK_OF_AMERICA_CERT} AND YEAR:2023`,
+        filters: `CERT:${WELLS_FARGO_CERT} AND YEAR:2023`,
         limit: 1,
       });
 
@@ -140,7 +140,7 @@ describe("FDIC upstream connectivity", () => {
       expect(records.length).toBeGreaterThanOrEqual(1);
 
       const record = records[0] as Record<string, unknown>;
-      expect(record.CERT).toBe(BANK_OF_AMERICA_CERT);
+      expect(record.CERT).toBe(WELLS_FARGO_CERT);
     },
     TIMEOUT,
   );
