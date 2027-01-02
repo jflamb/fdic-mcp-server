@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 import {
   sanitizeReleaseBody,
   summarizeReleaseBody,
@@ -127,6 +128,65 @@ describe("docs site review v2 follow-up", () => {
       expect(content).not.toContain(".agents/skills/");
       expect(content).not.toContain("src/fdicEndpointMetadata.ts");
     }
+  });
+
+  it("ships end-user FDIC domain conventions in skills/fdic-mcp-server/SKILL.md without contributor coding rules", () => {
+    const pluginSkill = readRepoFile("skills/fdic-mcp-server/SKILL.md");
+
+    expect(pluginSkill.startsWith("---\n")).toBe(true);
+    const frontmatterMatch = pluginSkill.match(/^---\n([\s\S]*?)\n---\n/);
+    expect(frontmatterMatch).not.toBeNull();
+    const frontmatter = parseYaml(frontmatterMatch![1]) as Record<string, unknown>;
+    expect(frontmatter.name).toBe("fdic-mcp-server");
+    expect(typeof frontmatter.description).toBe("string");
+    expect((frontmatter.description as string).trim().length).toBeGreaterThan(20);
+
+    // Required FDIC domain conventions
+    expect(pluginSkill).toContain("REPDTE");
+    expect(pluginSkill).toContain("YYYYMMDD");
+    expect(pluginSkill).toContain("YEAR");
+    expect(pluginSkill).toContain("June 30");
+    expect(pluginSkill).toContain("Summary of Deposits");
+    expect(pluginSkill).toContain("FAILDATE");
+    expect(pluginSkill).toContain("thousands of dollars");
+    expect(pluginSkill).toContain("CERT");
+    expect(pluginSkill).toContain("public_camels_proxy_v1");
+
+    // Runtime schema discovery (no repo-internal paths)
+    expect(pluginSkill).toContain("fdic://schemas/index");
+    expect(pluginSkill).toContain("fdic://schemas/<endpoint>");
+
+    // Tool selection, profiles, QBP, retrieval aliases, and bundled slash commands
+    expect(pluginSkill).toContain("FDIC_MCP_PROFILE");
+    expect(pluginSkill).toContain("fdic_search_institutions");
+    expect(pluginSkill).toContain("fdic_analyze_bank_health");
+    expect(pluginSkill).toContain("fdic_qbp_lite_data");
+    expect(pluginSkill).toContain("fdic_search");
+    expect(pluginSkill).toContain("fdic_fetch");
+    expect(pluginSkill).toContain("/fdic-bank-deep-dive");
+    expect(pluginSkill).toContain("/fdic-failure-forensics");
+    expect(pluginSkill).toContain("/fdic-portfolio-surveillance");
+    expect(pluginSkill).toContain("/fdic-examiner-overlay");
+
+    // Must not leak repo-contributor TypeScript/Express/vitest instructions or repo-internal paths
+    expect(pluginSkill).not.toContain("fdic-mcp-server-conventions");
+    expect(pluginSkill).not.toContain("TypeScript");
+    expect(pluginSkill).not.toContain("Express");
+    expect(pluginSkill).not.toContain("vitest");
+    expect(pluginSkill).not.toContain("*.test.ts");
+    expect(pluginSkill).not.toContain("src/fdicEndpointMetadata.ts");
+    expect(pluginSkill).not.toContain("ECC Tools");
+
+    // Repo-local contributor skill remains scoped to .claude/skills and .agents/skills
+    const contributorSkill = readRepoFile(".claude/skills/fdic-mcp-server/SKILL.md");
+    expect(contributorSkill).toContain("name: fdic-mcp-server-conventions");
+    expect(contributorSkill).not.toContain("sync-source: skills/fdic-mcp-server/SKILL.md");
+    expect(contributorSkill).toContain("sync-source: .agents/skills/fdic-mcp-server/SKILL.md");
+
+    const eccTools = JSON.parse(readRepoFile(".claude/ecc-tools.json")) as {
+      managedFiles: string[];
+    };
+    expect(eccTools.managedFiles).not.toContain("skills/fdic-mcp-server/SKILL.md");
   });
 
   it("avoids unprefixed root-relative links in published docs markdown", () => {
