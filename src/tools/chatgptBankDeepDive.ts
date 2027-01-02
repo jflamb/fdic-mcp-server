@@ -75,7 +75,7 @@ function collectDashboardRiskSignals(
   }
   if (brokeredShare !== undefined && brokeredShare > 15) {
     signals.push(
-      `Brokered deposits are ${brokeredShare.toFixed(1)}% of total deposits, above the 15% review threshold.`,
+      `Brokered deposits are ${brokeredShare.toFixed(2)}% of total deposits, above the 15% review threshold.`,
     );
   }
 
