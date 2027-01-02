@@ -48,7 +48,7 @@ Use the values the user gives. Otherwise:
 
 ## Phase 2 — Risk Screening (Steps 3 and 4 in parallel, then Step 5)
 
-For Steps 3 and 4: both tools return at most 100 institutions, so set `limit: 100`. The peer comparison ranks partially rated banks last, so they are cut off first. If more match in either step, say in the report how many were left out.
+For Steps 3 and 4: both tools return at most 100 institutions, so set `limit: 100`. If more match in either step, say in the report how many were left out. The peer comparison ranks partially rated banks last, so they are cut off first. The risk scan names all of them in `partially_rated_certs`, flagged or not: triage every one, in Monitor at least, even if neither list includes it.
 
 ### Step 3: Risk signals — `fdic_detect_risk_signals`, min_severity: warning
 ### Step 4: Peer health — `fdic_compare_peer_health`, sort_by: composite
@@ -58,7 +58,7 @@ For Steps 3 and 4: both tools return at most 100 institutions, so set `limit: 10
 
 Check the tiers in this order and use the first that fits.
 
-**Escalate:** critical signal OR proxy band high_risk/weak OR composite 3+ OR 3+ warnings OR persistent adverse trend.
+**Escalate:** critical signal OR proxy band high_risk/weak OR composite rating 3+ OR 3+ warnings OR persistent adverse trend.
 **Monitor:** 1-2 warnings without critical OR component 3+ or unrated in any dimension OR rapid growth + warning.
 **No Immediate Concern:** none of the above: no signals, strong or satisfactory proxy, all components 1-2.
 

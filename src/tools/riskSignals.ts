@@ -372,7 +372,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
 
             const minSeverityOrder = SEVERITY_ORDER[params.min_severity];
             const results: InstitutionRiskResult[] = [];
-            let partiallyRatedCount = 0;
+            const partiallyRated = new Set<number>();
 
             for (const fin of allCurrentFinancials) {
               const cert = asNumber(fin.CERT);
@@ -390,7 +390,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
                 historyEvents: historyByCert.get(cert),
               });
 
-              if (proxyAssessment.overall.unrated_components.length > 0) partiallyRatedCount++;
+              if (proxyAssessment.overall.unrated_components.length > 0) partiallyRated.add(cert);
 
               // V2 signals are the primary screening path
               const v2Signals = proxyAssessment.risk_signals;
@@ -451,8 +451,10 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
             parts.push(`Risk Signal Scan — ${results.length} flagged of ${allCurrentFinancials.length} institutions scanned`);
             parts.push(`Report Date: ${params.repdte} | Min Severity: ${params.min_severity}`);
             parts.push("NOTE: Public off-site analytical proxy — not official supervisory ratings.");
-            if (partiallyRatedCount > 0) {
-              parts.push(`NOTE: ${partiallyRatedCount} of the scanned institutions did not report enough data to rate every category, so some of their signals could not be checked. No flag does not mean no concern.`);
+            if (partiallyRated.size > 0) {
+              const certs = [...partiallyRated].slice(0, 25).join(", ");
+              const more = partiallyRated.size > 25 ? ` and ${partiallyRated.size - 25} more` : "";
+              parts.push(`NOTE: Some signals could not be checked for institutions that did not report enough data to rate every category (CERT ${certs}${more}). No flag does not mean no concern.`);
             }
             parts.push("");
 
@@ -489,7 +491,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
                 min_severity: params.min_severity,
                 institutions_scanned: allCurrentFinancials.length,
                 institutions_flagged: results.length,
-                partially_rated_count: partiallyRatedCount,
+                partially_rated_certs: [...partiallyRated],
                 returned_count: returned.length,
                 institutions: returned,
               },

@@ -83,7 +83,7 @@ Record the effective `repdte` and `start_repdte` from the first tool response th
 
 Run the following three calls. They may be executed in parallel since they are independent.
 
-For Steps 3 and 4: both tools return at most 100 institutions, so set `limit: 100`. The peer comparison ranks partially rated banks last, so they are cut off first. If more match in either step, say in the report how many were left out.
+For Steps 3 and 4: both tools return at most 100 institutions, so set `limit: 100`. If more match in either step, say in the report how many were left out. The peer comparison ranks partially rated banks last, so they are cut off first. The risk scan names all of them in `partially_rated_certs`, flagged or not: triage every one, in Monitor at least, even if neither list includes it.
 
 ### Step 3: Detect risk signals
 

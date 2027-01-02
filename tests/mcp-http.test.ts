@@ -3576,10 +3576,10 @@ describe("HTTP MCP server", () => {
     expect(tie.institutions.map((i: { cert: number }) => i.cert)).toEqual([100, 33648]);
 
     const unflagged = await scan([row(33648, { ...partial, LNLSDEPR: 60 })], 10);
-    expect(unflagged.structuredContent).toMatchObject({ institutions_flagged: 0, partially_rated_count: 1 });
+    expect(unflagged.structuredContent).toMatchObject({ institutions_flagged: 0, partially_rated_certs: [33648] });
     expect(unflagged.content[0].text).toContain("No flag does not mean no concern");
     const full = await scan([row(100, complete)], 10);
-    expect(full.structuredContent.partially_rated_count).toBe(0);
+    expect(full.structuredContent.partially_rated_certs).toEqual([]);
     expect(full.content[0].text).not.toContain("No flag does not mean");
   });
 
