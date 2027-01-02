@@ -372,7 +372,8 @@ prompt: >-
 
 
   - **Hard dependency fails:** Stop. Report the error. Do not produce partial
-  output.
+  output. If the workflow gives a retry or fallback for that failure, try it
+  first.
 
   - **Soft dependency fails:** Omit the section. Note the omission explicitly.
 

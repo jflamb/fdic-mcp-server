@@ -101,8 +101,9 @@ prompt: >-
   comparison can apply them to assets at the report date. Leave out an
   institution from the peer comparison only if it does not match the Step 1
   filters. If the peer comparison matches no institutions but the risk scan
-  does, do not stop: call the peer comparison again with the `certs` of the
-  partially rated and flagged institutions, up to 50 at a time.
+  does, do not stop: call the peer comparison again with `certs` instead of the
+  filters, up to 50 at a time. Use the partially rated and flagged institutions,
+  or the Step 1 roster if there are none.
 
 
   ### Step 3: Risk signals — `fdic_detect_risk_signals`, min_severity: warning
@@ -405,7 +406,8 @@ prompt: >-
 
 
   - **Hard dependency fails:** Stop. Report the error. Do not produce partial
-  output.
+  output. If the workflow gives a retry or fallback for that failure, try it
+  first.
 
   - **Soft dependency fails:** Omit the section. Note the omission explicitly.
 

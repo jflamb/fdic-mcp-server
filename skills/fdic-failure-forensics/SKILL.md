@@ -241,7 +241,7 @@ Distinguish these in output — they have different meanings and must never be c
 
 ## Tier-Based Degradation
 
-- **Hard dependency fails:** Stop. Report the error. Do not produce partial output.
+- **Hard dependency fails:** Stop. Report the error. Do not produce partial output. If the workflow gives a retry or fallback for that failure, try it first.
 - **Soft dependency fails:** Omit the section. Note the omission explicitly.
 - **Context dependency fails:** Silently omit or note briefly. Preserve all analytical results.
 
