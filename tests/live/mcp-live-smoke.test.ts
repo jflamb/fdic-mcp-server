@@ -23,7 +23,7 @@ import request from "supertest";
 import { createApp } from "../../src/index.js";
 
 // Well-known stable inputs
-const BANK_OF_AMERICA_CERT = 3511;
+const WELLS_FARGO_CERT = 3511;
 const STABLE_REPDTE = "20231231"; // Q4 2023 — fully published
 
 const app = createApp();
@@ -92,7 +92,7 @@ describe("Live FDIC API smoke tests", () => {
       "fdic_search_institutions returns records with expected fields",
       async () => {
         const result = await callTool("fdic_search_institutions", {
-          filters: `CERT:${BANK_OF_AMERICA_CERT}`,
+          filters: `CERT:${WELLS_FARGO_CERT}`,
           limit: 1,
         });
 
@@ -116,7 +116,7 @@ describe("Live FDIC API smoke tests", () => {
         expect(sc.institutions.length).toBe(1);
 
         const record = sc.institutions[0];
-        expect(record.CERT).toBe(BANK_OF_AMERICA_CERT);
+        expect(record.CERT).toBe(WELLS_FARGO_CERT);
         expect(typeof record.NAME).toBe("string");
         expect(record.NAME.length).toBeGreaterThan(0);
 
@@ -131,7 +131,7 @@ describe("Live FDIC API smoke tests", () => {
       "fdic_get_institution returns a single institution profile",
       async () => {
         const result = await callTool("fdic_get_institution", {
-          cert: BANK_OF_AMERICA_CERT,
+          cert: WELLS_FARGO_CERT,
         });
 
         expect(result.content).toBeDefined();
@@ -139,7 +139,7 @@ describe("Live FDIC API smoke tests", () => {
 
         const sc = result.structuredContent;
         expect(sc).toBeDefined();
-        expect(sc.CERT).toBe(BANK_OF_AMERICA_CERT);
+        expect(sc.CERT).toBe(WELLS_FARGO_CERT);
         expect(typeof sc.NAME).toBe("string");
       },
       TIMEOUT,
@@ -151,7 +151,7 @@ describe("Live FDIC API smoke tests", () => {
       "fdic_search_financials returns records for a known institution and date",
       async () => {
         const result = await callTool("fdic_search_financials", {
-          cert: BANK_OF_AMERICA_CERT,
+          cert: WELLS_FARGO_CERT,
           repdte: STABLE_REPDTE,
           limit: 1,
         });
@@ -164,7 +164,7 @@ describe("Live FDIC API smoke tests", () => {
         expect(sc.financials.length).toBe(1);
 
         const record = sc.financials[0];
-        expect(record.CERT).toBe(BANK_OF_AMERICA_CERT);
+        expect(record.CERT).toBe(WELLS_FARGO_CERT);
         expect(record.REPDTE).toBe(STABLE_REPDTE);
         expect(typeof record.ASSET).toBe("number");
       },
@@ -201,7 +201,7 @@ describe("Live FDIC API smoke tests", () => {
       "fdic_search_demographics returns records with office data",
       async () => {
         const result = await callTool("fdic_search_demographics", {
-          cert: BANK_OF_AMERICA_CERT,
+          cert: WELLS_FARGO_CERT,
           repdte: STABLE_REPDTE,
           limit: 1,
         });
@@ -224,7 +224,7 @@ describe("Live FDIC API smoke tests", () => {
       "fdic_analyze_bank_health returns a structured health assessment",
       async () => {
         const result = await callTool("fdic_analyze_bank_health", {
-          cert: BANK_OF_AMERICA_CERT,
+          cert: WELLS_FARGO_CERT,
           quarters: 4,
         });
 
@@ -254,28 +254,30 @@ describe("Live FDIC API smoke tests", () => {
   // Published past quarters for banks whose filings exercise one FDIC field rule
   // each. These catch a misread field, which structure checks cannot.
   describe("Known bank results", () => {
+    // The tool has its own 90-second limit, so let it report a timeout itself.
+    const ASSESS_TIMEOUT = 100_000;
+
     async function assess(cert: number, repdte: string) {
-      const { structuredContent } = await callTool("fdic_analyze_bank_health", {
-        cert,
-        repdte,
-        quarters: 1,
-      });
-      return structuredContent.proxy;
+      const result = await callTool("fdic_analyze_bank_health", { cert, repdte, quarters: 1 });
+      expect(result.isError, result.content?.[0]?.text).toBeFalsy();
+      return result.structuredContent.proxy;
     }
     const codes = (proxy: { risk_signals: { code: string }[] }) =>
       proxy.risk_signals.map((s) => s.code);
 
     it(
-      "reads JPMorgan Chase capital ratios and brokered deposits from the right fields",
+      "reads each capital ratio and brokered deposits from the right fields",
       async () => {
-        const { key_metrics: m, capital_classification: c } = await assess(628, "20231231");
-        expect(m.tier1LeveragePct).toBeCloseTo(7.85, 1); // not CET1, which is 16.16
-        expect(m.cet1RatioPct).toBeCloseTo(16.16, 1);
-        expect(m.tier1RiskBasedPct).toBeCloseTo(16.16, 1);
-        expect(m.brokeredDepositsSharePct).toBeCloseTo(4.54, 1); // of deposits; 3.34 of assets
+        // Citibank: every one of these ratios differs, so a swapped field shows up.
+        const { key_metrics: m, capital_classification: c } = await assess(7213, "20191231");
+        expect(m.tier1LeveragePct).toBeCloseTo(9.1, 1);
+        expect(m.cet1RatioPct).toBeCloseTo(12.67, 1);
+        expect(m.tier1RiskBasedPct).toBeCloseTo(12.88, 1);
+        expect(m.totalRiskBasedPct).toBeCloseTo(15.25, 1);
+        expect(m.brokeredDepositsSharePct).toBeCloseTo(6.15, 1); // of deposits; 4.57 of assets
         expect(c.category).toBe("well_capitalized");
       },
-      TIMEOUT,
+      ASSESS_TIMEOUT,
     );
 
     it(
@@ -290,11 +292,11 @@ describe("Live FDIC API smoke tests", () => {
         expect(codes(proxy)).not.toContain("capital_undercapitalized");
         expect(codes(proxy)).not.toContain("reserve_coverage_low");
       },
-      TIMEOUT,
+      ASSESS_TIMEOUT,
     );
 
     it(
-      "flags a bank with no capital left",
+      "flags a bank that reports a 0% leverage ratio",
       async () => {
         // Rock River Bank, shortly before it failed: a real 0%, not a missing ratio.
         const proxy = await assess(15302, "20090630");
@@ -302,7 +304,7 @@ describe("Live FDIC API smoke tests", () => {
         expect(proxy.overall.band).toBe("high_risk");
         expect(codes(proxy)).toContain("capital_undercapitalized");
       },
-      TIMEOUT,
+      ASSESS_TIMEOUT,
     );
   });
 

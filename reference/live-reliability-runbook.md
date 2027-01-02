@@ -68,7 +68,7 @@ Two test files exercise the real FDIC BankFind API:
 - **`tests/live/fdic-upstream-live.test.ts`** — Calls FDIC endpoints directly via `queryEndpoint()` (no MCP overhead). Validates that the upstream API is reachable, the response envelope has the expected shape, and key fields are present.
 - **`tests/live/mcp-live-smoke.test.ts`** — Initializes a full MCP HTTP session and calls tools end-to-end. Validates the complete path from argument parsing through FDIC API call to MCP response shaping.
 
-Tests use stable inputs: Bank of America (CERT 3511) and Q4 2023 (`20231231`). Assertions check structure and key-field presence, not exact counts or rankings. The "Known bank results" tests are the exception: they check figures and categories for three banks at published past quarters, to catch a misread FDIC field.
+Tests use stable inputs: Wells Fargo (CERT 3511) and Q4 2023 (`20231231`). Assertions check structure and key-field presence, not exact counts or rankings. The "Known bank results" tests are the exception: they check figures and categories for three banks at published past quarters, to catch a misread FDIC field.
 
 ### How it works
 
@@ -104,6 +104,7 @@ npx vitest run --config vitest.live.config.ts tests/live/mcp-live-smoke.test.ts
 ### Upstream vs regression decision
 
 - **If schema drift also fired** around the same time: the upstream API changed. Fix the schema drift first, then re-run live smoke tests.
+- **If only "Known bank results" fails**: compare the failing value with the BankFind record first. If FDIC restated it, update the expected value; otherwise look for a misread field.
 - **If schema drift is green but smoke tests fail**: either a transient FDIC issue (re-run) or a server regression (check recent commits).
 - **If a new commit introduced the failure**: bisect using `git log --oneline` and `npm run test:live` to identify the breaking change.
 
