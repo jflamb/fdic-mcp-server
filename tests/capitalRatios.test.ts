@@ -86,6 +86,8 @@ describe("capital ratios", () => {
         .map((g) => g.metric)
         .filter((m) => ["cet1RatioPct", "tier1RiskBasedPct", "totalRiskBasedPct"].includes(m));
     expect(capitalGaps(10)).toEqual([]);
+    expect(assess({ ...CBLR_BANK, RBC1AAJ: 7 }).capital_classification.dataGaps)
+      .toContain("totalRiskBased: not available");
     expect(capitalGaps(7)).toEqual(["cet1RatioPct", "tier1RiskBasedPct", "totalRiskBasedPct"]);
 
     // The caller's report date applies when the record has none.
@@ -141,6 +143,9 @@ describe("capital ratios", () => {
     const before = assess({ ...raw, REPDTE: "20141231" }).capital_classification;
     expect(before.category).toBe("well_capitalized");
     expect(before.ratios_used.cet1).toBe(2.5);
+    const noCet1 = { ...raw, IDT1CER: 0, REPDTE: "20141231" };
+    expect(assess(noCet1).capital_classification.dataGaps.join()).not.toContain("cet1");
+    expect(extractCanonicalMetrics(noCet1).dataGaps.map((g) => g.metric)).not.toContain("cet1RatioPct");
     expect(extractCapitalRatios({ REPDTE: "20141231", IDT1CER: 0, RBCT1C: 0, RWAJ: 1000 }).cet1.value).toBeNull();
     expect(assess({ ...raw, REPDTE: "20150331" }).capital_classification.category)
       .toBe("significantly_undercapitalized");

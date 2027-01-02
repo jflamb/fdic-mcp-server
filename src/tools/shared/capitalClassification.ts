@@ -79,19 +79,18 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
     leverage: ratios.tier1LeveragePct,
   };
 
-  const dataGaps: string[] = [];
-  for (const entry of entries) {
-    if (entry.value === null) {
-      dataGaps.push(
-        ratios.usesCblr
-          ? `${entry.name}: not reported — bank uses the community bank leverage ratio framework`
-          : `${entry.name}: not available`,
-      );
-    }
-  }
-
+  const qualifiesAsCblr =
+    ratios.usesCblr === true && qualifiesUnderCblr(ratios.tier1LeveragePct, ratios.repdte);
   const applicable = entries.filter((e) => e.key !== "cet1" || hasCet1Measure);
   const available = applicable.filter((e) => e.value !== null);
+
+  const dataGaps = applicable
+    .filter((e) => e.value === null)
+    .map((e) =>
+      qualifiesAsCblr
+        ? `${e.name}: not reported — bank uses the community bank leverage ratio framework`
+        : `${e.name}: not available`,
+    );
 
   // Need at least 1 ratio to classify
   if (available.length < 1) {
@@ -111,7 +110,7 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
   }
 
   // CBLR banks report only the leverage ratio, which stands in for all four.
-  if (ratios.usesCblr && qualifiesUnderCblr(ratios.tier1LeveragePct, ratios.repdte)) {
+  if (qualifiesAsCblr) {
     return {
       category: "well_capitalized",
       label: CATEGORY_LABELS.well_capitalized,

@@ -1,6 +1,7 @@
 import { asNumber } from "./queryUtils.js";
 import {
   CAPITAL_RATIO_FIELDS,
+  cet1MeasureExists,
   extractCapitalRatios,
   qualifiesUnderCblr,
   type CapitalRatioValue,
@@ -304,11 +305,15 @@ export function extractCanonicalMetrics(
   };
 
   // Record data gaps for any metric that ended up null
-  // Qualifying CBLR banks are not required to report these, so they are not gaps.
   const repdte = raw.REPDTE === undefined || raw.REPDTE === null ? undefined : String(raw.REPDTE);
-  const notApplicable = new Set<string>(
-    capital.usesCblr && qualifiesUnderCblr(capital.leverage.value, repdte) ? ["cet1RatioPct", "tier1RiskBasedPct", "totalRiskBasedPct"] : [],
-  );
+  const notApplicable = new Set<string>();
+  // Qualifying CBLR banks are not required to report these, so they are not gaps.
+  if (capital.usesCblr && qualifiesUnderCblr(capital.leverage.value, repdte)) {
+    for (const key of ["cet1RatioPct", "tier1RiskBasedPct", "totalRiskBasedPct"]) {
+      notApplicable.add(key);
+    }
+  }
+  if (!cet1MeasureExists(repdte)) notApplicable.add("cet1RatioPct");
   for (const [key, value] of Object.entries(metrics)) {
     if (notApplicable.has(key)) continue;
     if (value === null && !provenance[key as keyof CanonicalMetrics]) {
