@@ -16,8 +16,6 @@ import {
   getInstitutionUrl,
   getSchemaDocsUrl,
 } from "./shared/chatgptUrls.js";
-import { withRequestAbortScope } from "./shared/abortSignal.js";
-import { ANALYSIS_TIMEOUT_MS } from "./shared/queryUtils.js";
 import {
   ChatGptSearchResultSchema,
   ChatGptFetchResultSchema,
@@ -521,6 +519,8 @@ async function fetchById(
   throw new Error(`Unsupported fetch id kind: ${kind}.`);
 }
 
+const FALLBACK_DELAY_MS = 2_000;
+
 async function runSearch(
   query: string,
   signal?: AbortSignal,
@@ -530,19 +530,28 @@ async function runSearch(
   const shouldIncludeBranches = shouldSearchBranches(normalized);
   const shouldIncludeSchemas = shouldSearchSchemas(normalized);
 
-  // Start every lookup now. Failures and branches are also the fallback when no
-  // institution matches, and retries of one lookup must not delay another.
   const institutionLookup = safeSearch(() => searchInstitutions(normalized, signal), signal);
-  const failureLookup = safeSearch(() => searchFailures(normalized, signal), signal);
-  const branchLookup = safeSearch(() => searchBranches(normalized, signal), signal);
-  // These may be canceled without being awaited.
-  failureLookup.catch(() => {});
-  branchLookup.catch(() => {});
+  let failureLookup: Promise<SearchResult[]> | undefined;
+  let branchLookup: Promise<SearchResult[]> | undefined;
+  const startFailures = () => (failureLookup ??= safeSearch(() => searchFailures(normalized, signal), signal));
+  const startBranches = () => (branchLookup ??= safeSearch(() => searchBranches(normalized, signal), signal));
+  if (shouldIncludeFailures) startFailures();
+  if (shouldIncludeBranches) startBranches();
 
-  const institutions = await institutionLookup;
+  // Failures and branches are also the fallback when no institution matches.
+  // Start them early if the institution lookup is slow, so its retries do not delay them.
+  const startFallback = () => {
+    // Not awaited if an institution matches after all.
+    startFailures().catch(() => {});
+    startBranches().catch(() => {});
+  };
+  const slowLookupTimer = setTimeout(startFallback, FALLBACK_DELAY_MS);
+  const institutions = await institutionLookup.finally(() => clearTimeout(slowLookupTimer));
   const isFallback = institutions.length === 0;
-  const failures = shouldIncludeFailures || isFallback ? await failureLookup : [];
-  const branches = shouldIncludeBranches || isFallback ? await branchLookup : [];
+  const [failures, branches] = await Promise.all([
+    shouldIncludeFailures || isFallback ? startFailures() : [],
+    shouldIncludeBranches || isFallback ? startBranches() : [],
+  ]);
   const schemas = shouldIncludeSchemas ? schemaSearchResults(normalized) : [];
 
   const results = dedupeResults([
@@ -578,14 +587,7 @@ function registerSearchTool(server: McpServer, name: string): void {
     },
     async ({ query }, ctx) => {
       try {
-        const payload = await withRequestAbortScope(
-          {
-            requestSignal: ctx.mcpReq.signal,
-            timeoutMs: ANALYSIS_TIMEOUT_MS,
-            timeoutLabel: "Search",
-          },
-          ({ signal }) => runSearch(query, signal),
-        );
+        const payload = await runSearch(query, ctx.mcpReq.signal);
         return {
           content: [{ type: "text", text: jsonText(payload) }],
           structuredContent: payload,
