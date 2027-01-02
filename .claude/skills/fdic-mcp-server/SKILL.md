@@ -3,8 +3,8 @@ name: fdic-mcp-server-conventions
 description: Development conventions and patterns for fdic-mcp-server. TypeScript Express project with mixed commits.
 ---
 
-<!-- sync-source: skills/fdic-mcp-server/SKILL.md -->
-<!-- Managed copy for contributor auto-loading. Canonical source is skills/fdic-mcp-server/SKILL.md -->
+<!-- sync-source: .agents/skills/fdic-mcp-server/SKILL.md -->
+<!-- Repo-local contributor conventions for auto-loading in this repository. End-user plugin skill lives in skills/fdic-mcp-server/SKILL.md -->
 
 # Fdic Mcp Server Conventions
 
