@@ -50,7 +50,7 @@ FDIC analytical and comparison tool bundle. Provides health assessment, peer ben
         },
         "quarters": {
           "default": 8,
-          "description": "Prior quarters for trend analysis.",
+          "description": "Prior quarters for trend analysis. Warnings always use the 4 quarters before repdte.",
           "type": "integer",
           "minimum": 1,
           "maximum": 20
@@ -188,7 +188,7 @@ FDIC analytical and comparison tool bundle. Provides health assessment, peer ben
         },
         "quarters": {
           "default": 4,
-          "description": "Prior quarters for trend checks.",
+          "description": "Prior quarters for trend checks. Warnings always use the 4 quarters before repdte.",
           "type": "integer",
           "minimum": 1,
           "maximum": 12

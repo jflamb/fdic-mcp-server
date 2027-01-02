@@ -32,6 +32,7 @@ import { CANONICAL_FIELDS } from "./shared/metricNormalization.js";
 import { reportedRatio } from "./shared/capitalRatios.js";
 import { withoutPlaceholderRatios } from "./shared/financialMetrics.js";
 import { assembleProxyAssessment, partialNote } from "./shared/publicCamelsProxy.js";
+import { WARNING_LOOKBACK_QUARTERS, warningSignals } from "./shared/riskSignalEngine.js";
 import { fetchHistoryEvents } from "./shared/historyFetch.js";
 
 const COMPONENT_NAMES: Record<string, string> = {
@@ -75,6 +76,8 @@ export interface HealthSummary {
   proxy_score?: number | null;
   /** Components the proxy model could not rate */
   proxy_unrated_components?: string[];
+  /** Notes on warnings that a missing figure left unchecked */
+  unchecked_signals?: string[];
   /** PCA capital classification category (e.g. "well_capitalized") */
   capital_category?: string;
 }
@@ -132,46 +135,12 @@ export function formatHealthSummaryText(summary: HealthSummary): string {
     parts.push("");
   }
 
+  if (summary.unchecked_signals?.length) {
+    parts.push(...summary.unchecked_signals);
+    parts.push("");
+  }
+
   return parts.join("\n");
-}
-
-function collectRiskSignals(
-  metrics: CamelsMetrics,
-  components: ComponentScore[],
-  trends: TrendAnalysis[],
-): string[] {
-  const signals: string[] = [];
-
-  if (metrics.tier1_leverage !== null && metrics.tier1_leverage < 5) {
-    signals.push(`Tier 1 leverage ratio at ${metrics.tier1_leverage.toFixed(2)}% — below well-capitalized threshold (5%)`);
-  }
-  if (metrics.roa !== null && metrics.roa < 0) {
-    signals.push(`Operating losses: ROA at ${metrics.roa.toFixed(2)}%`);
-  }
-  if (metrics.reserve_coverage !== null && metrics.reserve_coverage < 50) {
-    signals.push(`Reserve coverage critically low at ${metrics.reserve_coverage.toFixed(1)}%`);
-  }
-  if (metrics.brokered_deposit_ratio !== null && metrics.brokered_deposit_ratio > 15) {
-    signals.push(`High brokered deposit reliance: ${metrics.brokered_deposit_ratio.toFixed(2)}%`);
-  }
-  if (metrics.noncurrent_loans_ratio !== null && metrics.noncurrent_loans_ratio > 3) {
-    signals.push(`Elevated noncurrent loans: ${metrics.noncurrent_loans_ratio.toFixed(2)}%`);
-  }
-
-  for (const comp of components) {
-    if (comp.rating !== null && comp.rating >= 4) {
-      const name = COMPONENT_NAMES[comp.component] ?? comp.component;
-      signals.push(`${name} component rated ${comp.rating} (${comp.label})`);
-    }
-  }
-
-  for (const t of trends) {
-    if (t.direction === "deteriorating" && t.magnitude === "significant") {
-      signals.push(`${t.label} deteriorating significantly over ${t.quarters_analyzed} quarters`);
-    }
-  }
-
-  return signals;
 }
 
 const BankHealthInputSchema = z.object({
@@ -191,7 +160,7 @@ const BankHealthInputSchema = z.object({
     .min(1)
     .max(20)
     .default(8)
-    .describe("Prior quarters for trend analysis."),
+    .describe("Prior quarters for trend analysis. Warnings always use the 4 quarters before repdte."),
 });
 
 export function registerBankHealthTools(server: McpServer): void {
@@ -270,7 +239,7 @@ export function registerBankHealthTools(server: McpServer): void {
 
             await sendProgressNotification(ctx.mcpReq, progressToken, 0.3, "Fetching prior quarters and history");
 
-            const priorDates = getPriorQuarterDates(params.repdte, params.quarters);
+            const priorDates = getPriorQuarterDates(params.repdte, Math.max(params.quarters, WARNING_LOOKBACK_QUARTERS));
 
             // Fetch prior-quarter financials and structural-change history in parallel
             const priorPromise = priorDates.length > 0
@@ -281,7 +250,7 @@ export function registerBankHealthTools(server: McpServer): void {
                     fields: CANONICAL_FIELDS,
                     sort_by: "REPDTE",
                     sort_order: "DESC",
-                    limit: params.quarters,
+                    limit: priorDates.length,
                   },
                   { signal: controller.signal },
                 ).then(extractRecords)
@@ -289,7 +258,10 @@ export function registerBankHealthTools(server: McpServer): void {
 
             const historyPromise = fetchHistoryEvents(params.cert, { signal: controller.signal, repdte: params.repdte });
 
-            const [priorQuarters, historyEvents] = await Promise.all([priorPromise, historyPromise]);
+            const [loadedQuarters, historyEvents] = await Promise.all([priorPromise, historyPromise]);
+
+            const requestedDates = priorDates.slice(0, params.quarters);
+            const priorQuarters = loadedQuarters.filter((q) => requestedDates.includes(String(q.REPDTE)));
 
             await sendProgressNotification(ctx.mcpReq, progressToken, 0.6, "Computing CAMELS scores");
 
@@ -317,13 +289,13 @@ export function registerBankHealthTools(server: McpServer): void {
               if (trend.quarters_analyzed > 0) trends.push(trend);
             }
 
-            const riskSignals = collectRiskSignals(metrics, components, trends);
             const staleness = isStale(params.repdte) ? "stale (>120 days old)" : "current";
 
             // Assemble the new proxy model assessment alongside legacy scoring
             const proxyAssessment = assembleProxyAssessment({
               rawFinancials: currentFinancials,
               priorQuarters,
+              loadedQuarters,
               repdte: params.repdte,
               historyEvents,
             });
@@ -347,10 +319,11 @@ export function registerBankHealthTools(server: McpServer): void {
               components,
               trends,
               outliers: [],
-              risk_signals: riskSignals,
+              risk_signals: warningSignals(proxyAssessment.risk_signals).map((signal) => signal.message),
               proxy_band: proxyAssessment.overall.band,
               proxy_score: proxyAssessment.overall.score,
               proxy_unrated_components: proxyAssessment.overall.unrated_components,
+              unchecked_signals: proxyAssessment.unchecked_signals,
               capital_category: proxyAssessment.capital_classification.category,
             };
 

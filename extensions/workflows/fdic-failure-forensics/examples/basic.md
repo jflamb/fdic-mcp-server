@@ -9,7 +9,7 @@
 2. **Failure confirmation:** Retrieves failure record (FAILDATE: 2023-03-10).
 3. **Date derivation:** last_repdte = 20221231, lookback_start = 20201231.
 4. **Financial timeline:** Fetches quarterly data Q4 2020–Q4 2022.
-5. **Risk signals:** Detects signals at Q4 2022.
+5. **Risk signals:** Scans each quarter from Q4 2020 to Q4 2022 and records when each signal first appeared.
 6. **Report:** 8-section forensic report with [Observed]/[Inferred]/[Unknown] labeling.
 
 ## Composition in Action

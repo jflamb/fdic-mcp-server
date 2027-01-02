@@ -323,6 +323,17 @@ export function extractCanonicalMetrics(
   if (!cet1MeasureExists(repdte)) notApplicable.add("cet1RatioPct");
   // No noncurrent loans for reserves to cover.
   if (raw.NCLNLSR === 0) notApplicable.add("reserveCoveragePct");
+  // No deposits for these to be a share of.
+  if (dep === 0) notApplicable.add("brokeredDepositsSharePct").add("loanToDepositPct");
+  // None of something is a 0% share, even if the total is missing.
+  for (const [field, key] of [
+    ["BRO", "brokeredDepositsSharePct"],
+    ["ASSTLT", "longTermAssetsPct"],
+    ["VOLIAB", "volatileLiabilitiesToAssetsPct"],
+    ["OTHBRF", "borrowedFundsToAssetsPct"],
+  ]) {
+    if (raw[field] === 0) notApplicable.add(key);
+  }
   for (const [key, value] of Object.entries(metrics)) {
     if (notApplicable.has(key)) continue;
     if (value === null && !provenance[key as keyof CanonicalMetrics]) {

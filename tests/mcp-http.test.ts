@@ -1446,8 +1446,197 @@ describe("HTTP MCP server", () => {
     );
   });
 
+  it("gives the same warnings in the health assessment, risk scan and dashboard", async () => {
+    const quarter = (date: string, extra: object = {}) => ({
+      CERT: 10015, REPDTE: Number(date), ASSET: 293_900, DEP: 217_254, COREDEP: 170_000, BRO: 42_616, SC: 20_000,
+      RWAJ: 200_000, RBC1AAJ: 4.5, IDT1CER: 9, IDT1RWAJR: 9, RBCRWAJ: 11, EQV: 9, CHBALR: 5,
+      ROA: 1, ROE: 10, NIMY: 4, EEFFR: 60, LNLSDEPR: 106.5,
+      NCLNLSR: 0.5, NTLNLSR: 0.1, NPERFV: 0.4, LNRESNCR: 200, ASSTLT: 50_000, VOLIAB: 30_000, OTHBRF: 5_000, ...extra,
+    });
+    const quarters = [
+      quarter("20241231", { NIMY: 3.4 }),
+      // Noncurrent loans rise every quarter; only the last four priors count.
+      ...["20240930", "20240630", "20240331", "20231231", "20230930", "20230630"].map((d, i) =>
+        quarter(d, { NCLNLSR: 0.45 - i * 0.05 }),
+      ),
+    ];
+    getMock.mockImplementation(async (
+      url: string,
+      { params }: { params: { filters: string; limit: number } },
+    ) => {
+      const rows: object[] = (
+        url === "/institutions" ? [{ CERT: 10015, NAME: "Security Bank", ACTIVE: 1 }]
+        : url === "/financials" ? quarters.filter((q) => params.filters.includes(String(q.REPDTE)))
+        : []
+      ).slice(0, params.limit);
+      return { data: { data: rows.map((data) => ({ data })), meta: { total: rows.length } } };
+    });
+    const call = async (name: string, args: object) => {
+      const response = await mcpPost({
+        jsonrpc: "2.0",
+        id: 109,
+        method: "tools/call",
+        params: { name, arguments: { repdte: "20241231", ...args } },
+      });
+      return response.body.result.structuredContent;
+    };
+
+    const health = await call("fdic_analyze_bank_health", { cert: 10015 });
+    const scan = await call("fdic_detect_risk_signals", { certs: [10015] });
+    const dashboard = await call("fdic_show_bank_deep_dive", { cert: 10015 });
+
+    const [bank] = scan.institutions;
+    expect(bank.signals.map((s: { code: string }) => s.code)).toEqual([
+      "capital_below_well_capitalized",
+      "credit_deterioration_trending",
+      "margin_compression",
+      "funding_stress",
+      "funding_ltd_stretched",
+    ]);
+    const messages = bank.signals.map((s: { message: string }) => s.message);
+    expect(health.risk_signals).toEqual(messages);
+    expect(dashboard.risk_signals).toEqual(messages);
+    expect(messages[1]).toContain("4 or more consecutive quarters");
+    // The older field keeps its shape and categories, so the stale-data note is left out.
+    // It also lists worsening trends, which appear nowhere else in the scan.
+    expect(bank.legacy_signals.slice(0, messages.length)).toEqual(
+      messages.map((message: string, i: number) => ({
+        severity: "warning", category: bank.signals[i].category, message,
+      })),
+    );
+    expect(bank.legacy_signals.slice(messages.length)).toContainEqual({
+      severity: "warning",
+      category: "trend",
+      message: expect.stringMatching(/deteriorating significantly over 5 quarters/),
+    });
+
+    // Asking for less history does not change the warnings.
+    const shortHealth = await call("fdic_analyze_bank_health", { cert: 10015, quarters: 1 });
+    const shortScan = await call("fdic_detect_risk_signals", { certs: [10015], quarters: 1 });
+    expect(shortHealth.risk_signals).toEqual(messages);
+    expect(shortScan.institutions[0].signals).toEqual(bank.signals);
+    // The extra quarters loaded for warnings stay out of the scores and trends.
+    expect(shortHealth.trends[0].values).toHaveLength(2);
+    expect(shortHealth.proxy.trend_insights[0].quarters_analyzed).toBe(2);
+    expect(shortScan.institutions[0].composite_rating).toBe(shortHealth.composite.rating);
+    const nimChange = (result: { components: { metrics: { name: string; value: number | null }[] }[] }) =>
+      result.components.flatMap((c) => c.metrics).find((m) => m.name === "nim_4q_change")?.value;
+    expect(nimChange(health)).toBeCloseTo(-0.6);
+    expect(nimChange(shortHealth)).toBeNull();
+
+    // The dashboard names the figure that is missing, and still checks the other capital ratios.
+    quarters.push(quarter("20221231", { RBC1AAJ: null, RBCRWAJ: 9 }));
+    const partialCapital = await call("fdic_show_bank_deep_dive", { cert: 10015, repdte: "20221231" });
+    expect(partialCapital.risk_signals.join()).toContain("9.00%");
+    expect(partialCapital.warnings.join()).toMatch(/a figure is missing: Tier 1 leverage[,.]/);
+
+    // Reserve coverage drives a critical signal, so leaving it out is not silent.
+    quarters.push(quarter("20220930", { LNRESNCR: null }));
+    const noReserves = await call("fdic_show_bank_deep_dive", { cert: 10015, repdte: "20220930" });
+    expect(noReserves.warnings[0]).toBe("Not checked for risk signals, because a figure is missing: reserve coverage.");
+    // Coverage reported as 0 is not missing, but it only counts if there are noncurrent loans.
+    quarters.push(quarter("20210930", { LNRESNCR: 0, NCLNLSR: null }));
+    const noLoans = await call("fdic_show_bank_deep_dive", { cert: 10015, repdte: "20210930" });
+    expect(noLoans.warnings[0]).toBe("Not checked for risk signals, because a figure is missing: noncurrent loans.");
+    // For a foreign branch, that 0 is only a placeholder. All tools leave it out.
+    quarters.push(quarter("20201231", { NETINC: null, LNRESNCR: 0, NCLNLSR: null }));
+    const branch = await call("fdic_show_bank_deep_dive", { cert: 10015, repdte: "20201231" });
+    const branchHealth = await call("fdic_analyze_bank_health", { cert: 10015, repdte: "20201231" });
+    const branchScan = await call("fdic_detect_risk_signals", { certs: [10015], repdte: "20201231" });
+    expect(branch.warnings[0]).toMatch(/noncurrent loans.*reserve coverage/);
+    expect(branchHealth.proxy.unchecked_signals[0]).toBe(branch.warnings[0]);
+    expect(branchScan.unchecked_signals[0]).toBe(branch.warnings[0]);
+    // A bank below the community bank leverage ratio limits must report risk-based ratios.
+    quarters.push(quarter("20220331", { CBLRIND: 1, RBC1AAJ: 7.5, IDT1CER: 0, IDT1RWAJR: 0, RBCRWAJ: 0, RWAJ: 0 }));
+    const noRiskBased = await call("fdic_show_bank_deep_dive", { cert: 10015, repdte: "20220331" });
+    expect(noRiskBased.warnings[0]).toBe(
+      "Not checked for risk signals, because a figure is missing: CET1 ratio, Tier 1 risk-based capital, total risk-based capital.",
+    );
+    // Leverage could show that this bank is well capitalized, so the critical signal is not the whole story.
+    quarters.push(quarter("20210331", { CBLRIND: 1, RBC1AAJ: null, IDT1CER: 12, IDT1RWAJR: 12, RBCRWAJ: 7.9, RWAJ: 700 }));
+    const noLeverage = await call("fdic_show_bank_deep_dive", { cert: 10015, repdte: "20210331" });
+    expect(noLeverage.risk_signals.join()).toContain("indicate a Undercapitalized classification");
+    expect(noLeverage.warnings[0]).toBe("Not checked for risk signals, because a figure is missing: Tier 1 leverage.");
+    // With no noncurrent loans or deposits, these checks do not apply, so nothing is missing.
+    quarters.push(quarter("20220630", { LNRESNCR: null, NCLNLSR: 0, DEP: 0, BRO: 0, LNLSDEPR: 0 }), quarter("20210630", { DEP: null, BRO: 0, ASSET: null, ASSTLT: 0, VOLIAB: 0, OTHBRF: 0 }));
+    const notApplicable = await call("fdic_show_bank_deep_dive", { cert: 10015, repdte: "20220630" });
+    expect(notApplicable.warnings.join()).not.toContain("a figure is missing");
+    // None of something is a 0% share, even if the total is missing.
+    const noneHeld = await call("fdic_show_bank_deep_dive", { cert: 10015, repdte: "20210630" });
+    expect(noneHeld.warnings.join()).not.toMatch(/brokered deposits|long-term assets|volatile liabilities|borrowed funds/);
+
+    // The dashboard says when a prior quarter it needs for trends was not filed.
+    expect(dashboard.warnings).toEqual([]);
+    const gap = await call("fdic_show_bank_deep_dive", { cert: 10015, repdte: "20240331" });
+    expect(gap.warnings).toEqual([
+      "Trends not checked, because an earlier figure is missing: "
+      + "Tier 1 leverage (20230331); equity to assets (20230331); net interest margin (20230331).",
+    ]);
+
+    // So do the other two tools, even when they are asked for fewer quarters of history.
+    const gapScan = await call("fdic_detect_risk_signals", { certs: [10015], repdte: "20240331", quarters: 1 });
+    expect(gapScan).toMatchObject({ unchecked_signal_certs: [10015], partially_rated_certs: [] });
+    const gapHealth = await call("fdic_analyze_bank_health", { cert: 10015, repdte: "20240331", quarters: 1 });
+    expect(gapHealth.proxy.unchecked_signals).toEqual(gap.warnings);
+    // A peer comparison loads no earlier quarters, so it does not call them missing.
+    const peers = await call("fdic_compare_peer_health", { cert: 10015, certs: [10015], repdte: "20240331" });
+    expect(peers.proxy.unchecked_signals).toEqual([
+      "Trends were not checked, because this tool does not load earlier quarters.",
+    ]);
+    // The scan also names a bank whose current figure is missing.
+    quarters.push(quarter("20211231", { ROA: null }));
+    clearQueryCache();
+    const noRoa = await call("fdic_detect_risk_signals", { certs: [10015], repdte: "20211231" });
+    expect(noRoa.unchecked_signal_certs).toEqual([10015]);
+
+    // A filing that leaves out a figure only matters to the checks that use it:
+    // margin is compared with a year earlier, not with the quarters in between.
+    const noMargin = quarters.find((q) => q.REPDTE === 20230630)!;
+    Object.assign(noMargin, { NIMY: null });
+    clearQueryCache();
+    const between = await call("fdic_show_bank_deep_dive", { cert: 10015, repdte: "20231231" });
+    expect(between.warnings.join()).not.toContain("20230630");
+    const yearAgo = await call("fdic_show_bank_deep_dive", { cert: 10015, repdte: "20240630" });
+    expect(yearAgo.warnings).toEqual([
+      "Trends not checked, because an earlier figure is missing: net interest margin (20230630).",
+    ]);
+    const current = await call("fdic_show_bank_deep_dive", { cert: 10015, repdte: "20230630" });
+    expect(current.warnings[0]).toBe("Not checked for risk signals, because a figure is missing: net interest margin.");
+    Object.assign(noMargin, { NIMY: 4 });
+
+    // A missing quarter is reported as missing, not replaced by an older one.
+    const missing = await call("fdic_show_bank_deep_dive", { cert: 10015, repdte: "20250331" });
+    expect(missing.risk_signals).toEqual([]);
+    expect(missing.metrics).toEqual({});
+    expect(missing.warnings).toHaveLength(1);
+  });
+
+  it("lists weak category ratings in the risk scan's legacy_signals", async () => {
+    getMock.mockImplementation(async (url: string) => {
+      const rows = url === "/financials"
+        ? [{
+            CERT: 100, REPDTE: "20241231", ASSET: 1000, DEP: 800, COREDEP: 600, BRO: 160, NETINC: 2,
+            ROA: 0.2, ROE: 2, NIMY: 1.9, EEFFR: 90,
+          }]
+        : [];
+      return { data: { data: rows.map((data) => ({ data })), meta: { total: rows.length } } };
+    });
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 109,
+      method: "tools/call",
+      params: { name: "fdic_detect_risk_signals", arguments: { certs: [100], repdte: "20241231" } },
+    });
+    const [bank] = response.body.result.structuredContent.institutions;
+    const rating = {
+      severity: "warning", category: "earnings", message: expect.stringMatching(/^Earnings component rated 5/),
+    };
+    expect(bank.legacy_signals).toContainEqual(rating);
+    expect(bank.signals.map((s: { code: string }) => s.code)).toEqual(["funding_stress"]);
+  });
+
   it.each([
-    { brokered: 180000, expected: ["Brokered deposits are 20.00% of total deposits, above the 15% review threshold."] },
+    { brokered: 180000, expected: ["Reported brokered deposits represent 20.00% of total deposits, suggesting elevated funding concentration."] },
     { brokered: 135001, expected: [] }, // 15.0001% displays as 15.00%
     { brokered: 90000, expected: [] },
   ])("flags brokered deposits on the dashboard only above 15% of deposits ($brokered)", async ({ brokered, expected }) => {
@@ -3566,6 +3755,7 @@ describe("HTTP MCP server", () => {
     const text = byCapital.body.result.content[0].text;
     expect(text).toContain("Not ranked (no capital rating)");
     expect(text).toContain("1 institutions ranked by capital (1 not ranked: no capital rating)");
+    expect(text).toContain("Trends were not checked, because this tool does not load earlier quarters.");
     // The peer's median is known even though the subject reports nothing to compare.
     const equity = byCapital.body.result.structuredContent.metrics.find(
       (metric: { name: string }) => metric.name === "equity_capital_ratio_pct",
@@ -3623,9 +3813,20 @@ describe("HTTP MCP server", () => {
     const unflagged = await scan([row(33648, { ...partial, LNLSDEPR: 60 })], 10);
     expect(unflagged.structuredContent).toMatchObject({ institutions_flagged: 0, partially_rated_certs: [33648] });
     expect(unflagged.content[0].text).toContain("No flag does not mean no concern");
+    // With one bank, the scan also says which checks are missing.
+    expect(unflagged.content[0].text).toMatch(/could not be checked for 1 institution: CERT 33648,[^]*\n {2}- Not checked for risk signals/);
+    expect(unflagged.structuredContent.unchecked_signals[0]).toContain("return on assets");
+    // Both lists come before the results, so that a cut never removes them.
+    const many = await scan(Array.from({ length: 150 }, (_, i) => row(40_000 + i, partial)), 100);
+    expect(many.content[0].text).toMatch(/every category for 150 [^]*40149\.[^]*checked for 150 [^]*40149,[^]*\n1\. /);
+    expect(many.structuredContent.unchecked_signals).toBeUndefined();
+    // Very long lists are shortened, so that the results still fit.
+    const huge = await scan(Array.from({ length: 250 }, (_, i) => row(40_000 + i, partial)), 10);
+    expect(huge.content[0].text).toMatch(/40199 and 50 more[^]*\n10\. /);
+    expect(huge.structuredContent.unchecked_signal_certs).toHaveLength(250);
     const full = await scan([row(100, complete)], 10);
     expect(full.structuredContent.partially_rated_certs).toEqual([]);
-    expect(full.content[0].text).not.toContain("No flag does not mean");
+    expect(full.content[0].text).not.toContain("rate every category");
   });
 
   it("does not show a foreign branch's placeholder zeros on the dashboard", async () => {
@@ -3647,9 +3848,12 @@ describe("HTTP MCP server", () => {
     const { metrics } = response.body.result.structuredContent;
     expect(metrics.noncurrent_loans).toBe("0.00%");
     expect([metrics.roa, metrics.net_interest_margin, metrics.efficiency_ratio]).not.toContain("0.00%");
-    expect(response.body.result.structuredContent.warnings).toEqual([
-      "Not reported, so not checked for risk signals: Tier 1 leverage, return on assets, brokered deposits.",
-    ]);
+    expect(response.body.result.structuredContent.warnings).toContain(
+      "Not checked for risk signals, because a figure is missing: Tier 1 leverage, CET1 ratio, Tier 1 risk-based capital, "
+      + "total risk-based capital, equity to assets, return on assets, "
+      + "net interest margin, net charge-offs, loan-to-deposit, brokered deposits, borrowed funds, "
+      + "long-term assets, volatile liabilities.",
+    );
     expect(response.body.result.structuredContent.assessment.proxy_band).toBe("not fully checked");
     // The raw record stays as FDIC returned it.
     expect(response.body.result._meta.raw.financials).toMatchObject({ NETINC: null, ROA: 0 });

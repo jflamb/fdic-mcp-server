@@ -1,4 +1,4 @@
-import { brokeredDepositShare, withoutPlaceholderRatios } from "./shared/financialMetrics.js";
+import { withoutPlaceholderRatios } from "./shared/financialMetrics.js";
 import { reportedRatio } from "./shared/capitalRatios.js";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -13,9 +13,13 @@ import { BANK_DEEP_DIVE_WIDGET_URI } from "../resources/chatgptAppResources.js";
 import {
   ANALYSIS_TIMEOUT_MS,
   getDefaultReportDate,
+  getPriorQuarterDates,
   validateQuarterEndDate,
 } from "./shared/queryUtils.js";
 import { withRequestAbortScope } from "./shared/abortSignal.js";
+import { CANONICAL_FIELDS } from "./shared/metricNormalization.js";
+import { assembleProxyAssessment } from "./shared/publicCamelsProxy.js";
+import { warningSignals } from "./shared/riskSignalEngine.js";
 import { getInstitutionUrl } from "./shared/chatgptUrls.js";
 import { FdicBankDeepDiveOutputSchema } from "../schemas/output.js";
 
@@ -46,41 +50,6 @@ function formatRatio(value: unknown): string | undefined {
   return typeof value === "number" && Number.isFinite(value)
     ? `${value.toFixed(2)}%`
     : undefined;
-}
-
-function collectDashboardRiskSignals(
-  financials: Record<string, unknown> | undefined,
-): string[] {
-  if (!financials) {
-    return [];
-  }
-
-  const signals: string[] = [];
-  const tier1Leverage = reportedRatio(financials.RBC1AAJ, financials.RWAJ);
-  const roa = asNumber(financials.ROA);
-  const noncurrentLoans = asNumber(financials.NCLNLSR);
-  const brokeredShare = brokeredDepositShare(financials);
-
-  if (tier1Leverage !== null && tier1Leverage < 5) {
-    signals.push(
-      `Tier 1 leverage ratio is ${tier1Leverage.toFixed(2)}%, below the 5% well-capitalized threshold.`,
-    );
-  }
-  if (roa !== undefined && roa < 0) {
-    signals.push(`Return on assets is negative at ${roa.toFixed(2)}%.`);
-  }
-  if (noncurrentLoans !== undefined && noncurrentLoans > 3) {
-    signals.push(
-      `Noncurrent loans ratio is elevated at ${noncurrentLoans.toFixed(2)}%.`,
-    );
-  }
-  if (brokeredShare !== null && brokeredShare > 15) {
-    signals.push(
-      `Brokered deposits are ${brokeredShare.toFixed(2)}% of total deposits, above the 15% review threshold.`,
-    );
-  }
-
-  return signals;
 }
 
 /**
@@ -224,6 +193,9 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
         return formatToolError(new Error(dateError));
       }
 
+      // The prior year feeds the trend-based warnings.
+      const quarters = [repdte, ...getPriorQuarterDates(repdte, 4)];
+
       try {
         const [institutionResponse, financialsResponse] = await withRequestAbortScope(
           {
@@ -246,10 +218,11 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
               queryEndpoint(
                 ENDPOINTS.FINANCIALS,
                 {
-                  filters: `CERT:${rawParams.cert} AND REPDTE:${repdte}`,
-                  fields:
-                    "CERT,REPDTE,ASSET,DEP,BRO,NETINC,ROA,ROE,RBC1AAJ,RWAJ,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
-                  limit: 1,
+                  filters: `CERT:${rawParams.cert} AND (${quarters.map((d) => `REPDTE:${d}`).join(" OR ")})`,
+                  fields: CANONICAL_FIELDS,
+                  sort_by: "REPDTE",
+                  sort_order: "DESC",
+                  limit: quarters.length,
                 },
                 { signal },
               ),
@@ -263,7 +236,8 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
           );
         }
 
-        const [rawFinancials] = extractRecords(financialsResponse);
+        const allQuarters = extractRecords(financialsResponse);
+        const rawFinancials = allQuarters.find((r) => String(r.REPDTE) === repdte);
         const financials = rawFinancials && withoutPlaceholderRatios(rawFinancials);
         const warnings = financials
           ? []
@@ -279,16 +253,15 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
           net_interest_margin: formatRatio(financials?.NIMY),
           efficiency_ratio: formatRatio(financials?.EEFFR),
         };
-        const unreported = [
-          metrics.tier1_leverage === undefined && "Tier 1 leverage",
-          metrics.roa === undefined && "return on assets",
-          metrics.noncurrent_loans === undefined && "noncurrent loans",
-          asNumber(financials?.BRO) === undefined && "brokered deposits",
-        ].filter(Boolean);
-        if (financials && unreported.length > 0) {
-          warnings.push(`Not reported, so not checked for risk signals: ${unreported.join(", ")}.`);
-        }
-        const riskSignals = collectDashboardRiskSignals(financials);
+        const proxy = financials && assembleProxyAssessment({
+          rawFinancials: financials,
+          priorQuarters: allQuarters.filter((r) => r !== rawFinancials),
+          repdte,
+        });
+        if (proxy) warnings.push(...proxy.unchecked_signals);
+        const riskSignals = proxy
+          ? warningSignals(proxy.risk_signals).map((signal) => signal.message)
+          : [];
 
         const structuredContent = {
           institution: {

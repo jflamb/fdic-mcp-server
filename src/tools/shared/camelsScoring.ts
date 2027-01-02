@@ -138,7 +138,7 @@ export function computeCamelsMetrics(
   const totalRevenue = nii !== null && nonii !== null ? nii + nonii : null;
 
   const nimNow = safe(current.NIMY);
-  const nim4qAgo = prior && prior.length >= 4 ? safe(prior[3].NIMY) : null;
+  const nim4qAgo = prior && prior.length >= 4 ? safe(withoutPlaceholderRatios(prior[3]).NIMY) : null;
   const nim4qChange = nimNow !== null && nim4qAgo !== null ? nimNow - nim4qAgo : null;
 
   const coreDepRatio = safeDivide(coredep, dep);
