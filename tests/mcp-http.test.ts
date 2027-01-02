@@ -1406,6 +1406,33 @@ describe("HTTP MCP server", () => {
     );
   });
 
+  it.each([
+    { brokered: 180000, expected: ["Brokered deposits are 20.00% of total deposits, above the 15% review threshold."] },
+    { brokered: 135001, expected: [] }, // 15.0001% displays as 15.00%
+    { brokered: 90000, expected: [] },
+  ])("flags brokered deposits on the dashboard only above 15% of deposits ($brokered)", async ({ brokered, expected }) => {
+    const record = (data: Record<string, unknown>) => ({
+      data: { data: [{ data }], meta: { total: 1 } },
+    });
+    getMock
+      .mockResolvedValueOnce(record({ CERT: 10015, NAME: "Security Bank", ACTIVE: 1 }))
+      .mockResolvedValueOnce(record({ CERT: 10015, REPDTE: "20241231", DEP: 900000, BRO: brokered }));
+
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 108,
+      method: "tools/call",
+      params: {
+        name: "fdic_show_bank_deep_dive",
+        arguments: { cert: 10015, repdte: "20241231" },
+      },
+    });
+
+    expect(response.body.result.structuredContent.risk_signals).toEqual(expected);
+    // The signal depends on BRO, so the request has to ask for it.
+    expect(JSON.stringify(getMock.mock.calls)).toMatch(/[",]BRO[",]/);
+  });
+
   it("reuses cached FDIC responses across sequential HTTP requests", async () => {
     const app = createApp();
     getMock.mockResolvedValueOnce({

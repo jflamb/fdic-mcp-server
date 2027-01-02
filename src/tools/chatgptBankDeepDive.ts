@@ -54,6 +54,12 @@ function collectDashboardRiskSignals(
   const roa = asNumber(financials.ROA);
   const noncurrentLoans = asNumber(financials.NCLNLSR);
   const brokeredDeposits = asNumber(financials.BRO);
+  const deposits = asNumber(financials.DEP);
+  // Rounded to the precision shown, so the warning never contradicts its figure.
+  const brokeredShare =
+    brokeredDeposits !== undefined && deposits !== undefined && deposits > 0
+      ? Math.round((brokeredDeposits / deposits) * 10_000) / 100
+      : undefined;
 
   if (tier1Leverage !== null && tier1Leverage < 5) {
     signals.push(
@@ -68,9 +74,9 @@ function collectDashboardRiskSignals(
       `Noncurrent loans ratio is elevated at ${noncurrentLoans.toFixed(2)}%.`,
     );
   }
-  if (brokeredDeposits !== undefined && brokeredDeposits > 0) {
+  if (brokeredShare !== undefined && brokeredShare > 15) {
     signals.push(
-      "Brokered deposit fields are present; review funding-profile analysis for reliance context.",
+      `Brokered deposits are ${brokeredShare.toFixed(2)}% of total deposits, above the 15% review threshold.`,
     );
   }
 
@@ -235,7 +241,7 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
             {
               filters: `CERT:${rawParams.cert} AND REPDTE:${repdte}`,
               fields:
-                "CERT,REPDTE,ASSET,DEP,ROA,ROE,RBC1AAJ,RWAJ,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
+                "CERT,REPDTE,ASSET,DEP,BRO,ROA,ROE,RBC1AAJ,RWAJ,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
               limit: 1,
             },
             { signal: ctx.mcpReq.signal },
