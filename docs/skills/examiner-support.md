@@ -38,7 +38,7 @@ The rest of this page describes the `/fdic-examiner-overlay` version. The MCP pr
 
 | Input | Required | Description |
 |-------|----------|-------------|
-| Institution identity | Yes | Bank name or FDIC CERT number |
+| Institution identity | Yes | FDIC certificate number (look it up with `fdic_search_institutions` if you only have the name) |
 | Overlay domains | Interactive | Selected during the session from: `management`, `asset_quality`, `earnings`, `liquidity_funding`, `sensitivity` |
 | Per-domain inputs | Interactive | Direction (upgrade/downgrade/confirm), confidence level, evidence basis, and domain-specific field responses |
 

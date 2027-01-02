@@ -159,6 +159,7 @@ In ChatGPT:
 3. Enter a name, and use `https://your-server.example/mcp` as the **Server URL**.
 4. For authentication, choose **No authentication** unless your own deployment adds it.
 5. Review the risk warning, then select **Create as a plugin**.
+6. Install the new plugin, then select it in the conversation where you want to use it.
 
 Workspace permissions can hide this option.
 

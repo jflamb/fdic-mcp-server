@@ -91,7 +91,7 @@ The server accepts only `localhost`, `127.0.0.1`, and `[::1]` by default. If you
 
 ### The server answers `403 Forbidden Origin`
 
-A browser-based client sent an origin the server doesn't recognize. Add the full origin, such as `https://app.example.com`, to `ALLOWED_ORIGINS` and restart the server. The server does not send CORS headers, so a web page on another origin also needs a proxy that adds them.
+A browser-based client sent an origin the server doesn't recognize. Add the full origin, such as `https://app.example.com`, to `ALLOWED_ORIGINS` and restart the server. The server does not support CORS, so a web page on another origin also needs a proxy that answers `OPTIONS` preflight requests and adds the CORS headers.
 
 ### The HTTP client connects but tool calls fail
 

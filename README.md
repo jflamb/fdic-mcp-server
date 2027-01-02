@@ -291,7 +291,7 @@ Four guided workflows combine several tools into one report. Any client that sup
 | Workflow | Command | MCP Prompt | Description |
 |----------|---------|------------|-------------|
 | Bank Deep Dive | `/fdic-bank-deep-dive` | `bank_deep_dive` | Comprehensive ten-section single-institution report covering health assessment, UBPR ratios, peer benchmarking, credit concentration, funding profile, securities portfolio, franchise footprint, and economic context. |
-| Examiner Support | `/fdic-examiner-overlay` | `examiner_overlay` | Guided examiner workflow that layers qualitative analyst inputs onto the `public_camels_proxy_v1` baseline with bounded adjustments and explicit provenance separation. |
+| Examiner Support | `/fdic-examiner-overlay` | `examiner_overlay` | Guided examiner workflow that layers qualitative analyst inputs onto the `public_camels_proxy_v1` baseline and keeps the two visibly separate. The command version also limits how far your inputs can move each score. |
 | Portfolio Surveillance | `/fdic-portfolio-surveillance` | `portfolio_surveillance` | Screens a cohort of institutions (by state, asset range, or CERT list) and produces a ranked watchlist grouped into `Escalate`, `Monitor`, and `No Immediate Concern` tiers. |
 | Failure Forensics | `/fdic-failure-forensics` | `failure_forensics` | Retrospective post-mortem for a failed FDIC-insured institution reconstructing its pre-failure financial timeline, earliest warning signals, and likely failure drivers. |
 
