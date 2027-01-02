@@ -126,6 +126,24 @@ describe('Adapter build', () => {
         expect(content).toContain('description: >');
       });
 
+      it('generates self-contained portable Claude Code command with workflow source and portable allowed-tools', () => {
+        const commandPath = resolve(ROOT, '.claude', 'commands', `${id}.md`);
+        expect(existsSync(commandPath)).toBe(true);
+        const content = readFileSync(commandPath, 'utf-8');
+        expect(content.startsWith('---\n')).toBe(true);
+        expect(content).toContain(`name: ${id}`);
+        expect(content).toContain('allowed-tools:');
+        expect(content).toContain('mcp__plugin_fdic-mcp-server_fdic__');
+        expect(content).toContain('mcp__fdic__');
+        expect(content).not.toContain('5eab1597-730a-4070-ac1b-563968b18d28');
+        expect(content).not.toContain('.agents/skills/');
+        expect(content).toContain('⚠️ GENERATED FILE — DO NOT EDIT MANUALLY');
+        expect(content).toContain(`extensions/workflows/${id}/`);
+        expect(content).toContain('FDIC Date Basis Rules');
+        expect(content).toContain('Temporal Accuracy Policy');
+        expect(content.trimEnd().endsWith('$ARGUMENTS')).toBe(true);
+      });
+
       it('generates Codex skill', () => {
         const path = resolve(ADAPTERS_DIR, 'codex', 'skills', id, 'SKILL.md');
         expect(existsSync(path)).toBe(true);
@@ -194,13 +212,20 @@ describe('Adapter build', () => {
   // ── Determinism ──────────────────────────────────────────────────────────
   it('produces deterministic output across runs', () => {
     execSync('node scripts/extensions/build-adapters.mjs', { cwd: ROOT, stdio: 'pipe' });
-    const firstRun = readFileSync(
+    const firstSkillRun = readFileSync(
       resolve(ADAPTERS_DIR, 'claude', 'skills', 'fdic-failure-forensics', 'SKILL.md'), 'utf-8'
+    );
+    const firstCmdRun = readFileSync(
+      resolve(ROOT, '.claude', 'commands', 'fdic-failure-forensics.md'), 'utf-8'
     );
     execSync('node scripts/extensions/build-adapters.mjs', { cwd: ROOT, stdio: 'pipe' });
-    const secondRun = readFileSync(
+    const secondSkillRun = readFileSync(
       resolve(ADAPTERS_DIR, 'claude', 'skills', 'fdic-failure-forensics', 'SKILL.md'), 'utf-8'
     );
-    expect(firstRun).toBe(secondRun);
+    const secondCmdRun = readFileSync(
+      resolve(ROOT, '.claude', 'commands', 'fdic-failure-forensics.md'), 'utf-8'
+    );
+    expect(firstSkillRun).toBe(secondSkillRun);
+    expect(firstCmdRun).toBe(secondCmdRun);
   });
 });
