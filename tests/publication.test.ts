@@ -27,18 +27,22 @@ describe("publication identity and npm processing", () => {
     expect(() => validateRelease("2.0.0", { ...release, ...change }, commit)).toThrow();
   });
   it("recovers from npm processing without republishing", async () => {
-    const fetchFn = vi.fn().mockResolvedValueOnce(new Response(null, { status: 404 })).mockResolvedValueOnce(Response.json(pkg));
+    const fetchFn = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(Response.json(pkg));
     const sleep = vi.fn();
     await expect(waitForNpm("2.0.0", commit, { fetchFn, sleep })).resolves.toEqual(pkg);
-    expect(fetchFn).toHaveBeenCalledTimes(2);
-    expect(sleep).toHaveBeenCalledExactlyOnceWith(60000);
+    expect(fetchFn).toHaveBeenCalledTimes(4);
+    expect(sleep.mock.calls).toEqual([[30000], [60000], [60000]]);
   });
-  it("stops after two retries", async () => {
+  it("stops after five retries", async () => {
     const fetchFn = vi.fn().mockImplementation(() => Promise.resolve(new Response(null, { status: 404 })));
     const sleep = vi.fn();
-    await expect(waitForNpm("2.0.0", commit, { fetchFn, sleep })).rejects.toThrow("after 3 checks");
-    expect(fetchFn).toHaveBeenCalledTimes(3);
-    expect(sleep).toHaveBeenCalledTimes(2);
+    await expect(waitForNpm("2.0.0", commit, { fetchFn, sleep })).rejects.toThrow("after 6 checks");
+    expect(fetchFn).toHaveBeenCalledTimes(6);
+    expect(sleep.mock.calls).toEqual([[30000], [60000], [60000], [60000], [60000]]);
   });
   it.each([401, 403, 400])("does not retry unsafe HTTP %s", async (status) => {
     const fetchFn = vi.fn().mockResolvedValue(new Response(null, { status }));
@@ -50,6 +54,13 @@ describe("publication identity and npm processing", () => {
     const sleep = vi.fn();
     await expect(waitForNpm("2.0.0", commit, { fetchFn: async () => Response.json({ ...pkg, gitHead: "b".repeat(40) }), sleep })).rejects.toThrow("does not match");
     expect(sleep).not.toHaveBeenCalled();
+  });
+  it("retries transient fetch errors across the full budget before throwing", async () => {
+    const fetchFn = vi.fn().mockRejectedValue(new Error("socket hang up"));
+    const sleep = vi.fn();
+    await expect(waitForNpm("2.0.0", commit, { fetchFn, sleep })).rejects.toThrow("socket hang up");
+    expect(fetchFn).toHaveBeenCalledTimes(6);
+    expect(sleep.mock.calls).toEqual([[30000], [60000], [60000], [60000], [60000]]);
   });
 });
 

@@ -2,7 +2,8 @@
 
 The Release workflow normally runs after successful main CI. npm and GitHub
 release creation remain owned by semantic-release. Downstream publication waits
-for npm visibility with three checks, 60 seconds apart, before consuming the
+for npm visibility with up to six checks over 4.5 minutes (30 seconds after the
+first check, then 60 seconds between subsequent checks) before consuming the
 published package. Authentication and identity failures are not retried.
 
 When npm/GitHub succeeded but MCP Registry or GitHub Packages failed, dispatch

@@ -334,10 +334,12 @@ npm test
 
 ## CI Integration
 
-Both `extensions:validate` and `extensions:build` are wired as npm scripts. To add to CI:
+Both `extensions:validate` and a generated-adapter drift check run in the `validate` job of `.github/workflows/ci.yml` alongside `typecheck`, `test`, and `build`:
 
 ```bash
 npm run extensions:validate
+npm run extensions:build
+git diff --exit-code adapters/ .claude/commands/
 ```
 
-TODO: Wire `extensions:validate` into the CI pipeline alongside `typecheck`, `test`, and `build`.
+Pull requests fail CI if any canonical extension manifest is invalid or if `adapters/` or `.claude/commands/` contains stale or untracked generated output.
