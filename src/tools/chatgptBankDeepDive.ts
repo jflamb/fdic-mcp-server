@@ -267,12 +267,13 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
           efficiency_ratio: formatRatio(financials?.EEFFR),
         };
         const unreported = [
-          metrics.tier1_leverage === undefined && "capital",
-          metrics.roa === undefined && "earnings",
+          metrics.tier1_leverage === undefined && "Tier 1 leverage",
+          metrics.roa === undefined && "return on assets",
           metrics.noncurrent_loans === undefined && "noncurrent loans",
+          asNumber(financials?.BRO) === undefined && "brokered deposits",
         ].filter(Boolean);
         if (financials && unreported.length > 0) {
-          warnings.push(`This bank did not report ${unreported.join(" or ")} ratios, so they were not checked for risk signals.`);
+          warnings.push(`Not reported, so not checked for risk signals: ${unreported.join(", ")}.`);
         }
         const riskSignals = collectDashboardRiskSignals(financials);
 

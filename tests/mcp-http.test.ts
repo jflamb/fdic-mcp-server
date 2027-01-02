@@ -2829,7 +2829,7 @@ describe("HTTP MCP server", () => {
         );
         return { data: { data: data.map((row) => ({ data: row })), meta: { total: data.length } } };
       });
-      const response = await mcpPost({
+      const compare = (limit: number) => mcpPost({
         jsonrpc: "2.0",
         id: 1201,
         method: "tools/call",
@@ -2837,10 +2837,11 @@ describe("HTTP MCP server", () => {
           name: "fdic_compare_bank_snapshots",
           arguments: {
             certs: [33648, 100], start_repdte: "20250930", end_repdte: "20260930", analysis_mode,
-            include_demographics: false, sort_by: "roa_change", sort_order: "ASC",
+            include_demographics: false, sort_by: "roa_change", sort_order: "ASC", limit,
           },
         },
       });
+      const response = await compare(10);
       const { comparisons, insights } = response.body.result.structuredContent;
       // A measured decline is listed before a bank with no figure.
       expect(comparisons).toMatchObject([
@@ -2848,6 +2849,12 @@ describe("HTTP MCP server", () => {
         { cert: 33648, asset_growth: 37, roa_change: null },
       ]);
       expect(response.body.result.content[0].text).toMatch(/1\. Full Bank[^]*–\. Foreign Branch/);
+      // The note about the unranked bank stays when the limit leaves that bank out.
+      const limited = (await compare(1)).body.result.structuredContent;
+      expect(limited.comparisons).toHaveLength(1);
+      expect(limited.warnings).toEqual([
+        "1 of 2 institutions have no roa_change value, so they come last and are not ranked.",
+      ]);
       if (analysis_mode === "timeseries") {
         expect(comparisons).toMatchObject([
           { roa_decline_streak: 1, roe_decline_streak: 0 },
@@ -3555,7 +3562,7 @@ describe("HTTP MCP server", () => {
     expect(metrics.noncurrent_loans).toBe("0.00%");
     expect([metrics.roa, metrics.net_interest_margin, metrics.efficiency_ratio]).not.toContain("0.00%");
     expect(response.body.result.structuredContent.warnings).toEqual([
-      "This bank did not report capital or earnings ratios, so they were not checked for risk signals.",
+      "Not reported, so not checked for risk signals: Tier 1 leverage, return on assets, brokered deposits.",
     ]);
     // The raw record stays as FDIC returned it.
     expect(response.body.result._meta.raw.financials).toMatchObject({ NETINC: null, ROA: 0 });

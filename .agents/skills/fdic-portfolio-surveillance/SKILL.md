@@ -159,9 +159,11 @@ Merge the results from Steps 3–5 by CERT. Classify each institution into one o
 ### Step 7: Build the ranked watchlist
 
 Within each tier, rank institutions by severity:
-1. **Escalate:** Sort by critical signal count descending, then warning count descending, then proxy score ascending (lower proxy score = weaker institution; the proxy scale runs from 1.0, weakest, to 4.0, strongest. Report the band the tool returns, because a partial rating is never `strong`, whatever its score).
+1. **Escalate:** Sort by critical signal count descending, then warning count descending, then proxy score ascending (lower proxy score = weaker institution; the scale runs from 1.0, weakest, to 4.0, strongest).
 2. **Monitor:** Sort by warning count descending, then worst component rating descending (higher component rating = worse; CAMELS components use 1 = Strong through 5 = Unsatisfactory).
 3. **No Immediate Concern:** Sort by proxy score descending (higher proxy score = stronger institution).
+
+Do not use the proxy score to order partially rated institutions (any with `unrated_components`), because their scores leave out those components. List them after the fully rated institutions they otherwise tie with, mark them as partially rated, and say that their place is not a measure of severity. Report the band the tool returns: a partial rating is never `strong`, whatever its score.
 
 Apply the user's `limit` to bound the total output. If the limit is smaller than the Escalate + Monitor population, prioritize Escalate institutions first.
 

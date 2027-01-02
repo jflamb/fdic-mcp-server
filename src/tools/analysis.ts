@@ -593,10 +593,7 @@ function formatComparisonText(output: {
   const header =
     `Compared ${output.analyzed_count} institutions from ${output.start_repdte} ` +
     `to ${output.end_repdte} (from ${output.total_candidates} candidates), ` +
-    `ranked by ${output.sort_by} using ${output.analysis_mode} analysis.` +
-    (output.comparisons.some((c) => asNumber(c[output.sort_by]) === null)
-      ? ` Institutions marked "–" have no ${output.sort_by} value and are not ranked.`
-      : "");
+    `ranked by ${output.sort_by} using ${output.analysis_mode} analysis.`;
 
   if (output.comparisons.length === 0) {
     return header;
@@ -1176,6 +1173,14 @@ Returns concise comparison text plus structured deltas, derived metrics, and ins
               sort_order,
             );
             const ranked = sortedComparisons.slice(0, limit);
+            const unrankedCount = comparisons.filter(
+              (comparison) => asNumber(comparison[sort_by]) === null,
+            ).length;
+            if (unrankedCount > 0) {
+              warnings.push(
+                `${unrankedCount} of ${comparisons.length} institutions have no ${sort_by} value, so they come last and are not ranked.`,
+              );
+            }
             const output = buildAnalysisOutput({
               totalCandidates: candidateCerts.length,
               analyzedCount: comparisons.length,
