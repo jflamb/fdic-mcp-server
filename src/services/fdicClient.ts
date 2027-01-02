@@ -141,7 +141,7 @@ export function validateFdicResponseShape(
 // the cap; past that, the caller gets the error and can decide when to retry.
 const RETRY_DELAYS_MS = [500, 1_500];
 const MAX_RETRY_AFTER_MS = 5_000;
-// No retry starts after this long, which leaves room for one after a 30-second timeout.
+// No retry is scheduled past this point, which leaves room for one after a 30-second timeout.
 const RETRY_WINDOW_MS = 35_000;
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 const TIMEOUT_CODES = new Set(["ECONNABORTED", "ETIMEDOUT"]);
@@ -159,9 +159,9 @@ function isTimeout(err: AxiosError): boolean {
 }
 
 function isNetworkFailure(err: AxiosError): boolean {
-  if (!err.response) return NETWORK_ERROR_CODES.has(err.code ?? "");
-  // The connection dropped partway through a successful response.
-  return err.response.status === 200 && err.message === "stream has been aborted";
+  // With a 200 response, the connection dropped partway through the body.
+  if (err.response && err.response.status !== 200) return false;
+  return NETWORK_ERROR_CODES.has(err.code ?? "") || err.message === "stream has been aborted";
 }
 
 function parseRetryAfterMs(header: unknown): number {
@@ -305,7 +305,7 @@ export async function queryEndpoint(
           throw new Error(
             "FDIC API rate limit exceeded. Please wait a moment and try again.",
           );
-        } else if (status !== undefined && status >= 500) {
+        } else if (RETRYABLE_STATUSES.has(status ?? 0)) {
           throw new Error(
             "FDIC API server error. The service may be temporarily unavailable. Try again later.",
           );
@@ -335,7 +335,7 @@ export async function queryEndpoint(
     const result = await requestPromise;
     if (!cacheInFlight) {
       queryCache.set(cacheKey, {
-        expiresAt: now + QUERY_CACHE_TTL_MS,
+        expiresAt: Date.now() + QUERY_CACHE_TTL_MS,
         value: Promise.resolve(result),
       });
       evictOverflowQueryCache();
@@ -485,7 +485,7 @@ const ERROR_CODE_FROM_MESSAGE: Array<{
 }> = [
   { pattern: /Bad request to FDIC API/, code: "FDIC_BAD_FILTER", retryable: false },
   { pattern: /rate limit/i, code: "FDIC_RATE_LIMIT", retryable: true },
-  { pattern: /server error|could not be reached/i, code: "FDIC_UPSTREAM_ERROR", retryable: true },
+  { pattern: /server error|^FDIC API could not be reached/i, code: "FDIC_UPSTREAM_ERROR", retryable: true },
   {
     pattern: /response-size limit|maxContentLength/,
     code: "FDIC_RESPONSE_TOO_LARGE",
