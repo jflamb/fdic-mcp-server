@@ -201,9 +201,8 @@ function buildCapitalAssessment(
   return {
     score: pcaProxyScore,
     label: scoreToLabel(pcaProxyScore),
-    // Without a capital category, one leftover ratio is not enough to rate capital.
-    legacy_rating: pcaProxyScore === null ? null : legacyScore.rating,
-    legacy_label: pcaProxyScore === null ? NOT_RATED : legacyScore.label,
+    legacy_rating: legacyScore.rating,
+    legacy_label: legacyScore.label,
     key_metrics: keyMetrics,
     flags: legacyScore.flags,
   };
@@ -235,17 +234,7 @@ export function assembleProxyAssessment(params: {
     : null;
   const nim4qChange = nimNow !== null && nim4qAgo !== null ? nimNow - nim4qAgo : null;
 
-  // 3. Build legacy CamelsMetrics for existing scoring
-  const legacyMetrics = toLegacyCamelsMetrics(canonicalMetrics, nim4qChange);
-
-  // 4. Score components using legacy scoring
-  const capitalScore = scoreComponent("C", legacyMetrics);
-  const assetQualityScore = scoreComponent("A", legacyMetrics);
-  const earningsScore = scoreComponent("E", legacyMetrics);
-  const liquidityScore = scoreComponent("L", legacyMetrics);
-  const sensitivityScore = scoreComponent("S", legacyMetrics);
-
-  // 5. Classify capital using PCA thresholds
+  // 3. Classify capital using PCA thresholds
   // Note: tangible equity to assets is not available from BankFind public data,
   // so critically_undercapitalized cannot be determined from this path.
   const capitalClassification = classifyCapital({
@@ -261,6 +250,20 @@ export function assembleProxyAssessment(params: {
       "tangibleEquityToAssets: not available from public data — critically_undercapitalized classification is not possible",
     );
   }
+
+  // 4. Build legacy CamelsMetrics for existing scoring
+  const legacyMetrics = toLegacyCamelsMetrics(
+    canonicalMetrics,
+    nim4qChange,
+    capitalClassification.category === "indeterminate",
+  );
+
+  // 5. Score components using legacy scoring
+  const capitalScore = scoreComponent("C", legacyMetrics);
+  const assetQualityScore = scoreComponent("A", legacyMetrics);
+  const earningsScore = scoreComponent("E", legacyMetrics);
+  const liquidityScore = scoreComponent("L", legacyMetrics);
+  const sensitivityScore = scoreComponent("S", legacyMetrics);
 
   // 6. Compute trends using enhanced engine
   const trendInsights: EnhancedTrendResult[] = [];

@@ -342,8 +342,10 @@ export function extractCanonicalMetrics(
 export function toLegacyCamelsMetrics(
   cm: CanonicalMetrics,
   nim4qChange: number | null,
+  capitalIndeterminate: boolean,
 ): CamelsMetrics {
   return {
+    capital_indeterminate: capitalIndeterminate,
     equity_ratio: cm.equityCapitalRatioPct,
     tier1_leverage: cm.tier1LeveragePct,
     tier1_rbc: cm.tier1RiskBasedPct,

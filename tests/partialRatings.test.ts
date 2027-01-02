@@ -64,6 +64,7 @@ describe("ratings with missing data", () => {
     expect(overall).toMatchObject({ band: "satisfactory", unrated_components: ["capital"] });
     expect(c.capital).toMatchObject({ score: null, legacy_rating: null, legacy_label: "Not rated" });
     expect(c.capital.key_metrics.tier1_leverage.value).toBe(7);
+    expect(composite(cblrBelowFloor)).toMatchObject({ rating: 2, unrated_components: ["C"] });
   });
 
   it("lowers a partial rating only once when management concern is elevated", () => {

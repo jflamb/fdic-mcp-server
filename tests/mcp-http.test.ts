@@ -3433,11 +3433,14 @@ describe("HTTP MCP server", () => {
     expect(response.status).toBe(200);
     const { structuredContent, content } = response.body.result;
     const [first, last] = structuredContent.institutions;
-    expect(first).toMatchObject({ cert: 100, unrated_components: [] });
+    expect(first).toMatchObject({
+      cert: 100, unrated_components: [], composite_unrated_components: [],
+    });
     expect(last).toMatchObject({
       cert: 200,
       proxy_band: "satisfactory",
       unrated_components: ["capital"],
+      composite_unrated_components: ["C"],
       component_ratings: { C: null },
     });
     expect(last.proxy_score).toBeGreaterThan(first.proxy_score);

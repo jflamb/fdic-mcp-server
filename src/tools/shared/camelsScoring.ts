@@ -1,3 +1,4 @@
+import { classifyCapital } from "./capitalClassification.js";
 import { extractCapitalRatios } from "./capitalRatios.js";
 import { brokeredDepositShare } from "./financialMetrics.js";
 
@@ -5,6 +6,8 @@ export type Rating = 1 | 2 | 3 | 4 | 5;
 
 export interface CamelsMetrics {
   // Capital
+  /** True when the reported ratios do not settle a capital category. */
+  capital_indeterminate?: boolean;
   equity_ratio: number | null;
   tier1_leverage: number | null;
   tier1_rbc: number | null;
@@ -143,7 +146,17 @@ export function computeCamelsMetrics(
     ? (nonii / totalRevenue) * 100
     : null;
 
+  const { category } = classifyCapital({
+    totalRiskBasedPct: capital.totalRiskBased.value,
+    tier1RiskBasedPct: capital.tier1RiskBased.value,
+    cet1RatioPct: capital.cet1.value,
+    tier1LeveragePct: capital.leverage.value,
+    usesCblr: capital.usesCblr,
+    repdte: String(current.REPDTE ?? ""),
+  });
+
   return {
+    capital_indeterminate: category === "indeterminate",
     equity_ratio: capital.equityToAssets.value,
     tier1_leverage: capital.leverage.value,
     tier1_rbc: capital.tier1RiskBased.value,
@@ -242,7 +255,9 @@ export function scoreComponent(
     }
   }
 
-  const rating = totalWeight > 0 ? (Math.round(weightedSum / totalWeight) as Rating) : null;
+  // Without a capital category, a leftover ratio is not enough to rate capital.
+  const canRate = totalWeight > 0 && !(component === "C" && metrics.capital_indeterminate);
+  const rating = canRate ? (Math.round(weightedSum / totalWeight) as Rating) : null;
 
   return { component, rating, label: ratingLabel(rating), metrics: scored, flags };
 }

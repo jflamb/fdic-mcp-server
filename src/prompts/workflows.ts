@@ -143,7 +143,7 @@ export function registerWorkflowPrompts(server: McpServer): void {
             "   - asset_min:<n>,asset_max:<n> → ASSET range",
             "   - certs:<csv> → use the comma-separated list directly",
             "2. Call fdic_detect_risk_signals across the roster.",
-            "3. Call fdic_compare_peer_health to rank by composite proxy band.",
+            "3. Call fdic_compare_peer_health to rank by composite proxy band. Set limit to the roster size; over 100, use certs in batches of 50 so that none are cut off.",
             "4. For the highest-risk subset, call fdic_analyze_bank_health for full proxy assessments.",
             "5. Tier institutions:",
             "   - Escalate: critical signal OR proxy band high_risk/weak OR composite 3+ OR 3+ warnings OR persistent adverse trend.",

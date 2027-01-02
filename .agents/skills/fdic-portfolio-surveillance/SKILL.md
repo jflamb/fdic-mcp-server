@@ -103,7 +103,7 @@ Call `fdic_compare_peer_health` with matching parameters.
 - **Asset-based:** `asset_min`, `asset_max`
 - **CERT list:** `certs: [<cert1>, <cert2>, ...]`
 
-Set `limit` to at least the universe size (up to 100). Default `sort_by: "composite"`.
+Set `limit` to at least the universe size. For more than 100 institutions, call it with `certs` in batches of 50 so that none are cut off. Default `sort_by: "composite"`.
 
 Record for each institution: CERT, name, proxy score, proxy band, composite rating, component ratings (C/A/E/L/S), and flags.
 
@@ -144,13 +144,13 @@ Merge the results from Steps 3–5 by CERT. Classify each institution into one o
 
 **Monitor** — Any institution meeting one or more of:
 - One or two warning-severity signals without critical signals
-- Component rating of 3 or worse in any single CAMELS component
+- Component rating of 3 or worse, or not rated, in any single CAMELS component
 - Rapid asset growth (>15% over the comparison period) combined with any warning signal
 - Proxy band of `satisfactory` with any component rated 3+
 
 **No Immediate Concern** — Institutions with:
 - No critical or warning signals
-- Proxy band of `strong`
+- Proxy band of `strong` or `satisfactory`
 - All component ratings 1 or 2
 - No adverse trend indicators
 

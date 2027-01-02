@@ -112,7 +112,7 @@ describe("toLegacyCamelsMetrics", () => {
       securitiesToAssetsPct: 20.0, longTermAssetsPct: null,
       volatileLiabilitiesToAssetsPct: null, borrowedFundsToAssetsPct: null,
     };
-    const legacy = toLegacyCamelsMetrics(cm, -0.15);
+    const legacy = toLegacyCamelsMetrics(cm, -0.15, false);
     expect(legacy.tier1_leverage).toBe(9.5);
     expect(legacy.roa).toBe(1.0);
     expect(legacy.nim).toBe(3.5);
@@ -137,7 +137,7 @@ describe("toLegacyCamelsMetrics", () => {
       securitiesToAssetsPct: 20.0, longTermAssetsPct: null,
       volatileLiabilitiesToAssetsPct: null, borrowedFundsToAssetsPct: null,
     };
-    const legacy = toLegacyCamelsMetrics(cm, null);
+    const legacy = toLegacyCamelsMetrics(cm, null, false);
     expect(legacy.core_deposit_ratio).toBeCloseTo(87.5, 1);
   });
 });

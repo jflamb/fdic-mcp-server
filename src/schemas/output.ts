@@ -160,6 +160,7 @@ const PeerHealthInstitutionSchema = z.object({
   unrated_components: z.array(z.string()),
   composite_rating: z.number().nullable(),
   composite_label: z.string(),
+  composite_unrated_components: z.array(z.string()),
   component_ratings: z.record(z.string(), z.number().nullable()),
   flags: z.array(z.string()),
 });

@@ -69,6 +69,9 @@ Use the values the user gives. Otherwise:
 
 ### Step 3: Risk signals — `fdic_detect_risk_signals`, min_severity: warning
 ### Step 4: Peer health — `fdic_compare_peer_health`, sort_by: composite
+
+Set `limit` to the universe size. For more than 100 institutions, call it with `certs` in batches of 50 so that none are cut off.
+
 ### Step 5: Snapshots — `fdic_compare_bank_snapshots` with `start_repdte` and `end_repdte` (the repdte above) for trend confirmation
 
 ## Phase 3 — Triage

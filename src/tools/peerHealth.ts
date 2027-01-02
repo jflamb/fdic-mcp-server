@@ -46,6 +46,8 @@ interface PeerHealthEntry {
   /** Legacy composite rating (1-5) kept for backward compat */
   composite_rating: number | null;
   composite_label: string;
+  /** Components missing from the composite. Non-empty means it is partial. */
+  composite_unrated_components: string[];
   component_ratings: Record<string, number | null>;
   flags: string[];
 }
@@ -593,6 +595,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
                 unrated_components: proxyAssessment.overall.unrated_components,
                 composite_rating: legacyComposite.rating,
                 composite_label: legacyComposite.label,
+                composite_unrated_components: legacyComposite.unrated_components,
                 component_ratings: componentRatings,
                 flags,
               });

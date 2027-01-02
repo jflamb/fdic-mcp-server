@@ -43,7 +43,7 @@ If the tool call fails or returns no data, report the error and stop. Do not pro
 
 ## Step 2: Present Baseline Summary
 
-Present the baseline to the analyst in this exact format:
+Present the baseline to the analyst in this exact format. Show `null` scores as "Not rated". If `proxy.overall.unrated_components` is not empty, add "(partial: not enough data to rate [components])" to every Overall line, here and in the final output:
 
 ---
 

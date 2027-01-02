@@ -1558,6 +1558,12 @@
                 "composite_label": {
                   "type": "string"
                 },
+                "composite_unrated_components": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "component_ratings": {
                   "type": "object",
                   "propertyNames": {
@@ -1589,6 +1595,7 @@
                 "unrated_components",
                 "composite_rating",
                 "composite_label",
+                "composite_unrated_components",
                 "component_ratings",
                 "flags"
               ],
