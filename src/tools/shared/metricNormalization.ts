@@ -6,7 +6,7 @@ import {
   qualifiesUnderCblr,
   type CapitalRatioValue,
 } from "./capitalRatios.js";
-import type { CamelsMetrics } from "./camelsScoring.js";
+import { reserveCoverage, type CamelsMetrics } from "./camelsScoring.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -277,7 +277,8 @@ export function extractCanonicalMetrics(
     // Asset Quality
     noncurrentLoansPct: direct("noncurrentLoansPct", "NCLNLSR"),
     netChargeOffsPct: direct("netChargeOffsPct", "NTLNLSR"),
-    reserveCoveragePct: direct("reserveCoveragePct", "LNRESNCR"),
+    reserveCoveragePct:
+      reserveCoverage(raw) === null ? null : direct("reserveCoveragePct", "LNRESNCR"),
     noncurrentAssetsPct: direct("noncurrentAssetsPct", "NPERFV"),
     provisionToLoansPct: direct("provisionToLoansPct", "ELNATRY"),
 
@@ -314,6 +315,8 @@ export function extractCanonicalMetrics(
     }
   }
   if (!cet1MeasureExists(repdte)) notApplicable.add("cet1RatioPct");
+  // No noncurrent loans for reserves to cover.
+  if (raw.LNRESNCR === 0 && raw.NCLNLSR === 0) notApplicable.add("reserveCoveragePct");
   for (const [key, value] of Object.entries(metrics)) {
     if (notApplicable.has(key)) continue;
     if (value === null && !provenance[key as keyof CanonicalMetrics]) {
