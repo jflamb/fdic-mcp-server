@@ -86,7 +86,13 @@ describe("capital ratios", () => {
         .map((g) => g.metric)
         .filter((m) => ["cet1RatioPct", "tier1RiskBasedPct", "totalRiskBasedPct"].includes(m));
     expect(capitalGaps(10)).toEqual([]);
-    expect(capitalGaps(7)).toHaveLength(3);
+    expect(capitalGaps(7)).toEqual(["cet1RatioPct", "tier1RiskBasedPct", "totalRiskBasedPct"]);
+
+    // The caller's report date applies when the record has none.
+    const { REPDTE: _omitted, ...undated } = { ...CBLR_BANK, RBC1AAJ: 7.8 };
+    const gapsAt = (repdte: string) =>
+      assembleProxyAssessment({ rawFinancials: undated, repdte }).data_quality.gaps_count;
+    expect(gapsAt("20250630") - gapsAt("20260930")).toBe(3);
   });
 
   it("uses the CBLR floor in force at the report date", () => {

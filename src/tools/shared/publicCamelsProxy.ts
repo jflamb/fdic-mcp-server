@@ -206,7 +206,10 @@ export function assembleProxyAssessment(params: {
   const { rawFinancials, priorQuarters, repdte, historyEvents } = params;
 
   // 1. Extract canonical metrics
-  const extractionResult: MetricExtractionResult = extractCanonicalMetrics(rawFinancials);
+  const extractionResult: MetricExtractionResult = extractCanonicalMetrics({
+    ...rawFinancials,
+    REPDTE: rawFinancials.REPDTE ?? repdte,
+  });
   const canonicalMetrics = extractionResult.metrics;
 
   // 2. NIM 4Q change for legacy bridge
