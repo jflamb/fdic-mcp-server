@@ -1,7 +1,8 @@
 import { asNumber } from "./queryUtils.js";
+import { brokeredDepositShare } from "./financialMetrics.js";
 import { extractCapitalRatios, reportedRatio } from "./capitalRatios.js";
 
-export const UBPR_FIELDS = "CERT,REPDTE,ASSET,ROA,ROE,ROAPTX,NIMY,EEFFR,INTINC,EINTEXP,NONII,NONIX,NETINC,ELNATRY,LNLSNET,LNRE,LNCI,LNCON,LNAG,DEP,COREDEP,DEPDOM,DEPFOR,BROR,FREPP,RBC1AAJ,IDT1RWAJR,RBC1RWAJ,RWAJ,EQV,EQTOT,LNLSDEPR,DEPDASTR,CHBALR,NPERFV,NCLNLSR,NTLNLSR,LNATRESR,LNRESNCR,SC";
+export const UBPR_FIELDS = "CERT,REPDTE,ASSET,ROA,ROE,ROAPTX,NIMY,EEFFR,INTINC,EINTEXP,NONII,NONIX,NETINC,ELNATRY,LNLSNET,LNRE,LNCI,LNCON,LNAG,DEP,COREDEP,DEPDOM,DEPFOR,BRO,FREPP,RBC1AAJ,IDT1RWAJR,RBC1RWAJ,RWAJ,EQV,EQTOT,LNLSDEPR,DEPDASTR,CHBALR,NPERFV,NCLNLSR,NTLNLSR,LNATRESR,LNRESNCR,SC";
 
 export interface UbprSummary {
   roa: number | null;
@@ -88,7 +89,7 @@ export function computeUbprRatios(raw: Record<string, unknown>): UbprRatioGroup 
     liquidity: {
       loan_to_deposit: safePct(lnlsnet, dep),
       core_deposit_ratio: safePct(coredep, dep),
-      brokered_ratio: asNumber(raw.BROR),
+      brokered_ratio: brokeredDepositShare(raw),
       cash_ratio: asNumber(raw.CHBALR),
     },
   };

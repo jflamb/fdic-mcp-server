@@ -14,7 +14,7 @@ describe("computeFundingMetrics", () => {
       DEPDOM: 380000,
       DEPFOR: 20000,
       COREDEP: 300000,
-      BROR: 12.5,
+      BRO: 50000,
       FREPP: 30000,
       EFREPP: 25000,
       EINTEXP: 15000,

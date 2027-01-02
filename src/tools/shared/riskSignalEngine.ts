@@ -266,7 +266,7 @@ export function classifyRiskSignalsV2(params: {
       code: "funding_stress",
       severity: "warning",
       category: "liquidity",
-      message: `Reported brokered deposits represent ${metrics.brokeredDepositsSharePct.toFixed(1)}% of total deposits, suggesting elevated funding concentration.`,
+      message: `Reported brokered deposits represent ${metrics.brokeredDepositsSharePct.toFixed(2)}% of total deposits, suggesting elevated funding concentration.`,
       metric_name: "brokeredDepositsSharePct",
       metric_value: metrics.brokeredDepositsSharePct,
     });

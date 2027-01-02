@@ -36,7 +36,7 @@ describe("computeCamelsMetrics", () => {
       DEPDASTR: 85.0,
       DEP: 100000,
       COREDEP: 78000,
-      BROR: 4.5,
+      BRO: 4500,
       CHBALR: 6.0,
       SC: 25000,
       ASSET: 120000,

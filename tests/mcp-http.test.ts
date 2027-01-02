@@ -3433,7 +3433,7 @@ describe("HTTP MCP server", () => {
       NPERFV: 0.5,
       LNRESNCR: 160,
       ELNATRY: 0.2,
-      BROR: 3,
+      BRO: 120000,
       CHBALR: 9,
       SC: asset * 0.2,
     });

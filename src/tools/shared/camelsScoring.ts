@@ -1,4 +1,5 @@
 import { extractCapitalRatios } from "./capitalRatios.js";
+import { brokeredDepositShare } from "./financialMetrics.js";
 
 export type Rating = 1 | 2 | 3 | 4 | 5;
 
@@ -87,7 +88,7 @@ export const CAMELS_FIELDS = [
   "NPERFV", "NCLNLSR", "NTLNLSR", "LNATRESR", "LNRESNCR", "ELNATRY",
   "ROA", "ROAPTX", "ROE", "NIMY", "EEFFR", "NETINC",
   "INTINC", "EINTEXP", "NONII", "NONIX",
-  "DEP", "COREDEP", "BROR", "LNLSDEPR", "DEPDASTR", "CHBALR",
+  "DEP", "COREDEP", "BRO", "LNLSDEPR", "DEPDASTR", "CHBALR",
   "SC",
 ].join(",");
 
@@ -155,7 +156,7 @@ export function computeCamelsMetrics(
     loan_to_deposit: safe(current.LNLSDEPR),
     deposits_to_assets: safe(current.DEPDASTR),
     core_deposit_ratio: coreDepRatio !== null ? coreDepRatio * 100 : null,
-    brokered_deposit_ratio: safe(current.BROR),
+    brokered_deposit_ratio: brokeredDepositShare(current),
     cash_ratio: safe(current.CHBALR),
     securities_to_assets: secToAssets !== null ? secToAssets * 100 : null,
     nim_4q_change: nim4qChange,

@@ -8,7 +8,7 @@ describe("assembleProxyAssessment", () => {
     RBC1AAJ: 9.5, IDT1RWAJR: 14.2, IDT1CER: 8.0, RBCRWAJ: 15.0, EQV: 10.0,
     ROA: 1.0, ROAPTX: 1.2, ROE: 10.0, NIMY: 3.5, EEFFR: 58.0,
     LNLSDEPR: 78.0, DEPDASTR: 76.0,
-    COREDEP: 350000, BROR: 3.0, CHBALR: 8.0,
+    COREDEP: 350000, BRO: 12000, CHBALR: 8.0,
     NCLNLSR: 0.8, NTLNLSR: 0.2, NPERFV: 0.3, LNRESNCR: 150.0, ELNATRY: 0.3,
     SC: 80000,
   };
@@ -65,7 +65,7 @@ describe("assembleProxyAssessment", () => {
       ROA: -0.2, ROE: -2.0, NIMY: 1.8, EEFFR: 90.0, // terrible earnings
       NCLNLSR: 5.0, NTLNLSR: 2.5, LNRESNCR: 40.0, // terrible asset quality
       RBC1AAJ: 4.2, EQV: 4.5, IDT1RWAJR: 5.5, RBCRWAJ: 7.0, // weak capital
-      LNLSDEPR: 110.0, BROR: 20.0, CHBALR: 1.5, COREDEP: 150000, // stressed liquidity
+      LNLSDEPR: 110.0, BRO: 80000, CHBALR: 1.5, COREDEP: 150000, // stressed liquidity
     };
     const result = assembleProxyAssessment({
       rawFinancials: weak,
@@ -127,7 +127,7 @@ describe("assembleProxyAssessment", () => {
       EQV: 7.0,
       ROA: 1.0, ROAPTX: 1.2, ROE: 10.0, NIMY: 3.5, EEFFR: 58.0,
       LNLSDEPR: 78.0, DEPDASTR: 76.0,
-      COREDEP: 350000, BROR: 3.0, CHBALR: 8.0,
+      COREDEP: 350000, BRO: 12000, CHBALR: 8.0,
       NCLNLSR: 0.8, NTLNLSR: 0.2, NPERFV: 0.3, LNRESNCR: 150.0, ELNATRY: 0.3,
       SC: 80000,
     };
@@ -150,7 +150,7 @@ describe("assembleProxyAssessment", () => {
       EQV: 4.0,
       ROA: 1.0, ROAPTX: 1.2, ROE: 10.0, NIMY: 3.5, EEFFR: 58.0,
       LNLSDEPR: 78.0, DEPDASTR: 76.0,
-      COREDEP: 350000, BROR: 3.0, CHBALR: 8.0,
+      COREDEP: 350000, BRO: 12000, CHBALR: 8.0,
       NCLNLSR: 0.8, NTLNLSR: 0.2, NPERFV: 0.3, LNRESNCR: 150.0, ELNATRY: 0.3,
       SC: 80000,
     };
@@ -171,7 +171,7 @@ describe("assembleProxyAssessment", () => {
         RBC1AAJ: 9.5, IDT1RWAJR: 14.2, IDT1CER: 8.0, RBCRWAJ: 15.0, EQV: 10.0,
         ROA: 1.0, ROAPTX: 1.2, ROE: 10.0, NIMY: 3.5, EEFFR: 58.0,
         LNLSDEPR: 78.0, DEPDASTR: 76.0,
-        COREDEP: 350000, BROR: 3.0, CHBALR: 8.0,
+        COREDEP: 350000, BRO: 12000, CHBALR: 8.0,
         NCLNLSR: 0.8, NTLNLSR: 0.2, NPERFV: 0.3, LNRESNCR: 150.0, ELNATRY: 0.3,
         SC: 80000,
       },

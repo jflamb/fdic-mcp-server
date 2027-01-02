@@ -75,7 +75,7 @@ export function classifyRiskSignals(
 
   // Warning: brokered deposit reliance
   if (metrics.brokered_deposit_ratio !== null && metrics.brokered_deposit_ratio > 15) {
-    signals.push({ severity: "warning", category: "liquidity", message: `High brokered deposit reliance: ${metrics.brokered_deposit_ratio.toFixed(1)}%` });
+    signals.push({ severity: "warning", category: "liquidity", message: `High brokered deposit reliance: ${metrics.brokered_deposit_ratio.toFixed(2)}%` });
   }
 
   // Warning: NIM compression

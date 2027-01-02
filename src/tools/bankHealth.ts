@@ -148,7 +148,7 @@ function collectRiskSignals(
     signals.push(`Reserve coverage critically low at ${metrics.reserve_coverage.toFixed(1)}%`);
   }
   if (metrics.brokered_deposit_ratio !== null && metrics.brokered_deposit_ratio > 15) {
-    signals.push(`High brokered deposit reliance: ${metrics.brokered_deposit_ratio.toFixed(1)}%`);
+    signals.push(`High brokered deposit reliance: ${metrics.brokered_deposit_ratio.toFixed(2)}%`);
   }
   if (metrics.noncurrent_loans_ratio !== null && metrics.noncurrent_loans_ratio > 3) {
     signals.push(`Elevated noncurrent loans: ${metrics.noncurrent_loans_ratio.toFixed(2)}%`);
