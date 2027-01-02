@@ -382,6 +382,7 @@ describe("fdicClient", () => {
     { status: 500 },
     { status: 503 },
     { code: "ECONNRESET" },
+    { code: "ERR_PROXY_TUNNEL" },
     { code: "ECONNABORTED" },
   ])("retries a temporary failure and returns the result: %o", async (fields) => {
     vi.useFakeTimers();

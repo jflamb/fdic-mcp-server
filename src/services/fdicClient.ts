@@ -155,6 +155,7 @@ const NETWORK_ERROR_CODES = new Set([
   "ENOTFOUND",
   "EPIPE",
   "ERR_NETWORK",
+  "ERR_PROXY_TUNNEL", // Node's built-in proxy support was refused a tunnel
 ]);
 
 function isTimeout(err: AxiosError): boolean {
@@ -231,7 +232,9 @@ async function getWithRetry(url: string, config: AxiosRequestConfig, signal?: Ab
       : undefined;
     // Axios cannot close a connection that a proxy has not answered yet, but an agent
     // with the same signal can, so a retry that is cut off leaves nothing open.
-    const httpsAgent = retryScope
+    // Node's built-in proxy support lives in its default agent, so that one is kept.
+    const usesNodeProxy = Boolean((https.globalAgent.options as { proxyEnv?: object }).proxyEnv);
+    const httpsAgent = retryScope && !usesNodeProxy
       ? new https.Agent({ signal: retryScope.signal } as https.AgentOptions)
       : undefined;
     try {
