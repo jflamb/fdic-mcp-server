@@ -100,7 +100,9 @@ prompt: >-
   apply to current assets, even for a past report date, while the peer
   comparison can apply them to assets at the report date. Leave out an
   institution from the peer comparison only if it does not match the Step 1
-  filters.
+  filters. If the peer comparison matches no institutions but the risk scan
+  does, do not stop: call the peer comparison again with the `certs` of the
+  partially rated and flagged institutions, up to 50 at a time.
 
 
   ### Step 3: Risk signals — `fdic_detect_risk_signals`, min_severity: warning
