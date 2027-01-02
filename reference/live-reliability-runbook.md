@@ -68,12 +68,12 @@ Two test files exercise the real FDIC BankFind API:
 - **`tests/live/fdic-upstream-live.test.ts`** — Calls FDIC endpoints directly via `queryEndpoint()` (no MCP overhead). Validates that the upstream API is reachable, the response envelope has the expected shape, and key fields are present.
 - **`tests/live/mcp-live-smoke.test.ts`** — Initializes a full MCP HTTP session and calls tools end-to-end. Validates the complete path from argument parsing through FDIC API call to MCP response shaping.
 
-Tests use stable inputs: Bank of America (CERT 3511) and Q4 2023 (`20231231`). Assertions check structure and key-field presence, not exact counts or rankings.
+Tests use stable inputs: Wells Fargo (CERT 3511) and Q4 2023 (`20231231`). Assertions check structure and key-field presence, not exact counts or rankings. The "Known bank results" tests are the exception: they check figures and categories for three banks at published past quarters, to catch a misread FDIC field.
 
 ### How it works
 
 1. Builds the server (`npm run build`).
-2. Runs `npm run test:live` (uses `vitest.live.config.ts`, 30-second timeout per test).
+2. Runs `npm run test:live` (uses `vitest.live.config.ts`; time limits are set per test).
 3. On failure: generates a GitHub Actions job summary with failed test details, a triage table, and a reproduce-locally command. Uploads full test output as an artifact.
 
 ### Common failure modes
@@ -81,9 +81,10 @@ Tests use stable inputs: Bank of America (CERT 3511) and Q4 2023 (`20231231`). A
 | Failure pattern | Likely layer | Next step |
 |----------------|-------------|-----------|
 | All upstream tests fail, MCP tests also fail | FDIC API outage or rate limit | Re-run after 1 hour; check `https://api.fdic.gov` directly |
-| Upstream tests pass, MCP tests fail | Server integration bug | Reproduce locally with `npm run build && npm run test:live` |
+| Upstream tests pass, MCP tests fail (other than known bank values) | Server integration bug | Reproduce locally with `npm run build && npm run test:live` |
 | One endpoint fails, others pass | Endpoint-specific FDIC issue | Check if the specific endpoint responds at `api.fdic.gov` |
 | `structuredContent` shape mismatch | Contract drift | Compare expected fields in test with actual tool output |
+| Only "Known bank results" fails on a value | Misread field, or FDIC restated a past quarter | See the decision list below |
 | Timeout or `ECONNREFUSED` | Network or infra issue | Transient — re-run the workflow manually |
 | Consistent nightly failure for 2+ days | Likely a real upstream change | Investigate whether schema drift is also firing |
 
@@ -103,6 +104,7 @@ npx vitest run --config vitest.live.config.ts tests/live/mcp-live-smoke.test.ts
 ### Upstream vs regression decision
 
 - **If schema drift also fired** around the same time: the upstream API changed. Fix the schema drift first, then re-run live smoke tests.
+- **If only "Known bank results" fails on a value**: compare the ratios with the BankFind record for that bank and quarter. If FDIC restated them, update the expected values; otherwise look for a misread field or a changed rule. If it fails with a tool error, treat it like any other failure.
 - **If schema drift is green but smoke tests fail**: either a transient FDIC issue (re-run) or a server regression (check recent commits).
 - **If a new commit introduced the failure**: bisect using `git log --oneline` and `npm run test:live` to identify the breaking change.
 
