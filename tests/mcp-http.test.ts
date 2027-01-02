@@ -3542,6 +3542,47 @@ describe("HTTP MCP server", () => {
     );
   });
 
+  it("says which scanned banks were only partly checked, and lists them after complete ones in a tie", async () => {
+    const row = (CERT: number, extra: object) => ({
+      CERT, REPDTE: "20241231", ASSET: 1000, DEP: 800, COREDEP: 600, CHBALR: 5, LNLSDEPR: 105, NCLNLSR: 0.5, ...extra,
+    });
+    const complete = {
+      NETINC: 10, ROA: 1, ROE: 10, NIMY: 4, EEFFR: 60, RWAJ: 700, RBC1AAJ: 9, IDT1CER: 12, IDT1RWAJR: 12, RBCRWAJ: 13,
+      EQTOT: 100, EQV: 10, SC: 200,
+    };
+    // Cash this low gives the partial bank the worse composite rating.
+    const partial = { NETINC: null, ROA: 0, NIMY: 0, EEFFR: 0, CHBALR: 0, COREDEP: 0, SC: 900 };
+    const scan = async (rows: object[], limit: number) => {
+      clearQueryCache();
+      getMock.mockImplementation(async (url: string) => {
+        const data = url === "/financials" ? rows : [];
+        return { data: { data: data.map((item) => ({ data: item })), meta: { total: data.length } } };
+      });
+      const response = await mcpPost({
+        jsonrpc: "2.0",
+        id: 110,
+        method: "tools/call",
+        params: {
+          name: "fdic_detect_risk_signals",
+          arguments: { certs: [100, 33648], repdte: "20241231", min_severity: "warning", limit },
+        },
+      });
+      return response.body.result;
+    };
+
+    const tie = (await scan([row(33648, partial), row(100, complete)], 10)).structuredContent;
+    expect(tie.institutions.map((i: { warning_count: number }) => i.warning_count)).toEqual([1, 1]);
+    expect(tie.institutions[1].composite_rating).toBeGreaterThan(tie.institutions[0].composite_rating);
+    expect(tie.institutions.map((i: { cert: number }) => i.cert)).toEqual([100, 33648]);
+
+    const unflagged = await scan([row(33648, { ...partial, LNLSDEPR: 60 })], 10);
+    expect(unflagged.structuredContent).toMatchObject({ institutions_flagged: 0, partially_rated_count: 1 });
+    expect(unflagged.content[0].text).toContain("No flag does not mean no concern");
+    const full = await scan([row(100, complete)], 10);
+    expect(full.structuredContent.partially_rated_count).toBe(0);
+    expect(full.content[0].text).not.toContain("No flag does not mean");
+  });
+
   it("does not show a foreign branch's placeholder zeros on the dashboard", async () => {
     getMock.mockImplementation(async (url: string, { params }: { params: { fields: string } }) => {
       const row: Record<string, unknown> = url === "/institutions"

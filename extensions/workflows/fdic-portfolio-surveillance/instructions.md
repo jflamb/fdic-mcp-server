@@ -51,7 +51,7 @@ Check the tiers in this order and use the first that fits.
 **Monitor:** 1-2 warnings without critical OR component 3+ or unrated in any dimension OR rapid growth + warning.
 **No Immediate Concern:** none of the above: no signals, strong or satisfactory proxy, all components 1-2.
 
-Rank within tiers by severity, putting signals that match the ranking emphasis first. Emphasis changes the order, never the tier. If the limit leaves institutions out, fill the list from the highest tier down and say how many were omitted from each tier. Every Escalate/Monitor institution gets explicit driver text.
+Rank within tiers by severity, putting signals that match the ranking emphasis first. Emphasis changes the order, never the tier. Never order partially rated institutions (any with `unrated_components`) by proxy score or composite rating, because those leave out the unrated categories. List them after the fully rated institutions they otherwise tie with, mark them as partially rated, and say that their place is not a measure of severity. If the limit leaves institutions out, fill the list from the highest tier down and say how many were omitted from each tier. Every Escalate/Monitor institution gets explicit driver text.
 
 ## Phase 4 — Follow-Through (top 3 Escalate)
 
