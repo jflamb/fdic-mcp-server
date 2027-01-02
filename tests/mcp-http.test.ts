@@ -2847,6 +2847,7 @@ describe("HTTP MCP server", () => {
         { cert: 100, roa_change: -1 },
         { cert: 33648, asset_growth: 37, roa_change: null },
       ]);
+      expect(response.body.result.content[0].text).toMatch(/1\. Full Bank[^]*–\. Foreign Branch/);
       if (analysis_mode === "timeseries") {
         expect(comparisons).toMatchObject([
           { roa_decline_streak: 1, roe_decline_streak: 0 },

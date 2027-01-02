@@ -593,7 +593,10 @@ function formatComparisonText(output: {
   const header =
     `Compared ${output.analyzed_count} institutions from ${output.start_repdte} ` +
     `to ${output.end_repdte} (from ${output.total_candidates} candidates), ` +
-    `ranked by ${output.sort_by} using ${output.analysis_mode} analysis.`;
+    `ranked by ${output.sort_by} using ${output.analysis_mode} analysis.` +
+    (output.comparisons.some((c) => asNumber(c[output.sort_by]) === null)
+      ? ` Institutions marked "–" have no ${output.sort_by} value and are not ranked.`
+      : "");
 
   if (output.comparisons.length === 0) {
     return header;
@@ -603,7 +606,7 @@ function formatComparisonText(output: {
     const name = String(comparison.name ?? comparison.cert);
     const city = comparison.city ? `, ${comparison.city}` : "";
     const base =
-      `${index + 1}. ${name}${city} | ` +
+      `${asNumber(comparison[output.sort_by]) === null ? "–" : index + 1}. ${name}${city} | ` +
       `Asset growth: ${formatInteger(asNumber(comparison.asset_growth))} ` +
       `(${formatPercent(asNumber(comparison.asset_growth_pct))}) | ` +
       `Deposit growth: ${formatPercent(asNumber(comparison.dep_growth_pct))} | ` +
