@@ -5,8 +5,10 @@ import {
   computeCamelsMetrics,
   scoreComponent,
 } from "../src/tools/shared/camelsScoring.js";
+import { deriveMetrics } from "../src/tools/shared/financialMetrics.js";
 import { assessManagementOverlay } from "../src/tools/shared/managementOverlay.js";
 import { assembleProxyAssessment } from "../src/tools/shared/publicCamelsProxy.js";
+import { computeUbprRatios } from "../src/tools/shared/ubprRatios.js";
 
 const COMPONENTS = ["C", "A", "E", "L", "S"] as const;
 const REPDTE = "20260930";
@@ -71,6 +73,14 @@ describe("ratings with missing data", () => {
     // A bank that files income keeps a real 0.
     expect(proxy({ ...STRONG_BANK, NETINC: 0, INTINC: 9000, ROA: 0 }).component_assessment.earnings.score)
       .not.toBeNull();
+  });
+
+  it("leaves a foreign branch's placeholder zeros out of the UBPR and peer group ratios", () => {
+    expect(computeUbprRatios(FOREIGN_BRANCH).summary).toEqual({
+      roa: null, roe: null, nim: null, efficiency_ratio: null, pretax_roa: null,
+    });
+    expect(deriveMetrics(FOREIGN_BRANCH).roa).toBeNull();
+    expect(computeUbprRatios({ ...STRONG_BANK, NETINC: 0, ROA: 0 }).summary.roa).toBe(0);
   });
 
   it("does not rate capital from leverage alone when the capital category is unknown", () => {

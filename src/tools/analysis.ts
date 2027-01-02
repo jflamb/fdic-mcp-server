@@ -10,6 +10,7 @@ import {
   truncateIfNeeded,
 } from "../services/fdicClient.js";
 import { FdicAnalysisOutputSchema } from "../schemas/output.js";
+import { withoutPlaceholderRatios } from "./shared/financialMetrics.js";
 import {
   ANALYSIS_TIMEOUT_MS,
   MAX_CONCURRENCY,
@@ -334,8 +335,9 @@ function classifyInsights(comparison: ComparisonRecord): string[] {
   if (
     assetGrowthPct !== null &&
     assetGrowthPct >= 20 &&
-    (roaChange === null || roaChange <= 0) &&
-    (roeChange === null || roeChange <= 0)
+    (roaChange !== null || roeChange !== null) &&
+    (roaChange ?? 0) <= 0 &&
+    (roeChange ?? 0) <= 0
   ) {
     insights.push("balance_sheet_growth_without_profitability");
   }
@@ -456,7 +458,7 @@ function summarizeTimeSeries(
 ): ComparisonRecord | null {
   if (records.length < 2) return null;
 
-  const sorted = [...records].sort((left, right) =>
+  const sorted = records.map(withoutPlaceholderRatios).sort((left, right) =>
     String(left.REPDTE).localeCompare(String(right.REPDTE)) ||
     String(left.NAME ?? institution.NAME ?? "").localeCompare(
       String(right.NAME ?? institution.NAME ?? ""),
@@ -814,8 +816,8 @@ function buildSnapshotComparison(
   const depEnd = asNumber(endFinancial.DEP);
   const netIncStart = asNumber(startFinancial.NETINC);
   const netIncEnd = asNumber(endFinancial.NETINC);
-  const roaStart = asNumber(startFinancial.ROA);
-  const roaEnd = asNumber(endFinancial.ROA);
+  const roaStart = asNumber(withoutPlaceholderRatios(startFinancial).ROA);
+  const roaEnd = asNumber(withoutPlaceholderRatios(endFinancial).ROA);
   const roeStart = asNumber(startFinancial.ROE);
   const roeEnd = asNumber(endFinancial.ROE);
   const officesStart = asNumber(startDemo?.OFFTOT);

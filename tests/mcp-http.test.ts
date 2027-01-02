@@ -2813,6 +2813,38 @@ describe("HTTP MCP server", () => {
     });
   });
 
+  it.each(["snapshot", "timeseries"])(
+    "draws no %s conclusion about profit for a foreign branch that reports none",
+    async (analysis_mode) => {
+      const rows: Record<string, object[]> = {
+        "/institutions": [{ CERT: 33648, NAME: "Foreign Branch", CITY: "New York", STALP: "NY" }],
+        "/financials": ["20250930", "20260930"].map((REPDTE, i) => ({
+          CERT: 33648, NAME: "Foreign Branch", REPDTE, ASSET: 100 + i * 37, DEP: 80, NETINC: null, ROA: 0, ROE: null,
+        })),
+      };
+      getMock.mockImplementation(async (url: string, { params }: { params: { filters: string } }) => {
+        const data = (rows[url] ?? []).filter(
+          (row) => !("REPDTE" in row) || params.filters.includes("[") || params.filters.includes(String(row.REPDTE)),
+        );
+        return { data: { data: data.map((row) => ({ data: row })), meta: { total: data.length } } };
+      });
+      const response = await mcpPost({
+        jsonrpc: "2.0",
+        id: 1201,
+        method: "tools/call",
+        params: {
+          name: "fdic_compare_bank_snapshots",
+          arguments: {
+            certs: [33648], start_repdte: "20250930", end_repdte: "20260930", analysis_mode, include_demographics: false,
+          },
+        },
+      });
+      const { comparisons, insights } = response.body.result.structuredContent;
+      expect(comparisons[0]).toMatchObject({ asset_growth: 37, roa_change: null });
+      expect(insights.balance_sheet_growth_without_profitability).toEqual([]);
+    },
+  );
+
   it("builds top-level insights from the full sorted population instead of the returned slice", async () => {
     getMock
       .mockResolvedValueOnce({
@@ -3465,7 +3497,9 @@ describe("HTTP MCP server", () => {
       },
     });
     expect(byCapital.body.result.structuredContent.subject_rank).toBeNull();
-    expect(byCapital.body.result.content[0].text).toContain("Not ranked (no capital rating)");
+    const text = byCapital.body.result.content[0].text;
+    expect(text).toContain("Not ranked (no capital rating)");
+    expect(text).toContain("1 institutions ranked by capital (1 not ranked: no capital rating)");
   });
 
   it("returns flat peer-health metrics and explicit institution name sources", async () => {

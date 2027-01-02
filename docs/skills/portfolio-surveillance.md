@@ -77,6 +77,8 @@ A fixed-section report:
 
 ### Watchlist Tiers
 
+Each bank goes in the first tier it fits, from top to bottom.
+
 | Tier | Criteria |
 |------|----------|
 | **Escalate** | Critical risk signals, weak health scores, persistent adverse trends |

@@ -83,7 +83,7 @@ Record the effective `repdte` and `start_repdte` from the first tool response th
 
 Run the following three calls. They may be executed in parallel since they are independent.
 
-For Steps 3 and 4: both tools return at most 100 institutions, so set `limit: 100`. Partially rated banks are ranked last and are the first to be cut off. If more match, say in the report how many were not ranked.
+For Steps 3 and 4: both tools return at most 100 institutions, so set `limit: 100`. The peer comparison ranks partially rated banks last, so they are cut off first. If more match in either step, say in the report how many were left out.
 
 ### Step 3: Detect risk signals
 
@@ -135,7 +135,7 @@ Record for each institution: asset growth %, deposit growth %, ROA change, ROE c
 
 ### Step 6: Merge and classify
 
-Merge the results from Steps 3–5 by CERT. Classify each institution into one of three tiers:
+Merge the results from Steps 3–5 by CERT. Classify each institution into one of three tiers. Check them in this order and use the first that fits:
 
 **Escalate** — Any institution meeting one or more of:
 - Any critical-severity risk signal (capital undercapitalized, earnings loss, reserve coverage low)

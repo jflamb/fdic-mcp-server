@@ -721,7 +721,11 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
             await sendProgressNotification(ctx.mcpReq, progressToken, 0.9, "Formatting results");
 
             const parts: string[] = [];
-            parts.push(`Peer Health Comparison — ${entries.length} institutions ranked by ${params.sort_by}`);
+            const rankedCount = entries.filter((e) => rankOf(e) !== null).length;
+            const unrankedNote = rankedCount < entries.length
+              ? ` (${entries.length - rankedCount} not ranked: no ${params.sort_by} rating)`
+              : "";
+            parts.push(`Peer Health Comparison — ${rankedCount} institutions ranked by ${params.sort_by}${unrankedNote}`);
             parts.push(`Report Date: ${params.repdte}`);
             parts.push("NOTE: Public off-site analytical proxy — not official supervisory ratings.");
             parts.push("");
@@ -734,7 +738,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
             if (subjectEntry) {
               const rankText = subjectRank === null
                 ? `Not ranked (no ${params.sort_by} rating)`
-                : `Rank ${subjectRank} of ${entries.filter((e) => rankOf(e) !== null).length}`;
+                : `Rank ${subjectRank} of ${rankedCount}`;
               parts.push(`Subject: ${subjectEntry.name} (CERT ${subjectEntry.cert}) — ${rankText}, Assessment: ${formatAssessment(subjectEntry)}`);
               if (peerContext && Object.keys(peerContext.subject_percentiles).length > 0) {
                 const pctParts: string[] = [];

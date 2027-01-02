@@ -49,8 +49,8 @@ const INCOME_AND_RESERVE_RATIOS = [
  * BankFind leaves their amounts empty but returns 0 for the ratios built on them.
  * This removes those zeros so that they are not read as results.
  */
-export function withoutPlaceholderRatios(raw: Record<string, unknown>): Record<string, unknown> {
-  if (raw.NETINC !== null || raw.INTINC !== null) return raw;
+export function withoutPlaceholderRatios(raw: RawFinancials): RawFinancials {
+  if (raw.NETINC !== null) return raw;
   return { ...raw, ...Object.fromEntries(INCOME_AND_RESERVE_RATIOS.map((field) => [field, null])) };
 }
 
@@ -59,7 +59,8 @@ export function brokeredDepositShare(raw: RawFinancials): number | null {
   return ratio === null ? null : Math.round(ratio * 10_000) / 100;
 }
 
-export function deriveMetrics(raw: RawFinancials): DerivedMetrics {
+export function deriveMetrics(rawFinancials: RawFinancials): DerivedMetrics {
+  const raw = withoutPlaceholderRatios(rawFinancials);
   const asset = asNumber(raw.ASSET);
   const dep = asNumber(raw.DEP);
   const eqtot = asNumber(raw.EQTOT);
