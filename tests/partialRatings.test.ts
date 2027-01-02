@@ -7,7 +7,7 @@ import {
 } from "../src/tools/shared/camelsScoring.js";
 import { aggregateFinancialRecords, buildPortfolioPerformance } from "../src/tools/qbpLite.js";
 import { buildSubsidiaryRecord } from "../src/tools/shared/holdingCompany.js";
-import { deriveMetrics } from "../src/tools/shared/financialMetrics.js";
+import { deriveMetrics, withoutPlaceholderRatios } from "../src/tools/shared/financialMetrics.js";
 import { assessManagementOverlay } from "../src/tools/shared/managementOverlay.js";
 import { assembleProxyAssessment } from "../src/tools/shared/publicCamelsProxy.js";
 import { computeUbprRatios } from "../src/tools/shared/ubprRatios.js";
@@ -83,6 +83,14 @@ describe("ratings with missing data", () => {
     });
     expect(deriveMetrics({ ...FOREIGN_BRANCH, EQTOT: 0 })).toMatchObject({ roa: null, equity_ratio: null });
     expect(computeUbprRatios({ ...STRONG_BANK, NETINC: 0, ROA: 0 }).summary.roa).toBe(0);
+  });
+
+  it("does not rate a foreign branch's loan-to-deposit ratio when it has no deposits", () => {
+    const loanToDeposit = (raw: Record<string, unknown>) => withoutPlaceholderRatios(raw).LNLSDEPR;
+    expect(loanToDeposit({ ...FOREIGN_BRANCH, DEP: 0, LNLSDEPR: 0 })).toBeNull();
+    expect(loanToDeposit({ ...FOREIGN_BRANCH, DEP: 100, LNLSDEPR: 0 })).toBe(0);
+    // A trust company with no loans and no deposits keeps its 0.
+    expect(loanToDeposit({ ...STRONG_BANK, DEP: 0, LNLSDEPR: 0 })).toBe(0);
   });
 
   it("lists no trend for a figure the bank never reported", () => {

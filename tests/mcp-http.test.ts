@@ -2847,6 +2847,12 @@ describe("HTTP MCP server", () => {
         { cert: 100, roa_change: -1 },
         { cert: 33648, asset_growth: 37, roa_change: null },
       ]);
+      if (analysis_mode === "timeseries") {
+        expect(comparisons).toMatchObject([
+          { roa_decline_streak: 1, roe_decline_streak: 0 },
+          { roa_decline_streak: null, roe_decline_streak: null },
+        ]);
+      }
       expect(insights.balance_sheet_growth_without_profitability).toEqual([]);
     },
   );
@@ -3547,6 +3553,11 @@ describe("HTTP MCP server", () => {
     const { metrics } = response.body.result.structuredContent;
     expect(metrics.noncurrent_loans).toBe("0.00%");
     expect([metrics.roa, metrics.net_interest_margin, metrics.efficiency_ratio]).not.toContain("0.00%");
+    expect(response.body.result.structuredContent.warnings).toEqual([
+      "This bank did not report capital or earnings ratios, so they were not checked for risk signals.",
+    ]);
+    // The raw record stays as FDIC returned it.
+    expect(response.body.result._meta.raw.financials).toMatchObject({ NETINC: null, ROA: 0 });
   });
 
   it("returns flat peer-health metrics and explicit institution name sources", async () => {

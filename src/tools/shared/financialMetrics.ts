@@ -45,11 +45,16 @@ const PLACEHOLDER_RATIOS = [
 /**
  * U.S. branches of foreign banks do not report income, loan loss reserves, or past-due loans by type.
  * BankFind leaves their amounts empty but returns 0 for the ratios built on them.
+ * It also returns 0 for loans to deposits when one of them has no deposits.
  * This removes those zeros so that they are not read as results.
  */
 export function withoutPlaceholderRatios(raw: RawFinancials): RawFinancials {
   if (raw.NETINC !== null) return raw;
-  return { ...raw, ...Object.fromEntries(PLACEHOLDER_RATIOS.map((field) => [field, null])) };
+  return {
+    ...raw,
+    ...Object.fromEntries(PLACEHOLDER_RATIOS.map((field) => [field, null])),
+    ...(asNumber(raw.DEP) === 0 && { LNLSDEPR: null }),
+  };
 }
 
 /**

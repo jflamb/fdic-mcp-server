@@ -250,12 +250,30 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
           );
         }
 
-        const [financials] = extractRecords(financialsResponse).map(withoutPlaceholderRatios);
+        const [rawFinancials] = extractRecords(financialsResponse);
+        const financials = rawFinancials && withoutPlaceholderRatios(rawFinancials);
         const warnings = financials
           ? []
           : [
               `No financial record found for CERT ${rawParams.cert} at ${repdte}. Try an earlier quarter-end date.`,
             ];
+        const metrics = {
+          roa: formatRatio(financials?.ROA),
+          roe: formatRatio(financials?.ROE),
+          tier1_leverage: formatRatio(reportedRatio(financials?.RBC1AAJ, financials?.RWAJ)),
+          noncurrent_loans: formatRatio(financials?.NCLNLSR),
+          loan_to_deposit: formatRatio(financials?.LNLSDEPR),
+          net_interest_margin: formatRatio(financials?.NIMY),
+          efficiency_ratio: formatRatio(financials?.EEFFR),
+        };
+        const unreported = [
+          metrics.tier1_leverage === undefined && "capital",
+          metrics.roa === undefined && "earnings",
+          metrics.noncurrent_loans === undefined && "noncurrent loans",
+        ].filter(Boolean);
+        if (financials && unreported.length > 0) {
+          warnings.push(`This bank did not report ${unreported.join(" or ")} ratios, so they were not checked for risk signals.`);
+        }
         const riskSignals = collectDashboardRiskSignals(financials);
 
         const structuredContent = {
@@ -281,15 +299,7 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
             caveat:
               "Public off-site analytical dashboard; not an official CAMELS rating or confidential supervisory conclusion.",
           },
-          metrics: {
-            roa: formatRatio(financials?.ROA),
-            roe: formatRatio(financials?.ROE),
-            tier1_leverage: formatRatio(reportedRatio(financials?.RBC1AAJ, financials?.RWAJ)),
-            noncurrent_loans: formatRatio(financials?.NCLNLSR),
-            loan_to_deposit: formatRatio(financials?.LNLSDEPR),
-            net_interest_margin: formatRatio(financials?.NIMY),
-            efficiency_ratio: formatRatio(financials?.EEFFR),
-          },
+          metrics,
           risk_signals: riskSignals,
           warnings,
           sources: [
@@ -317,7 +327,7 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
             },
             raw: {
               institution,
-              financials: financials ?? null,
+              financials: rawFinancials ?? null,
             },
           },
         };

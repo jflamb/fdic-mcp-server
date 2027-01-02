@@ -427,6 +427,10 @@ function buildTopLevelInsights(comparisons: ComparisonRecord[]): Record<string, 
   };
 }
 
+function hasValue(values: Array<number | null>): boolean {
+  return values.some((value) => value !== null);
+}
+
 function longestMonotonicStreak(
   values: Array<number | null>,
   direction: "up" | "down",
@@ -548,8 +552,8 @@ function summarizeTimeSeries(
     asset_peak: peakAsset,
     roa_trough: troughRoa,
     asset_growth_streak: longestMonotonicStreak(assetSeries, "up"),
-    roa_decline_streak: longestMonotonicStreak(roaSeries, "down"),
-    roe_decline_streak: longestMonotonicStreak(roeSeries, "down"),
+    roa_decline_streak: hasValue(roaSeries) ? longestMonotonicStreak(roaSeries, "down") : null,
+    roe_decline_streak: hasValue(roeSeries) ? longestMonotonicStreak(roeSeries, "down") : null,
     time_series: sorted.map((record) => {
       const repdte = String(record.REPDTE);
       const demo = demographicsByDate.get(repdte);
@@ -612,7 +616,7 @@ function formatComparisonText(output: {
         `${base} | ` +
         `Asset CAGR: ${formatPercent(asNumber(comparison.asset_cagr))} | ` +
         `Streaks: asset ${formatInteger(asNumber(comparison.asset_growth_streak))}, ` +
-        `ROA decline ${asNumber(comparison.roa_change) === null ? "n/a" : formatInteger(asNumber(comparison.roa_decline_streak))}`
+        `ROA decline ${formatInteger(asNumber(comparison.roa_decline_streak))}`
       );
     }
 
