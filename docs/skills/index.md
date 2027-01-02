@@ -44,7 +44,7 @@ Each workflow combines several MCP tools into one structured report with consist
 | Codex | [Install the plugin]({{ '/clients/#codex' | relative_url }}), then describe the report you want. The plugin adds the tools and conventions skill, but not the workflows yet |
 | Any other MCP client | Describe the report you want. Each workflow page lists the tools to ask for |
 
-The plugin workflows follow a fixed report template. MCP prompts cover the same analysis with fewer fixed steps. Any client connected to the server with the default settings has the prompts, including a manual setup without the plugin.
+The plugin workflows follow a fixed report template with set inputs, tool calls, and fallbacks. The MCP prompts are shorter versions: they take fewer inputs, may call different tools, and leave the layout to the model. Any client connected to the server with the default settings has the prompts, including a manual setup without the plugin.
 
 The repository also has versions of Failure Forensics and Portfolio Surveillance for OpenAI and Gemini in [`adapters/`](https://github.com/jflamb/fdic-mcp-server/tree/main/adapters).
 

@@ -39,7 +39,7 @@ body_class: overview-page
   <section class="hero-panel">
     <h3>Skills &amp; Workflows</h3>
     <p>
-      Four guided workflows turn several tools into one structured report. Run them as <strong>MCP prompts</strong> in any client that supports prompts, or install the plugin:
+      Four guided workflows turn several tools into one structured report. Run them as <strong>MCP prompts</strong> in any client that supports prompts, or install the Claude Code plugin to get them as commands:
       <a href="{{ '/skills/bank-deep-dive/' | relative_url }}">Bank Deep Dive</a>,
       <a href="{{ '/skills/examiner-support/' | relative_url }}">Examiner Support</a>,
       <a href="{{ '/skills/portfolio-surveillance/' | relative_url }}">Portfolio Surveillance</a>, and

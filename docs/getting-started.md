@@ -93,7 +93,7 @@ No setting is required for local use. Set these environment variables when you n
 | `FRED_API_KEY` | Get unemployment and interest rate data in `fdic_regional_context`. Request a free key from [FRED](https://fred.stlouisfed.org/docs/api/api_key.html). Without it, that tool reports that economic data is unavailable. |
 | `FDIC_MCP_PROFILE` | Limit which tools, prompts, and resources load. See [Tool Profiles]({{ '/tool-reference/#tool-profiles-fdic_mcp_profile' | relative_url }}). |
 | `ALLOWED_HOSTS` | Accept HTTP requests for hostnames other than `localhost`. Required behind a tunnel, proxy, or public domain. |
-| `ALLOWED_ORIGINS` | Accept HTTP requests from browser-based clients on other origins. |
+| `ALLOWED_ORIGINS` | Accept HTTP requests that carry an `Origin` header from another site. Browser pages also need a proxy that adds CORS headers. |
 
 Most clients take environment variables in the server entry:
 

@@ -34,7 +34,7 @@ If you are intentionally running your own local or self-hosted HTTP version, sta
 ALLOWED_HOSTS="<your-public-host>,localhost,127.0.0.1" TRANSPORT=http PORT=3000 fdic-mcp-server
 ```
 
-Then expose it through a reachable HTTPS URL. `ALLOWED_HOSTS` must include that URL's hostname, without `https://` or a port.
+Then expose it through a reachable HTTPS URL. `ALLOWED_HOSTS` must include the hostname the server receives, without `https://` or a port. That is the public hostname unless your proxy rewrites the `Host` header.
 
 If you are running the Docker image instead of the local binary, use port `8080` rather than `3000`.
 
@@ -87,11 +87,11 @@ node dist/index.js
 
 ### The server answers `403 Invalid Host`
 
-The server accepts only `localhost`, `127.0.0.1`, and `[::1]` by default. If you reach it through a tunnel, proxy, or public domain, add that hostname to `ALLOWED_HOSTS` and restart the server. Setting `HOST` changes the bind address only.
+The server accepts only `localhost`, `127.0.0.1`, and `[::1]` by default. If you reach it through a tunnel, proxy, or public domain, add the hostname it forwards in the `Host` header to `ALLOWED_HOSTS` and restart the server. Setting `HOST` changes the bind address only.
 
 ### The server answers `403 Forbidden Origin`
 
-A browser-based client sent an origin the server doesn't recognize. Add the full origin, such as `https://app.example.com`, to `ALLOWED_ORIGINS` and restart the server.
+A browser-based client sent an origin the server doesn't recognize. Add the full origin, such as `https://app.example.com`, to `ALLOWED_ORIGINS` and restart the server. The server does not send CORS headers, so a web page on another origin also needs a proxy that adds them.
 
 ### The HTTP client connects but tool calls fail
 

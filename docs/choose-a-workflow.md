@@ -61,7 +61,7 @@ This page helps you quickly find the right path for your FDIC data analysis task
 
 | Goal | Best path |
 |------|-----------|
-| All subsidiaries and consolidated metrics | `fdic_holding_company_profile` tool |
+| FDIC-insured subsidiaries and their combined metrics | `fdic_holding_company_profile` tool |
 
 ## Quick Decision Guide
 

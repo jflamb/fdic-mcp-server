@@ -144,7 +144,7 @@ Official docs:
 
 ## ChatGPT
 
-ChatGPT Developer Mode supports MCP apps/connectors over a remote HTTPS server rather than a local stdio process. Legacy HTTP+SSE is deprecated in MCP `2026-07-28`; this server supports Streamable HTTP (`POST /mcp`) only.
+ChatGPT connects to MCP servers over remote HTTPS rather than a local stdio process. Legacy HTTP+SSE is deprecated in MCP `2026-07-28`; this server supports Streamable HTTP (`POST /mcp`) only.
 
 Use your own HTTPS MCP URL (example placeholder):
 
@@ -154,10 +154,13 @@ https://your-server.example/mcp
 
 In ChatGPT:
 
-1. Go to `Settings -> Apps -> Advanced settings -> Developer mode` and enable Developer mode.
-2. Open the Apps settings page and create an app for your MCP server.
-3. Use `https://your-server.example/mcp`.
-4. Refresh tools from the app details page if needed.
+1. On the web, open **Plugins**.
+2. Select the plus button, then **Add custom MCP server**.
+3. Enter a name, and use `https://your-server.example/mcp` as the **Server URL**.
+4. For authentication, choose **No authentication** unless your own deployment adds it.
+5. Review the risk warning, then select **Create as a plugin**.
+
+Workspace permissions can hide this option.
 
 ### Local ChatGPT App Validation
 
@@ -185,7 +188,7 @@ Inspect the local endpoint with MCP Inspector before opening ChatGPT:
 http://127.0.0.1:3000/mcp
 ```
 
-Create or update the ChatGPT Developer Mode app with:
+Create or update the custom MCP server in ChatGPT with:
 
 ```text
 https://<your-ngrok-host>/mcp
