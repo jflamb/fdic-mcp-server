@@ -191,6 +191,12 @@ describe("docs site review v2 follow-up", () => {
       "### Features",
       "",
       "* support `institution:<CERT>`, `fdic://schemas/<endpoint>`, and `Promise<Response>` (see <https://example.com/docs>)",
+      "<li>see <code><https://example.com/nested></code></li>",
+      "",
+      "```bash",
+      "# run locally",
+      "npx fdic-mcp-server",
+      "```",
       "",
       "```ts",
       "type Result = Promise<Array<Record<string, unknown>>>;",
@@ -199,10 +205,14 @@ describe("docs site review v2 follow-up", () => {
 
     const cleaned = sanitizeReleaseBody(normalRelease);
 
+    expect(cleaned).not.toContain("\u0000PRESERVED_");
     expect(cleaned).toContain("`institution:<CERT>`");
     expect(cleaned).toContain("`fdic://schemas/<endpoint>`");
     expect(cleaned).toContain("`Promise<Response>`");
     expect(cleaned).toContain("<https://example.com/docs>");
+    expect(cleaned).toContain("`<https://example.com/nested>`");
+    expect(cleaned).toContain("# run locally");
+    expect(cleaned).not.toContain("### run locally");
     expect(cleaned).toContain("Promise<Array<Record<string, unknown>>>");
   });
 });

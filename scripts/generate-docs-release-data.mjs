@@ -268,16 +268,20 @@ export function sanitizeReleaseBody(rawBody) {
     body = stripHtmlUntilStable(body, /<\/?[a-z][^>]*>/gi);
   }
 
-  // Restore preserved code spans, fenced blocks, and Markdown autolinks.
-  body = body.replace(
-    /\u0000PRESERVED_(\d+)\u0000/g,
-    (_match, index) => preserved[Number(index)] ?? "",
-  );
-
   // Strip git sign-off/co-author trailers and demote any h1/h2 headings inside a release body.
   body = body
     .replace(/^(?:Signed-off-by|Co-authored-by):[^\n]*$/gim, "")
-    .replace(/^#{1,2}\s+/gm, "### ")
+    .replace(/^#{1,2}\s+/gm, "### ");
+
+  // Restore preserved code spans, fenced blocks, and Markdown autolinks (looping for nested masks).
+  for (let pass = 0; pass <= preserved.length && /\u0000PRESERVED_\d+\u0000/.test(body); pass += 1) {
+    body = body.replace(
+      /\u0000PRESERVED_(\d+)\u0000/g,
+      (_match, index) => preserved[Number(index)] ?? "",
+    );
+  }
+
+  body = body
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
