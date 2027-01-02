@@ -6,7 +6,7 @@ import {
   qualifiesUnderCblr,
   type CapitalRatioValue,
 } from "./capitalRatios.js";
-import type { CamelsMetrics } from "./camelsScoring.js";
+import { reserveCoverage, type CamelsMetrics } from "./camelsScoring.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -277,7 +277,8 @@ export function extractCanonicalMetrics(
     // Asset Quality
     noncurrentLoansPct: direct("noncurrentLoansPct", "NCLNLSR"),
     netChargeOffsPct: direct("netChargeOffsPct", "NTLNLSR"),
-    reserveCoveragePct: direct("reserveCoveragePct", "LNRESNCR"),
+    reserveCoveragePct:
+      reserveCoverage(raw) === null ? null : direct("reserveCoveragePct", "LNRESNCR"),
     noncurrentAssetsPct: direct("noncurrentAssetsPct", "NPERFV"),
     provisionToLoansPct: direct("provisionToLoansPct", "ELNATRY"),
 
@@ -319,7 +320,10 @@ export function extractCanonicalMetrics(
     if (value === null && !provenance[key as keyof CanonicalMetrics]) {
       dataGaps.push({
         metric: key,
-        reason: "Required FDIC field(s) missing or non-numeric in source data",
+        reason:
+          key === "reserveCoveragePct" && raw.LNRESNCR === 0
+            ? "Not applicable: no noncurrent loans to cover"
+            : "Required FDIC field(s) missing or non-numeric in source data",
       });
     }
   }

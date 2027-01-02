@@ -100,6 +100,15 @@ function safeDivide(num: number | null, den: number | null): number | null {
   return num / den;
 }
 
+/**
+ * BankFind returns 0 for reserve coverage when there are no noncurrent loans to
+ * cover. A 0 alongside noncurrent loans is real: the bank holds no reserves.
+ */
+export function reserveCoverage(raw: Record<string, unknown>): number | null {
+  const coverage = safe(raw.LNRESNCR);
+  return coverage === 0 && safe(raw.NCLNLSR) === 0 ? null : coverage;
+}
+
 export function computeCamelsMetrics(
   current: Record<string, unknown>,
   prior?: Record<string, unknown>[],
@@ -134,7 +143,7 @@ export function computeCamelsMetrics(
     noncurrent_loans_ratio: safe(current.NCLNLSR),
     net_chargeoff_ratio: safe(current.NTLNLSR),
     reserve_to_loans: safe(current.LNATRESR),
-    reserve_coverage: safe(current.LNRESNCR),
+    reserve_coverage: reserveCoverage(current),
     provision_ratio: safe(current.ELNATRY),
     roa: safe(current.ROA),
     roe: safe(current.ROE),
