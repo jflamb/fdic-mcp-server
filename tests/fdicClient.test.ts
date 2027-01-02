@@ -481,6 +481,21 @@ describe("fdicClient", () => {
     }
   });
 
+  it("keeps a newer cached result when an older request succeeds late", async () => {
+    const result = (total: number) => ({ data: { data: [], meta: { total } } });
+    const query = () => queryEndpoint("institutions", {}, { signal: new AbortController().signal });
+    let finishOld!: (value: unknown) => void;
+    getMock
+      .mockReturnValueOnce(new Promise((resolve) => { finishOld = resolve; }))
+      .mockResolvedValueOnce(result(2));
+    const old = query();
+    await query();
+    finishOld(result(1));
+    await old;
+    expect((await query()).meta.total).toBe(2);
+    expect(getMock).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps a newer cached result when an older request fails late", async () => {
     vi.useFakeTimers();
     try {
@@ -735,6 +750,9 @@ describe("fdicClient", () => {
     ).toMatchObject({ code: "FDIC_UPSTREAM_ERROR", retryable: true });
     expect(
       formatToolError(new Error("Invalid field 'could not be reached'")).structuredContent,
+    ).toMatchObject({ retryable: false });
+    expect(
+      formatToolError(new Error("FDIC API error (HTTP 501): Internal Server Error")).structuredContent,
     ).toMatchObject({ retryable: false });
   });
 });

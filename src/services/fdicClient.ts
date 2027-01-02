@@ -333,7 +333,9 @@ export async function queryEndpoint(
 
   try {
     const result = await requestPromise;
-    if (!cacheInFlight) {
+    // Keep a result that another request cached while this one was retrying.
+    const isCached = (queryCache.get(cacheKey)?.expiresAt ?? 0) > Date.now();
+    if (!cacheInFlight && !isCached) {
       queryCache.set(cacheKey, {
         expiresAt: Date.now() + QUERY_CACHE_TTL_MS,
         value: Promise.resolve(result),
@@ -485,7 +487,7 @@ const ERROR_CODE_FROM_MESSAGE: Array<{
 }> = [
   { pattern: /Bad request to FDIC API/, code: "FDIC_BAD_FILTER", retryable: false },
   { pattern: /rate limit/i, code: "FDIC_RATE_LIMIT", retryable: true },
-  { pattern: /server error|^FDIC API could not be reached/i, code: "FDIC_UPSTREAM_ERROR", retryable: true },
+  { pattern: /^FDIC API (server error|could not be reached)/, code: "FDIC_UPSTREAM_ERROR", retryable: true },
   {
     pattern: /response-size limit|maxContentLength/,
     code: "FDIC_RESPONSE_TOO_LARGE",
