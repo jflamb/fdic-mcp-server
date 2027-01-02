@@ -45,8 +45,12 @@ Do **not** activate for single-institution deep dives.
 
 Zero results = **hard-stop**.
 
-### Step 2: Derive date parameters
-Record effective repdte and start_repdte from first tool response.
+### Step 2: Set parameters
+Use the values the user gives. Otherwise:
+- **repdte:** the most recent quarter, taken from the first tool response.
+- **start_repdte:** the same quarter one year before repdte.
+- **Ranking emphasis:** overall. The alternatives are capital, earnings, funding, and growth.
+- **Limit:** 25 institutions in the ranked watchlist.
 
 ## Phase 2 — Risk Screening (parallel)
 
@@ -60,7 +64,7 @@ Record effective repdte and start_repdte from first tool response.
 **Monitor:** 1-2 warnings without critical OR component 3+ in any dimension OR rapid growth + warning.
 **No Immediate Concern:** no signals, strong proxy, all components 1-2.
 
-Rank within tiers by severity. Every Escalate/Monitor institution gets explicit driver text.
+Rank within tiers by severity, putting signals that match the ranking emphasis first. Emphasis changes the order, never the tier. If the limit leaves institutions out, fill the list from the highest tier down and say how many were omitted from each tier. Every Escalate/Monitor institution gets explicit driver text.
 
 ## Phase 4 — Follow-Through (top 3 Escalate)
 

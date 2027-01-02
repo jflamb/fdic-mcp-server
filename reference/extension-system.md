@@ -227,7 +227,7 @@ Running `npm run extensions:build`:
 2. **Tools** generate Claude connectors, OpenAI connectors (with extracted function-calling JSON schemas), and Gemini integrations.
 3. **Workflows** generate Claude skills, self-contained plugin skills for Claude Code and Codex (`skills/<id>/SKILL.md` at the repository root), Codex skills, OpenAI prompt packs, Gemini agent guides, and Gemini Gem YAML files.
 
-Pass `--out-dir <dir>` and/or `--schemas <file>` to generate into an isolated directory without modifying the working tree (used by `tests/extensions/adapter-build.test.ts` to keep `npm test` strictly read-only).
+Pass `--out-dir <dir>` to generate into an isolated directory without modifying the working tree. `--schemas <file>` only changes which tool schemas are read (used by `tests/extensions/adapter-build.test.ts` to keep `npm test` strictly read-only).
 
 | Kind | Claude | Codex | OpenAI | Gemini |
 |---|---|---|---|---|

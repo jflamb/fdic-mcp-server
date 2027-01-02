@@ -1064,7 +1064,10 @@ describe("HTTP MCP server", () => {
 
     expect(response.status).toBe(200);
     const text = response.body.result.messages[0].content.text as string;
-    expect(text).toContain("Escalate: critical risk signals or proxy band 'high_risk' or 'weak'.");
+    expect(text).toContain(
+      "Escalate: any critical risk signal, proxy band 'high_risk' or 'weak', three or more warning signals,",
+    );
+    expect(text).toContain("No Immediate Concern: no critical or warning signals");
     expect(text).not.toMatch(/'unsatisfactory'|'fair'/);
   });
 

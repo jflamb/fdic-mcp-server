@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
@@ -122,8 +122,15 @@ describe("docs site review v2 follow-up", () => {
       "fdic-portfolio-surveillance",
     ]) {
       const content = readRepoFile(`skills/${workflow}/SKILL.md`);
-      expect(content).toContain(`name: ${workflow}\n`);
-      expect(content).toContain("description:");
+      const frontmatter = parseYaml(content.split("\n---\n")[0].slice(4)) as Record<string, unknown>;
+      expect(frontmatter.name).toBe(workflow);
+      expect(frontmatter.description).toEqual(expect.any(String));
+      // Pre-approve FDIC tools only, never shell or file access.
+      for (const tool of frontmatter["allowed-tools"] as string[]) {
+        expect(tool).toMatch(/^mcp__(plugin_fdic-mcp-server_)?fdic__fdic_/);
+      }
+      // Links that make the workflows available in a checkout of this repository.
+      expect(readlinkSync(path.join(repoRoot, ".claude/skills", workflow))).toBe(`../../skills/${workflow}`);
       expect(content).not.toContain("$ARGUMENTS");
       expect(content.startsWith("---\n")).toBe(true);
       expect(content).toContain("allowed-tools:");
