@@ -102,8 +102,8 @@ prompt: >-
   institution from the peer comparison only if it does not match the Step 1
   filters. If the peer comparison matches no institutions but the risk scan
   does, do not stop: call the peer comparison again with `certs` instead of the
-  filters, up to 50 at a time. Use the partially rated and flagged institutions,
-  or the Step 1 roster if there are none.
+  filters, up to 50 at a time. Cover every institution from Step 1, paging with
+  `offset` if the roster was cut off. If that also fails, stop.
 
 
   ### Step 3: Risk signals — `fdic_detect_risk_signals`, min_severity: warning
@@ -326,8 +326,8 @@ prompt: >-
 
   |---|---|---|
 
-  | **Hard** | Output cannot be produced without this data | Stop and report the
-  error |
+  | **Hard** | Output cannot be produced without this data | Try any retry or
+  fallback the workflow gives, then stop and report the error |
 
   | **Soft** | Output degrades but remains useful | Omit the section; note the
   omission |

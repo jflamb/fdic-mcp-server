@@ -197,7 +197,7 @@ Every tool in an extension's workflow must have an assigned tier:
 
 | Tier | Definition | On Failure |
 |---|---|---|
-| **Hard** | Output cannot be produced without this data | Stop and report the error |
+| **Hard** | Output cannot be produced without this data | Try any retry or fallback the workflow gives, then stop and report the error |
 | **Soft** | Output degrades but remains useful | Omit the section; note the omission |
 | **Context** | Enriches output; not load-bearing | Silently omit if unavailable |
 

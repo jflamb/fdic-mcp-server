@@ -337,8 +337,8 @@ prompt: >-
 
   |---|---|---|
 
-  | **Hard** | Output cannot be produced without this data | Stop and report the
-  error |
+  | **Hard** | Output cannot be produced without this data | Try any retry or
+  fallback the workflow gives, then stop and report the error |
 
   | **Soft** | Output degrades but remains useful | Omit the section; note the
   omission |

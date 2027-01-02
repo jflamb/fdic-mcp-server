@@ -71,7 +71,7 @@ For Steps 3 and 4: both tools return at most 100 institutions, so set `limit: 10
 
 The peer comparison ranks partially rated banks last, so they are cut off first. The risk scan selects institutions the way Step 1 does, and names every partially rated one in `partially_rated_certs`, flagged or not. If that list is not empty, call both tools again with only those `certs`, up to 50 at a time, and use those results for these banks. Then tier them like any other bank. An unrated component puts a bank in Monitor at least.
 
-The universe is every institution that matches the Step 1 filters, including any beyond the roster's row limit. Every bank in `partially_rated_certs` matches them, so never drop one for being absent from the roster. Asset limits apply to current assets, even for a past report date, while the peer comparison can apply them to assets at the report date. Leave out an institution from the peer comparison only if it does not match the Step 1 filters. If the peer comparison matches no institutions but the risk scan does, do not stop: call the peer comparison again with `certs` instead of the filters, up to 50 at a time. Use the partially rated and flagged institutions, or the Step 1 roster if there are none.
+The universe is every institution that matches the Step 1 filters, including any beyond the roster's row limit. Every bank in `partially_rated_certs` matches them, so never drop one for being absent from the roster. Asset limits apply to current assets, even for a past report date, while the peer comparison can apply them to assets at the report date. Leave out an institution from the peer comparison only if it does not match the Step 1 filters. If the peer comparison matches no institutions but the risk scan does, do not stop: call the peer comparison again with `certs` instead of the filters, up to 50 at a time. Cover every institution from Step 1, paging with `offset` if the roster was cut off. If that also fails, stop.
 
 ### Step 3: Risk signals — `fdic_detect_risk_signals`, min_severity: warning
 ### Step 4: Peer health — `fdic_compare_peer_health`, sort_by: composite
@@ -185,7 +185,7 @@ Every tool in an extension's workflow must have an assigned tier:
 
 | Tier | Definition | On Failure |
 |---|---|---|
-| **Hard** | Output cannot be produced without this data | Stop and report the error |
+| **Hard** | Output cannot be produced without this data | Try any retry or fallback the workflow gives, then stop and report the error |
 | **Soft** | Output degrades but remains useful | Omit the section; note the omission |
 | **Context** | Enriches output; not load-bearing | Silently omit if unavailable |
 
