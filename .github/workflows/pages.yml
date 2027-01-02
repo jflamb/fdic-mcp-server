@@ -27,13 +27,54 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    name: Check release deploy trigger
+    if: >
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    outputs:
+      should_deploy: ${{ steps.release_check.outputs.should_deploy }}
+    steps:
+      - name: Check whether a GitHub Release targets the workflow commit
+        id: release_check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          TAG="$(gh api "repos/${REPO}/releases?per_page=10" --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // ""')"
+          if [ -z "$TAG" ]; then
+            echo "No published GitHub Release found; skipping workflow_run docs deploy."
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          ENCODED_TAG="$(jq -rn --arg tag "$TAG" '$tag | @uri')"
+          TAG_SHA="$(gh api "repos/${REPO}/commits/${ENCODED_TAG}" --jq '.sha')"
+          echo "Latest release tag: ${TAG} (${TAG_SHA})"
+          echo "Release workflow head SHA: ${HEAD_SHA}"
+
+          if [ "$TAG_SHA" = "$HEAD_SHA" ]; then
+            echo "Release ${TAG} points at ${HEAD_SHA}; rebuilding docs."
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No GitHub Release points at ${HEAD_SHA}; skipping redundant docs deploy."
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build docs
+    needs: check
     if: >
-      github.event_name != 'workflow_run' ||
+      !cancelled() &&
       (
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.head_branch == 'main'
+        github.event_name != 'workflow_run' ||
+        (
+          needs.check.result == 'success' &&
+          needs.check.outputs.should_deploy == 'true'
+        )
       )
     runs-on: ubuntu-latest
     env:
