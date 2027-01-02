@@ -94,7 +94,7 @@ export function classifyRiskSignals(
     C: "Capital", A: "Asset Quality", E: "Earnings", L: "Liquidity", S: "Sensitivity",
   };
   for (const comp of components) {
-    if (comp.rating >= 4) {
+    if (comp.rating !== null && comp.rating >= 4) {
       signals.push({
         severity: "warning",
         category: componentCategoryMap[comp.component],
@@ -134,14 +134,14 @@ interface InstitutionRiskResult {
   city: string | null;
   state: string | null;
   total_assets: number | null;
-  composite_rating: number;
+  composite_rating: number | null;
   composite_label: string;
   signals: RiskSignalV2[];
   critical_count: number;
   warning_count: number;
   legacy_signals: RiskSignal[];
   proxy_summary?: {
-    overall: { score: number; band: string };
+    overall: { score: number | null; band: string; unrated_components: string[] };
     capital_classification: { category: string; label: string };
     data_quality: { report_date: string; staleness: string; gaps_count: number };
   };
@@ -430,7 +430,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
             results.sort((a, b) => {
               if (a.critical_count !== b.critical_count) return b.critical_count - a.critical_count;
               if (a.warning_count !== b.warning_count) return b.warning_count - a.warning_count;
-              return b.composite_rating - a.composite_rating;
+              return (b.composite_rating ?? 0) - (a.composite_rating ?? 0);
             });
 
             const returned = results.slice(0, params.limit);
@@ -452,7 +452,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
               const location = [r.city, r.state].filter(Boolean).join(", ");
               const assetStr = r.total_assets !== null ? `$${Math.round(r.total_assets).toLocaleString()}k` : "n/a";
               parts.push(`${i + 1}. ${r.name} (${location}) CERT ${r.cert} | Assets: ${assetStr}`);
-              parts.push(`   Composite: ${formatRating(r.composite_rating as Rating)} | Critical: ${r.critical_count} | Warnings: ${r.warning_count}`);
+              parts.push(`   Composite: ${formatRating(r.composite_rating as Rating | null)}${(r.proxy_summary?.overall.unrated_components.length ?? 0) > 0 ? " (partial)" : ""} | Critical: ${r.critical_count} | Warnings: ${r.warning_count}`);
               for (const s of r.signals) {
                 const icon = s.severity === "critical" ? "🔴" : s.severity === "warning" ? "🟡" : "🔵";
                 parts.push(`   ${icon} [${s.severity}] ${s.message}`);

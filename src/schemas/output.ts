@@ -155,25 +155,27 @@ const PeerHealthInstitutionSchema = z.object({
   city: z.string().nullable(),
   state: z.string().nullable(),
   total_assets: z.number().nullable(),
-  proxy_score: z.number(),
+  proxy_score: z.number().nullable(),
   proxy_band: z.string(),
-  composite_rating: z.number(),
+  unrated_components: z.array(z.string()),
+  composite_rating: z.number().nullable(),
   composite_label: z.string(),
-  component_ratings: z.record(z.string(), z.number()),
+  component_ratings: z.record(z.string(), z.number().nullable()),
   flags: z.array(z.string()),
 });
 
 const PeerHealthProxySummarySchema = z.object({
   model: z.literal("public_camels_proxy_v1"),
   official_status: z.literal("public off-site proxy, not official CAMELS"),
-  score: z.number(),
+  score: z.number().nullable(),
   band: z.string(),
+  unrated_components: z.array(z.string()),
   components: z.array(
     z.object({
       name: z.string(),
       label: z.string(),
-      score: z.number(),
-      legacy_rating: z.number(),
+      score: z.number().nullable(),
+      legacy_rating: z.number().nullable(),
       legacy_label: z.string(),
       flags: z.array(z.string()),
     }),

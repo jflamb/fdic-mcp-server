@@ -3400,6 +3400,51 @@ describe("HTTP MCP server", () => {
     ]);
   });
 
+  it("ranks a partially rated bank last in a peer comparison and returns null ratings", async () => {
+    const shared = {
+      REPDTE: "20241231", DEP: 800_000, COREDEP: 700_000, BRO: 0, SC: 150_000, CHBALR: 10,
+      ROE: 14, NIMY: 4, LNLSDEPR: 70, NCLNLSR: 0.2, NTLNLSR: 0.05, NPERFV: 0.1, LNRESNCR: 250,
+    };
+    const fullBank = {
+      ...shared, CERT: 100, ASSET: 1_000_000, ROA: 0.6, EEFFR: 72, RWAJ: 600_000,
+      RBC1AAJ: 9, IDT1CER: 12, IDT1RWAJR: 12, RBCRWAJ: 13, EQV: 9,
+    };
+    const branch = { ...shared, CERT: 200, ASSET: 1_000_000, ROA: 1.5, EEFFR: 45, RWAJ: null, RBC1AAJ: 0 };
+    const reply = (rows: object[]) => ({
+      data: { data: rows.map((data) => ({ data })), meta: { total: rows.length } },
+    });
+    getMock
+      .mockResolvedValueOnce(reply([branch, fullBank]))
+      .mockResolvedValueOnce(reply([
+        { CERT: 100, NAME: "Full Bank", CITY: "Raleigh", STALP: "NC" },
+        { CERT: 200, NAME: "Foreign Branch", CITY: "New York", STALP: "NY" },
+      ]));
+
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 108,
+      method: "tools/call",
+      params: {
+        name: "fdic_compare_peer_health",
+        arguments: { certs: [100, 200], repdte: "20241231" },
+      },
+    });
+
+    expect(response.status).toBe(200);
+    const { structuredContent, content } = response.body.result;
+    const [first, last] = structuredContent.institutions;
+    expect(first).toMatchObject({ cert: 100, unrated_components: [] });
+    expect(last).toMatchObject({
+      cert: 200,
+      proxy_band: "satisfactory",
+      unrated_components: ["capital"],
+      component_ratings: { C: null },
+    });
+    expect(last.proxy_score).toBeGreaterThan(first.proxy_score);
+    expect(content[0].text).toContain("partial: not enough data to rate capital");
+    expect(content[0].text).toContain("C:n/a");
+  });
+
   it("returns flat peer-health metrics and explicit institution name sources", async () => {
     const financial = (
       cert: number,

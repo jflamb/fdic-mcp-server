@@ -82,6 +82,12 @@ const RATING_LABELS: Record<Rating, string> = {
   5: "Unsatisfactory",
 };
 
+export const NOT_RATED = "Not rated";
+
+function ratingLabel(rating: Rating | null): string {
+  return rating === null ? NOT_RATED : RATING_LABELS[rating];
+}
+
 export const CAMELS_FIELDS = [
   "CERT", "REPDTE", "ASSET",
   "EQTOT", "EQV", "RBC1AAJ", "IDT1RWAJR", "RBC1RWAJ", "RWAJ",
@@ -163,8 +169,10 @@ export function computeCamelsMetrics(
   };
 }
 
-export function scoreMetric(value: number | null, rule: ScoringRule): Rating {
-  if (value === null) return 3;
+export function scoreMetric(value: number, rule: ScoringRule): Rating;
+export function scoreMetric(value: number | null, rule: ScoringRule): Rating | null;
+export function scoreMetric(value: number | null, rule: ScoringRule): Rating | null {
+  if (value === null) return null;
   const [t1, t2, t3, t4] = rule.thresholds;
   if (rule.higher_is_better) {
     if (value >= t1) return 1;
@@ -184,7 +192,8 @@ export interface MetricScore {
   name: string;
   label: string;
   value: number | null;
-  rating: Rating;
+  /** Null when the bank did not report the value. */
+  rating: Rating | null;
   rating_label: string;
   unit: string;
   peer_percentile?: number;
@@ -192,7 +201,8 @@ export interface MetricScore {
 
 export interface ComponentScore {
   component: "C" | "A" | "E" | "L" | "S";
-  rating: Rating;
+  /** Null when none of the component's metrics were reported. */
+  rating: Rating | null;
   label: string;
   metrics: MetricScore[];
   flags: string[];
@@ -218,24 +228,23 @@ export function scoreComponent(
       label: rule.label,
       value,
       rating,
-      rating_label: value !== null ? RATING_LABELS[rating] : "Not rated",
+      rating_label: ratingLabel(rating),
       unit: rule.unit,
     });
 
-    if (value !== null) {
-      weightedSum += rating * rule.weight;
-      totalWeight += rule.weight;
-    }
+    if (value === null || rating === null) continue;
 
-    if (rating >= 4 && value !== null) {
+    weightedSum += rating * rule.weight;
+    totalWeight += rule.weight;
+
+    if (rating >= 4) {
       flags.push(`${rule.label} at ${value.toFixed(2)}${rule.unit} rated ${RATING_LABELS[rating]}`);
     }
   }
 
-  const raw = totalWeight > 0 ? weightedSum / totalWeight : 3;
-  const rating = Math.round(raw) as Rating;
+  const rating = totalWeight > 0 ? (Math.round(weightedSum / totalWeight) as Rating) : null;
 
-  return { component, rating, label: RATING_LABELS[rating], metrics: scored, flags };
+  return { component, rating, label: ratingLabel(rating), metrics: scored, flags };
 }
 
 const COMPONENT_WEIGHTS: Record<string, number> = {
@@ -243,23 +252,46 @@ const COMPONENT_WEIGHTS: Record<string, number> = {
 };
 
 export interface CompositeResult {
-  rating: Rating;
+  /** Null when no component could be rated. */
+  rating: Rating | null;
   label: string;
+  /** Components left out of the rating for lack of data. Non-empty means the rating is partial. */
+  unrated_components: string[];
   components: ComponentScore[];
   flags: string[];
 }
 
 export function compositeScore(components: ComponentScore[]): CompositeResult {
   let sum = 0;
+  let totalWeight = 0;
+  const unrated: string[] = [];
   const allFlags: string[] = [];
 
   for (const c of components) {
-    sum += c.rating * (COMPONENT_WEIGHTS[c.component] ?? 0);
     allFlags.push(...c.flags);
+    if (c.rating === null) {
+      unrated.push(c.component);
+      continue;
+    }
+    const weight = COMPONENT_WEIGHTS[c.component] ?? 0;
+    sum += c.rating * weight;
+    totalWeight += weight;
   }
 
-  const rating = Math.round(sum) as Rating;
-  return { rating, label: RATING_LABELS[rating], components, flags: allFlags };
+  let rating: Rating | null = null;
+  if (unrated.length === 0) {
+    rating = Math.round(sum) as Rating;
+  } else if (totalWeight > 0) {
+    // A bank cannot be called Strong on partial data.
+    rating = Math.max(2, Math.round(sum / totalWeight)) as Rating;
+  }
+  return {
+    rating,
+    label: ratingLabel(rating),
+    unrated_components: unrated,
+    components,
+    flags: allFlags,
+  };
 }
 
 export interface TrendAnalysis {
@@ -335,6 +367,6 @@ export function isStale(repdte: string): boolean {
   return daysSince > 120;
 }
 
-export function formatRating(rating: Rating): string {
-  return `${rating} - ${RATING_LABELS[rating]}`;
+export function formatRating(rating: Rating | null): string {
+  return rating === null ? NOT_RATED : `${rating} - ${RATING_LABELS[rating]}`;
 }

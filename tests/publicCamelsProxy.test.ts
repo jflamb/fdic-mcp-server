@@ -177,7 +177,7 @@ describe("assembleProxyAssessment", () => {
       },
       repdte: "20241231",
     });
-    const capitalContribution = result.component_assessment.capital.score * 0.30;
+    const capitalContribution = result.component_assessment.capital.score! * 0.30;
     expect(capitalContribution).toBeCloseTo(1.2, 1);
   });
 

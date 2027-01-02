@@ -1197,10 +1197,19 @@
                     "const": "public off-site proxy, not official CAMELS"
                   },
                   "score": {
-                    "type": "number"
+                    "type": [
+                      "number",
+                      "null"
+                    ]
                   },
                   "band": {
                     "type": "string"
+                  },
+                  "unrated_components": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   },
                   "components": {
                     "type": "array",
@@ -1214,10 +1223,16 @@
                           "type": "string"
                         },
                         "score": {
-                          "type": "number"
+                          "type": [
+                            "number",
+                            "null"
+                          ]
                         },
                         "legacy_rating": {
-                          "type": "number"
+                          "type": [
+                            "number",
+                            "null"
+                          ]
                         },
                         "legacy_label": {
                           "type": "string"
@@ -1355,6 +1370,7 @@
                   "official_status",
                   "score",
                   "band",
+                  "unrated_components",
                   "components",
                   "capital_classification",
                   "management_overlay",
@@ -1519,13 +1535,25 @@
                   ]
                 },
                 "proxy_score": {
-                  "type": "number"
+                  "type": [
+                    "number",
+                    "null"
+                  ]
                 },
                 "proxy_band": {
                   "type": "string"
                 },
+                "unrated_components": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "composite_rating": {
-                  "type": "number"
+                  "type": [
+                    "number",
+                    "null"
+                  ]
                 },
                 "composite_label": {
                   "type": "string"
@@ -1536,7 +1564,10 @@
                     "type": "string"
                   },
                   "additionalProperties": {
-                    "type": "number"
+                    "type": [
+                      "number",
+                      "null"
+                    ]
                   }
                 },
                 "flags": {
@@ -1555,6 +1586,7 @@
                 "total_assets",
                 "proxy_score",
                 "proxy_band",
+                "unrated_components",
                 "composite_rating",
                 "composite_label",
                 "component_ratings",
