@@ -8,13 +8,15 @@ const { getMock, createMock } = vi.hoisted(() => ({
 vi.mock("axios", () => {
   class MockAxiosError extends Error {
     response?: { status?: number; data?: { message?: string } };
+    code?: string;
 
     constructor(
       message: string,
-      response?: { status?: number; data?: { message?: string } },
+      codeOrResponse?: string | { status?: number; data?: { message?: string } },
     ) {
       super(message);
-      this.response = response;
+      if (typeof codeOrResponse === "string") this.code = codeOrResponse;
+      else this.response = codeOrResponse;
     }
   }
 
@@ -446,14 +448,21 @@ describe("fdicClient", () => {
     }
   });
 
-  it("finishes retrying within 35 seconds, including the last attempt", async () => {
+  it("cuts off a retry 35 seconds after the first attempt, even if its response has started", async () => {
     vi.useFakeTimers();
     try {
       const startedAt = Date.now();
-      getMock.mockImplementation(async (_url: string, config: { timeout: number }) => {
-        await new Promise((resolve) => setTimeout(resolve, config.timeout));
-        throw failure({ code: "ECONNABORTED" });
-      });
+      getMock
+        .mockImplementationOnce(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 30_000));
+          throw failure({ code: "ECONNABORTED" });
+        })
+        // A response that trickles in forever, so Axios's own timeout never fires.
+        .mockImplementationOnce((_url: string, { signal }: { signal: AbortSignal }) =>
+          new Promise((_, reject) => {
+            signal.addEventListener("abort", () => reject(new Error("canceled")));
+          }),
+        );
       const assertion = expect(queryEndpoint("institutions", {})).rejects.toThrow("timed out");
       await vi.runAllTimersAsync();
       await assertion;
@@ -464,21 +473,24 @@ describe("fdicClient", () => {
     }
   });
 
-  it("keeps a timeout on a retry that starts late", async () => {
+  it("reports a cancellation during a retry as canceled, not timed out", async () => {
     vi.useFakeTimers();
     try {
+      const controller = new AbortController();
       getMock
-        .mockImplementationOnce(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 34_000));
-          throw failure({ status: 503 });
-        })
-        .mockResolvedValueOnce(ok);
-      const pending = queryEndpoint("institutions", {});
-      await vi.advanceTimersByTimeAsync(34_000);
-      vi.setSystemTime(Date.now() + 1_000);
-      await vi.runAllTimersAsync();
-      await pending;
-      expect(getMock.mock.calls[1][1].timeout).toBe(1);
+        .mockRejectedValueOnce(failure({ status: 503 }))
+        .mockImplementationOnce((_url: string, { signal }: { signal: AbortSignal }) =>
+          new Promise((_, reject) => {
+            signal.addEventListener("abort", () => reject(new Error("canceled")));
+          }),
+        );
+      const assertion = expect(
+        queryEndpoint("institutions", {}, { signal: controller.signal }),
+      ).rejects.toThrow("FDIC API request was canceled.");
+      await vi.advanceTimersByTimeAsync(1_000);
+      controller.abort();
+      await assertion;
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
     }

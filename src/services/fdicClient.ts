@@ -4,13 +4,12 @@ import {
   FDIC_API_BASE_URL,
   VERSION,
 } from "../constants.js";
+import { createRequestAbortScope } from "../tools/shared/abortSignal.js";
 import { validateEndpointQueryParams } from "./fdicSchema.js";
-
-const REQUEST_TIMEOUT_MS = 30_000;
 
 const apiClient = axios.create({
   baseURL: FDIC_API_BASE_URL,
-  timeout: REQUEST_TIMEOUT_MS,
+  timeout: 30_000,
   headers: {
     Accept: "application/json",
     "User-Agent": `fdic-mcp-server/${VERSION}`,
@@ -225,14 +224,19 @@ function awaitWithSignal<T>(
 async function getWithRetry(url: string, config: AxiosRequestConfig, signal?: AbortSignal) {
   const deadline = Date.now() + RETRY_WINDOW_MS;
   for (let attempt = 0; ; attempt++) {
+    // The Axios timeout stops counting once a response starts, so retries get a hard limit too.
+    const retryScope = attempt > 0
+      ? createRequestAbortScope(signal, deadline - Date.now())
+      : undefined;
     try {
-      // At least 1, because Axios reads 0 as no timeout.
-      const timeout = Math.max(1, Math.min(REQUEST_TIMEOUT_MS, deadline - Date.now()));
-      return await apiClient.get(url, { ...config, timeout, signal });
+      return await apiClient.get(url, { ...config, signal: retryScope?.signal ?? signal });
     } catch (err) {
+      if (retryScope?.timedOut()) throw new AxiosError("Retry ran out of time", "ECONNABORTED");
       const delay = signal?.aborted ? null : getRetryDelayMs(err, attempt);
       if (delay === null || Date.now() + delay >= deadline) throw err;
       await sleep(delay, signal);
+    } finally {
+      retryScope?.cleanup();
     }
   }
 }

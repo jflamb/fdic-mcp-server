@@ -1249,11 +1249,9 @@ describe("HTTP MCP server", () => {
   });
 
   it("returns fetchable branch search results", async () => {
-    getMock
-      .mockResolvedValueOnce({
-        data: { data: [], meta: { total: 0 } },
-      })
-      .mockResolvedValueOnce({
+    getMock.mockImplementation(async (url: string) => url !== "/locations"
+      ? { data: { data: [], meta: { total: 0 } } }
+      : {
         data: {
           data: [
             {
@@ -1293,6 +1291,25 @@ describe("HTTP MCP server", () => {
         url: "https://jflamb.github.io/fdic-mcp-server/tool-reference/#fdic_search_locations",
       },
     ]);
+  });
+
+  it("finds a failed bank by certificate number", async () => {
+    getMock.mockImplementation(async (url: string) => {
+      const rows = url === "/failures"
+        ? [{ CERT: 24735, NAME: "SILICON VALLEY BANK", CITYST: "SANTA CLARA, CA", FAILDATE: "3/10/2023" }]
+        : [];
+      return { data: { data: rows.map((data) => ({ data })), meta: { total: rows.length } } };
+    });
+    const call = async (name: string, args: object) => {
+      const response = await mcpPost({
+        jsonrpc: "2.0", id: 107, method: "tools/call", params: { name, arguments: args },
+      });
+      return JSON.parse(response.body.result.content[0].text);
+    };
+    expect((await call("search", { query: "failure 24735" })).results).toMatchObject([
+      { id: "failure:24735", title: "SILICON VALLEY BANK failed 3/10/2023" },
+    ]);
+    expect((await call("fetch", { id: "failure:24735" })).text).toContain("SANTA CLARA, CA");
   });
 
   it("does not repeat a branch search that found nothing", async () => {

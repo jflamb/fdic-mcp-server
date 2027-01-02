@@ -245,7 +245,7 @@ async function searchFailures(
     ENDPOINTS.FAILURES,
     {
       filters,
-      fields: "CERT,NAME,CITY,STALP,FAILDATE,RESTYPE",
+      fields: "CERT,NAME,FAILDATE",
       limit: 2,
       sort_by: "FAILDATE",
       sort_order: "DESC",
@@ -384,8 +384,7 @@ async function fetchFailure(
     text: recordText(record, [
       "CERT",
       "NAME",
-      "CITY",
-      "STALP",
+      "CITYST",
       "FAILDATE",
       "RESTYPE",
       "QBFASSET",
