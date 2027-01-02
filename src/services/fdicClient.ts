@@ -174,7 +174,10 @@ function isNetworkFailure(err: AxiosError): boolean {
  */
 function describeTunnelFailure(err: AxiosError): string {
   const status = (err.cause as { statusCode?: number } | undefined)?.statusCode;
-  const temporary = RETRYABLE_STATUSES.has(status ?? 0) || err.message.includes("ended unexpectedly");
+  // Without a status, the message is Node's own, not the proxy's.
+  const temporary = status === undefined
+    ? err.message.includes("ended unexpectedly")
+    : RETRYABLE_STATUSES.has(status);
   const outcome = temporary ? "could not be reached" : "request failed";
   return `FDIC API ${outcome}: the proxy did not open a connection${status ? ` (HTTP ${status})` : ""}.`;
 }
@@ -325,6 +328,9 @@ export async function queryEndpoint(
         const status = err.response?.status;
         const detail =
           (err.response?.data as { message?: string })?.message ?? err.message;
+        if (err.code === "ERR_PROXY_TUNNEL") {
+          throw new Error(describeTunnelFailure(err));
+        }
         if (err.message.includes("maxContentLength size of")) {
           throw new Error(
             "FDIC API response exceeded the configured response-size limit before parsing. Narrow your filters, request fewer fields, or lower the result size and try again.",
@@ -342,8 +348,6 @@ export async function queryEndpoint(
           throw new Error(
             "FDIC API server error. The service may be temporarily unavailable. Try again later.",
           );
-        } else if (err.code === "ERR_PROXY_TUNNEL") {
-          throw new Error(describeTunnelFailure(err));
         } else if (isTimeout(err)) {
           throw new Error("FDIC API request timed out. Try again later.");
         } else if (isNetworkFailure(err)) {
