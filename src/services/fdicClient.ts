@@ -155,7 +155,6 @@ const NETWORK_ERROR_CODES = new Set([
   "ENOTFOUND",
   "EPIPE",
   "ERR_NETWORK",
-  "ERR_PROXY_TUNNEL", // Node's built-in proxy support was refused a tunnel
 ]);
 
 function isTimeout(err: AxiosError): boolean {
@@ -165,6 +164,10 @@ function isTimeout(err: AxiosError): boolean {
 function isNetworkFailure(err: AxiosError): boolean {
   // With a 200 response, the connection dropped partway through the body.
   if (err.response && err.response.status !== 200) return false;
+  // Node's built-in proxy support was refused a tunnel. Wrong credentials (407) stay wrong.
+  if (err.code === "ERR_PROXY_TUNNEL") {
+    return RETRYABLE_STATUSES.has((err.cause as { statusCode?: number } | undefined)?.statusCode ?? 0);
+  }
   return NETWORK_ERROR_CODES.has(err.code ?? "") || err.message === "stream has been aborted";
 }
 

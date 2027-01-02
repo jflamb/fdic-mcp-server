@@ -366,7 +366,7 @@ describe("fdicClient", () => {
   }
 
   const ok = { data: { data: [{ data: { CERT: 1 } }], meta: { total: 1 } } };
-  const failure = (fields: { code?: string; status?: number; retryAfter?: string }) =>
+  const failure = (fields: { code?: string; tunnelStatus?: number; status?: number; retryAfter?: string }) =>
     Object.assign(
       createMockAxiosError(
         "upstream failure",
@@ -374,7 +374,7 @@ describe("fdicClient", () => {
           ? { status: fields.status, headers: { "retry-after": fields.retryAfter } } as { status: number }
           : undefined,
       ),
-      { code: fields.code },
+      { code: fields.code, cause: { statusCode: fields.tunnelStatus } },
     );
 
   it.each([
@@ -382,7 +382,7 @@ describe("fdicClient", () => {
     { status: 500 },
     { status: 503 },
     { code: "ECONNRESET" },
-    { code: "ERR_PROXY_TUNNEL" },
+    { code: "ERR_PROXY_TUNNEL", tunnelStatus: 503 },
     { code: "ECONNABORTED" },
   ])("retries a temporary failure and returns the result: %o", async (fields) => {
     vi.useFakeTimers();
@@ -403,6 +403,7 @@ describe("fdicClient", () => {
     { fields: { code: "ECONNABORTED" }, calls: 3, message: "FDIC API request timed out" },
     { fields: { code: "CERT_HAS_EXPIRED" }, calls: 1, message: "FDIC API request failed" },
     { fields: { status: 429, retryAfter: "60" }, calls: 1, message: "FDIC API rate limit exceeded" },
+    { fields: { code: "ERR_PROXY_TUNNEL", tunnelStatus: 407 }, calls: 1, message: "FDIC API request failed" },
     { fields: { status: 501 }, calls: 1, message: "FDIC API error (HTTP 501)" },
     { fields: { status: 404 }, calls: 1, message: "FDIC API error (HTTP 404)" },
   ])("stops after $calls attempt(s) for $fields", async ({ fields, calls, message }) => {
