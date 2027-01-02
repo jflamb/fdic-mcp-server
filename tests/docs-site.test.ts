@@ -297,8 +297,8 @@ describe("docs site review v2 follow-up", () => {
 
     // The server rejects tunneled hostnames unless ALLOWED_HOSTS names them.
     for (const doc of [clients, readRepoFile("docs/troubleshooting.md")]) {
-      for (const line of doc.split("\n").filter((value) => value.includes("TRANSPORT=http PORT="))) {
-        expect(line).toContain("ALLOWED_HOSTS=");
+      for (const line of doc.split("\n").filter((value) => value.includes("TRANSPORT=http"))) {
+        expect(line).toMatch(/ALLOWED_HOSTS="<your-/);
       }
     }
   });

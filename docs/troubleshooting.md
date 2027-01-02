@@ -24,7 +24,7 @@ Before debugging a client-specific issue, verify:
 
 ### Why does ChatGPT not connect to my local binary?
 
-ChatGPT Developer Mode expects a remotely reachable MCP server over Streamable HTTP (`POST /mcp`). Legacy HTTP+SSE is deprecated in MCP `2026-07-28` and is not supported by this server. A local stdio command such as `/opt/homebrew/bin/fdic-mcp-server` is not enough by itself.
+ChatGPT expects a remotely reachable MCP server over Streamable HTTP (`POST /mcp`). Legacy HTTP+SSE is deprecated in MCP `2026-07-28` and is not supported by this server. A local stdio command such as `/opt/homebrew/bin/fdic-mcp-server` is not enough by itself.
 
 The project-operated public endpoint is retired. Supply your own reachable HTTPS endpoint, or choose a client that can run the local stdio server.
 
@@ -104,7 +104,7 @@ Check:
 
 ### ChatGPT shows stale tools or an old widget
 
-ChatGPT can cache tool descriptors and widget resources during Developer Mode testing.
+ChatGPT can cache tool descriptors and widget resources during testing.
 
 Check:
 

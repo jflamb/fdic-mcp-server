@@ -20,7 +20,7 @@ Examiner Support guides an experienced bank examiner or financial analyst throug
 | Claude Code with the [plugin]({{ '/clients/#claude-code' | relative_url }}) | `/fdic-examiner-overlay` |
 | Any other MCP client | Describe the report you want, or ask for the [tools listed below](#under-the-hood) |
 
-The step-by-step inputs, confirmation step, and scoring worksheet described on this page are part of the `/fdic-examiner-overlay` version. The MCP prompt takes your notes all at once and blends them with the baseline.
+The rest of this page describes the `/fdic-examiner-overlay` version. The MCP prompt is shorter: it takes fewer inputs and may call different tools. It takes your notes all at once and skips the confirmation step and scoring worksheet.
 
 ## When to Use It
 

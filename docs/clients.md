@@ -218,7 +218,7 @@ Notes:
 - Compressed HTTP request bodies (`Content-Encoding` other than `identity`) are rejected with HTTP `415` (`inflate: false`).
 - `server/discover` advertises `capabilities.extensions["io.modelcontextprotocol/ui"]` when the deep-dive widget profile is active and emits SEP-2549 public cache hints (`ttlMs: 300000`, `cacheScope: "public"`) on discovery, list, and resource-read results.
 - Client disconnects and request cancellations propagate via `AbortSignal` to in-flight FDIC and FRED calls.
-- ChatGPT Developer Mode availability depends on plan and workspace settings.
+- Custom MCP server availability in ChatGPT depends on plan and workspace settings.
 - For Business and Enterprise/Edu workspaces, admins may need to allow custom apps first.
 - The `search` and `fetch` tools are enabled by default (profile `all`, `chatgpt`, or `chatgpt-canonical`) for ChatGPT-compatible retrieval, including institution, failure, branch, and schema results. Other clients can set `FDIC_MCP_PROFILE` with `chatgpt-aliases` (as the plugin does) to expose namespaced `fdic_search` and `fdic_fetch` aliases without un-prefixed `search`/`fetch`.
 

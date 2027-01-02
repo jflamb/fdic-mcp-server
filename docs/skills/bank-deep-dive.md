@@ -20,6 +20,8 @@ Bank Deep Dive produces a comprehensive single-institution report by combining n
 | Claude Code with the [plugin]({{ '/clients/#claude-code' | relative_url }}) | `/fdic-bank-deep-dive` |
 | Any other MCP client | Describe the report you want, or ask for the [tools listed below](#under-the-hood) |
 
+The rest of this page describes the `/fdic-bank-deep-dive` version. The MCP prompt is shorter: it takes fewer inputs and may call different tools. For an inactive bank, give the prompt a report date; it doesn't find the last reported quarter for you.
+
 ## When to Use It
 
 - You want a full-picture assessment of one institution without constructing a multi-step prompt.
@@ -82,7 +84,7 @@ At the end, the workflow offers to save the report to a file.
 - **Publication lag**: FDIC data becomes available approximately 90 days after the quarter-end date. The workflow warns if the effective report date is more than 120 days old.
 - **Inactive institutions**: The workflow automatically detects inactive status and scopes the analysis to the institution's last reported quarter. SOD data may not be available for institutions that ceased reporting before the most recent June 30.
 - **Proxy, not regulatory**: Health assessments are public-data analytical proxies, not official CAMELS ratings. Management (M) is inferred from patterns, not from examination findings. Sensitivity (S) uses proxy metrics (NIM trend, securities concentration).
-- **Peer group size**: If fewer than 10 peers match the auto-derived criteria, the workflow widens the asset band and notes the expanded peer set.
+- **Peer group size**: If fewer than 10 peers match the auto-derived criteria, the report says the peer comparison is limited.
 
 ## Under the Hood
 

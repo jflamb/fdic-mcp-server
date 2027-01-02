@@ -20,6 +20,8 @@ Portfolio Surveillance screens a defined universe of institutions, ranks them by
 | Claude Code with the [plugin]({{ '/clients/#claude-code' | relative_url }}) | `/fdic-portfolio-surveillance` |
 | Any other MCP client | Describe the report you want, or ask for the [tools listed below](#under-the-hood) |
 
+The rest of this page describes the `/fdic-portfolio-surveillance` version. The MCP prompt is shorter: it takes fewer inputs and may call different tools.
+
 ## When to Use It
 
 - You want to screen a group of banks (state, asset tier, or specific CERTs) for emerging concerns.
