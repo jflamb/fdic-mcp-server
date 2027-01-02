@@ -8,17 +8,17 @@ import { computeUbprRatios } from "../src/tools/shared/ubprRatios.js";
 // Capital fields as BankFind returned them for the dates shown.
 const JPMORGAN = {
   CERT: 628, REPDTE: "20260930", CBLRIND: 0, RBC1AAJ: 7.240808284226899,
-  IDT1CER: 14.18537816629287, RBCT1CER: 14.19, IDT1RWAJR: 14.185521737666734,
+  IDT1CER: 14.18537816629287, RBCT1C: 296411000, IDT1RWAJR: 14.185521737666734,
   RBCRWAJ: 15.367640572951528, RBCT1J: 296414000, RWAJ: 2089553035, EQV: 7.942809795644214,
 };
 const CBLR_BANK = {
   CERT: 58396, REPDTE: "20260930", CBLRIND: 1, RBC1AAJ: 10.2018486809853,
-  IDT1CER: 0, RBCT1CER: null, IDT1RWAJR: 0, RBCRWAJ: 0, RBCT1J: 57436, RWAJ: 0,
+  IDT1CER: 0, RBCT1C: 57436, IDT1RWAJR: 0, RBC1RWAJ: null, RBCRWAJ: 0, RBCT1J: 57436, RWAJ: 0,
   EQV: 9.53916125285616,
 };
 const TRUST_BANK = {
   CERT: 90544, REPDTE: "20260930", CBLRIND: 0, RBC1AAJ: 13.836788142605316,
-  IDT1CER: 0, RBCT1CER: 67.59, IDT1RWAJR: 0, RBCRWAJ: 80.07709962824288,
+  IDT1CER: 0, RBCT1C: 811553, IDT1RWAJR: 0, RBC1RWAJ: 80.07709962824288, RBCRWAJ: 80.07709962824288,
   RBCT1J: 961553, RWAJ: 1200784, EQV: 17.982913539481302,
 };
 const WEAK_BANK = {
@@ -62,14 +62,33 @@ describe("capital ratios", () => {
 
   it("does not presume a CBLR bank at or below 7% is well capitalized", () => {
     expect(assess({ ...CBLR_BANK, RBC1AAJ: 7.0 }).capital_classification.category)
-      .toBe("adequately_capitalized");
+      .toBe("indeterminate");
     expect(assess({ ...CBLR_BANK, RBC1AAJ: 2.5 }).capital_classification.category)
       .toBe("significantly_undercapitalized");
   });
 
+  it("uses the CBLR floor in force at the report date", () => {
+    const at = (repdte: string, leverage: number) =>
+      assess({ ...CBLR_BANK, REPDTE: repdte, RBC1AAJ: leverage }).capital_classification.category;
+    expect(at("20260930", 7.8)).toBe("well_capitalized");
+    expect(at("20250630", 7.8)).toBe("indeterminate");
+    expect(at("20211231", 7.8)).toBe("well_capitalized");
+    expect(at("20211231", 7.12)).toBe("indeterminate");
+    expect(at("20200630", 7.12)).toBe("well_capitalized");
+  });
+
+  it("reads a CET1 amount of 0 against real risk-weighted assets as 0%", () => {
+    const result = assess({
+      REPDTE: "20260930", RBC1AAJ: 6, IDT1CER: 0, RBCT1C: 0, RWAJ: 1000,
+      IDT1RWAJR: 9, RBCRWAJ: 11, EQV: 6,
+    });
+    expect(result.capital_classification.category).toBe("significantly_undercapitalized");
+    expect(result.capital_classification.binding_constraint).toBe("cet1");
+  });
+
   it("derives the ratios that trust banks leave at 0", () => {
     const ratios = extractCapitalRatios(TRUST_BANK);
-    expect(ratios.cet1.value).toBe(67.59);
+    expect(ratios.cet1.value).toBeCloseTo(67.59, 2);
     expect(ratios.tier1RiskBased.value).toBeCloseTo(80.08, 2);
     expect(assess(TRUST_BANK).capital_classification.category).toBe("well_capitalized");
   });
@@ -88,10 +107,13 @@ describe("capital ratios", () => {
     expect(result.component_assessment.capital.flags).toEqual([]);
   });
 
-  it("does not require CET1 before the measure existed in 2015", () => {
-    const pre2015 = { RBC1AAJ: 9, IDT1CER: 0, IDT1RWAJR: 12, RBCRWAJ: 13, EQV: 9 };
-    expect(assess({ ...pre2015, REPDTE: "20141231" }).capital_classification.category).toBe("well_capitalized");
-    expect(assess({ ...pre2015, REPDTE: "20150331" }).capital_classification.category).toBe("adequately_capitalized");
+  it("applies the pre-2015 measures and thresholds to earlier dates", () => {
+    const raw = { RBC1AAJ: 6, IDT1CER: 2.5, IDT1RWAJR: 7, RBCRWAJ: 11, EQV: 6 };
+    const before = assess({ ...raw, REPDTE: "20141231" }).capital_classification;
+    expect(before.category).toBe("well_capitalized");
+    expect(before.ratios_used.cet1).toBeNull();
+    expect(assess({ ...raw, REPDTE: "20150331" }).capital_classification.category)
+      .toBe("significantly_undercapitalized");
   });
 
   it("leaves CBLR banks out of aggregate risk-based ratios", () => {
@@ -101,5 +123,22 @@ describe("capital ratios", () => {
     ]);
     expect(totals.tier1_risk_based_ratio_pct).toBeCloseTo(10, 5);
     expect(totals.common_equity_tier1_ratio_pct).toBeCloseTo(9, 5);
+  });
+
+  it("reports no aggregate CET1 ratio before 2015", () => {
+    const totals = aggregateFinancialRecords([
+      { REPDTE: "20141231", RBCT1: 100, RBCT1C: 0, RWAJ: 1000, ASSET: 2000, RBC1AAJ: 5 },
+    ]);
+    expect(totals.common_equity_tier1_ratio_pct).toBeNull();
+    expect(totals.tier1_risk_based_ratio_pct).toBeCloseTo(10, 5);
+  });
+
+  it("leaves unreported values out of aggregate ratios", () => {
+    const totals = aggregateFinancialRecords([
+      { RBCT1: 100, RWAJ: 1000, ASSET: 2000, RBC1AAJ: 5 },
+      { RWAJ: 1000, ASSET: 2000, RBC1AAJ: 0 },
+    ]);
+    expect(totals.tier1_risk_based_ratio_pct).toBeCloseTo(10, 5);
+    expect(totals.leverage_ratio_pct).toBeCloseTo(5, 5);
   });
 });

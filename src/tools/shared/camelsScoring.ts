@@ -83,7 +83,7 @@ const RATING_LABELS: Record<Rating, string> = {
 
 export const CAMELS_FIELDS = [
   "CERT", "REPDTE", "ASSET",
-  "EQTOT", "EQV", "RBC1AAJ", "IDT1RWAJR", "RBCT1J", "RWAJ",
+  "EQTOT", "EQV", "RBC1AAJ", "IDT1RWAJR", "RBC1RWAJ",
   "NPERFV", "NCLNLSR", "NTLNLSR", "LNATRESR", "LNRESNCR", "ELNATRY",
   "ROA", "ROAPTX", "ROE", "NIMY", "EEFFR", "NETINC",
   "INTINC", "EINTEXP", "NONII", "NONIX",

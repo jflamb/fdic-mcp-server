@@ -3,16 +3,19 @@ import { asNumber } from "./queryUtils.js";
 // BankFind capital fields, verified against live data:
 //   RBC1AAJ   leverage ratio (PCA)
 //   IDT1CER   common equity tier 1 ratio (not leverage)
-//   IDT1RWAJR tier 1 risk-based ratio
+//   RBCT1C    common equity tier 1 capital in $ thousands
+//   IDT1RWAJR tier 1 risk-based ratio (0 for some trust banks)
+//   RBC1RWAJ  tier 1 risk-based ratio (PCA), which those trust banks do have
 //   RBCRWAJ   total risk-based ratio
-//   RBCT1J    tier 1 capital in $ thousands (not a ratio)
+//   RWAJ      risk-weighted assets in $ thousands (0 for CBLR banks)
+// RBCT1J, despite appearances, is a dollar amount and not a ratio.
 export const CAPITAL_RATIO_FIELDS = [
   "RBC1AAJ",
   "IDT1CER",
-  "RBCT1CER",
+  "RBCT1C",
   "IDT1RWAJR",
+  "RBC1RWAJ",
   "RBCRWAJ",
-  "RBCT1J",
   "RWAJ",
   "CBLRIND",
 ] as const;
@@ -24,6 +27,11 @@ export const CAPITAL_RATIO_FIELDS = [
 export function reportedRatio(value: unknown): number | null {
   const n = asNumber(value);
   return n === null || n === 0 || !Number.isFinite(n) ? null : n;
+}
+
+/** The CET1 measure and today's PCA thresholds took effect January 1, 2015. */
+export function cet1MeasureExists(repdte: unknown): boolean {
+  return repdte === undefined || repdte === null || String(repdte) >= "20150101";
 }
 
 export interface CapitalRatioValue {
@@ -56,15 +64,16 @@ function firstReported(
 export function extractCapitalRatios(
   raw: Record<string, unknown>,
 ): CapitalRatios {
-  let tier1RiskBased = firstReported(raw, "IDT1RWAJR");
-  if (tier1RiskBased.value === null) {
-    // Some trust banks have the amounts but a 0 in the ratio field.
-    const tier1 = asNumber(raw.RBCT1J);
+  let cet1: CapitalRatioValue = { value: null };
+  if (cet1MeasureExists(raw.REPDTE)) {
+    cet1 = firstReported(raw, "IDT1CER");
+    const amount = asNumber(raw.RBCT1C);
     const riskWeightedAssets = asNumber(raw.RWAJ);
-    if (tier1 !== null && riskWeightedAssets !== null && riskWeightedAssets > 0) {
-      tier1RiskBased = {
-        value: (tier1 / riskWeightedAssets) * 100,
-        formula: "RBCT1J / RWAJ * 100",
+    if (cet1.value === null && amount !== null && riskWeightedAssets !== null && riskWeightedAssets > 0) {
+      // With risk-weighted assets reported, an amount of 0 is a real 0.
+      cet1 = {
+        value: (amount / riskWeightedAssets) * 100,
+        formula: "RBCT1C / RWAJ * 100",
       };
     }
   }
@@ -84,8 +93,8 @@ export function extractCapitalRatios(
 
   return {
     leverage: firstReported(raw, "RBC1AAJ"),
-    cet1: firstReported(raw, "IDT1CER", "RBCT1CER"),
-    tier1RiskBased,
+    cet1,
+    tier1RiskBased: firstReported(raw, "IDT1RWAJR", "RBC1RWAJ"),
     totalRiskBased: firstReported(raw, "RBCRWAJ"),
     equityToAssets,
     usesCblr: asNumber(raw.CBLRIND) === 1,

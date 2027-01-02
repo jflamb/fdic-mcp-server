@@ -1,3 +1,5 @@
+import { cet1MeasureExists } from "./capitalRatios.js";
+
 export type CapitalCategory =
   | "well_capitalized"
   | "adequately_capitalized"
@@ -26,14 +28,26 @@ export const PCA_THRESHOLDS = {
   critically_undercapitalized_tangible_equity_pct: 2.0,
 } as const;
 
+/** Former 12 CFR 325.103, for report dates before 2015. CET1 did not exist. */
+export const PCA_THRESHOLDS_PRE_2015 = {
+  well_capitalized: { totalRiskBased: 10.0, tier1RiskBased: 6.0, cet1: 0, leverage: 5.0 },
+  adequately_capitalized: { totalRiskBased: 8.0, tier1RiskBased: 4.0, cet1: 0, leverage: 4.0 },
+  significantly_undercapitalized: { totalRiskBased: 6.0, tier1RiskBased: 3.0, cet1: 0, leverage: 3.0 },
+} as const;
+
 /**
  * 12 CFR 324.12: a bank that elected the community bank leverage ratio (CBLR)
- * counts as well capitalized above 8% leverage, and keeps that status for a
- * grace period down to (but not at) 7%. Public data does not show how long a
- * bank has been in its grace period. The floor was 7-8% in earlier periods;
- * 7% is used for all of them.
+ * counts as well capitalized while its leverage ratio is above the grace-period
+ * floor. Public data does not show how long a bank has been in its grace period,
+ * so the time limit is not applied.
  */
-export const CBLR_WELL_CAPITALIZED_FLOOR_PCT = 7.0;
+export function cblrFloorPct(repdte?: string): number {
+  if (repdte === undefined || repdte >= "20260701") return 7.0;
+  if (repdte >= "20220101") return 8.0;
+  if (repdte >= "20210101") return 7.5;
+  if (repdte >= "20200401") return 7.0;
+  return 8.0;
+}
 
 const CATEGORY_LABELS: Record<CapitalCategory, string> = {
   well_capitalized: "Well Capitalized",
@@ -52,8 +66,8 @@ interface RatioInput {
   tangibleEquityToAssetsPct?: number | null;
   /** Bank elected the community bank leverage ratio framework. */
   usesCblr?: boolean;
-  /** False before 2015, when the CET1 measure did not exist. Defaults to true. */
-  cet1Required?: boolean;
+  /** Report date (YYYYMMDD); selects the rules in force. Defaults to current rules. */
+  repdte?: string;
 }
 
 interface RatioEntry {
@@ -63,6 +77,8 @@ interface RatioEntry {
 }
 
 export function classifyCapital(ratios: RatioInput): CapitalClassification {
+  const hasCet1Measure = cet1MeasureExists(ratios.repdte);
+  const thresholds = hasCet1Measure ? PCA_THRESHOLDS : PCA_THRESHOLDS_PRE_2015;
   const entries: RatioEntry[] = [
     { name: "totalRiskBased", value: ratios.totalRiskBasedPct, key: "totalRiskBased" },
     { name: "tier1RiskBased", value: ratios.tier1RiskBasedPct, key: "tier1RiskBased" },
@@ -88,7 +104,8 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
     }
   }
 
-  const available = entries.filter((e) => e.value !== null);
+  const applicable = entries.filter((e) => e.key !== "cet1" || hasCet1Measure);
+  const available = applicable.filter((e) => e.value !== null);
 
   // Need at least 1 ratio to classify
   if (available.length < 1) {
@@ -111,7 +128,7 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
   if (
     ratios.usesCblr &&
     ratios.tier1LeveragePct !== null &&
-    ratios.tier1LeveragePct > CBLR_WELL_CAPITALIZED_FLOOR_PCT
+    ratios.tier1LeveragePct > cblrFloorPct(ratios.repdte)
   ) {
     return {
       category: "well_capitalized",
@@ -122,7 +139,7 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
   }
 
   // 2. Significantly undercapitalized: any ratio below sig-undercap thresholds
-  const sigThresholds = PCA_THRESHOLDS.significantly_undercapitalized;
+  const sigThresholds = thresholds.significantly_undercapitalized;
   for (const entry of available) {
     if (entry.value! < sigThresholds[entry.key]) {
       return {
@@ -136,7 +153,7 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
   }
 
   // 3. Undercapitalized: any ratio below adequately-capitalized thresholds
-  const adqThresholds = PCA_THRESHOLDS.adequately_capitalized;
+  const adqThresholds = thresholds.adequately_capitalized;
   for (const entry of available) {
     if (entry.value! < adqThresholds[entry.key]) {
       return {
@@ -150,10 +167,8 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
   }
 
   // 4. Well capitalized: every required ratio must be present and meet well-cap thresholds
-  const wellThresholds = PCA_THRESHOLDS.well_capitalized;
-  const allRequiredPresent = entries.every(
-    (e) => e.value !== null || (e.key === "cet1" && ratios.cet1Required === false),
-  );
+  const wellThresholds = thresholds.well_capitalized;
+  const allRequiredPresent = available.length === applicable.length;
   const allMeetWellCap = available.every((e) => e.value! >= wellThresholds[e.key]);
 
   if (allRequiredPresent && allMeetWellCap) {
@@ -163,6 +178,12 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
       ratios_used,
       dataGaps,
     };
+  }
+
+  // A CBLR bank at or below the floor owes the risk-based ratios; without them
+  // leverage alone cannot show that it is adequately capitalized.
+  if (ratios.usesCblr && !allRequiredPresent) {
+    return { category: "indeterminate", label: CATEGORY_LABELS.indeterminate, ratios_used, dataGaps };
   }
 
   // 5. Adequately capitalized: all above adequate but not all meeting well-cap

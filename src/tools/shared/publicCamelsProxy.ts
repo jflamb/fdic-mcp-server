@@ -11,7 +11,7 @@ import {
   type MetricProvenance,
   type MetricExtractionResult,
 } from "./metricNormalization.js";
-import { extractCapitalRatios, reportedRatio } from "./capitalRatios.js";
+import { extractCapitalRatios } from "./capitalRatios.js";
 import { classifyCapital, type CapitalClassification } from "./capitalClassification.js";
 import { analyzeTrendEnhanced, type EnhancedTrendResult } from "./trendEngine.js";
 import { assessManagementOverlay, type ManagementOverlay } from "./managementOverlay.js";
@@ -132,8 +132,6 @@ const PCA_TO_LEGACY_EQUIVALENT: Record<string, number> = {
   indeterminate: 3,
 };
 
-const CAPITAL_TREND_FIELDS = new Set(["RBC1AAJ", "EQV"]);
-
 const PROXY_TREND_METRICS = [
   { key: "tier1_leverage", fdicField: "RBC1AAJ", higherIsBetter: true },
   { key: "equity_ratio", fdicField: "EQV", higherIsBetter: true },
@@ -153,7 +151,9 @@ function safe(v: unknown): number | null {
 }
 
 function trendValue(record: Record<string, unknown>, field: string): number | null {
-  return CAPITAL_TREND_FIELDS.has(field) ? reportedRatio(record[field]) : safe(record[field]);
+  if (field === "RBC1AAJ") return extractCapitalRatios(record).leverage.value;
+  if (field === "EQV") return extractCapitalRatios(record).equityToAssets.value;
+  return safe(record[field]);
 }
 
 function buildComponentAssessment(
@@ -235,7 +235,7 @@ export function assembleProxyAssessment(params: {
     cet1RatioPct: canonicalMetrics.cet1RatioPct,
     tier1LeveragePct: canonicalMetrics.tier1LeveragePct,
     usesCblr: extractCapitalRatios(rawFinancials).usesCblr,
-    cet1Required: repdte >= "20150101",
+    repdte,
   });
   if (!capitalClassification.dataGaps.some((g) => g.includes("tangibleEquity"))) {
     capitalClassification.dataGaps.push(
