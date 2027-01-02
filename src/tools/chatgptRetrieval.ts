@@ -16,6 +16,8 @@ import {
   getInstitutionUrl,
   getSchemaDocsUrl,
 } from "./shared/chatgptUrls.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
+import { ANALYSIS_TIMEOUT_MS } from "./shared/queryUtils.js";
 import {
   ChatGptSearchResultSchema,
   ChatGptFetchResultSchema,
@@ -529,33 +531,25 @@ async function runSearch(
   const shouldIncludeBranches = shouldSearchBranches(normalized);
   const shouldIncludeSchemas = shouldSearchSchemas(normalized);
 
-  const [institutions, failures, branches] = await Promise.all([
-    safeSearch(() => searchInstitutions(normalized, signal), signal),
-    shouldIncludeFailures
-      ? safeSearch(() => searchFailures(normalized, signal), signal)
-      : Promise.resolve([]),
-    shouldIncludeBranches
-      ? safeSearch(() => searchBranches(normalized, signal), signal)
-      : Promise.resolve([]),
-  ]);
+  // Start every lookup now. Failures and branches are also the fallback when no
+  // institution matches, and retries of one lookup must not delay another.
+  const institutionLookup = safeSearch(() => searchInstitutions(normalized, signal), signal);
+  const failureLookup = safeSearch(() => searchFailures(normalized, signal), signal);
+  const branchLookup = safeSearch(() => searchBranches(normalized, signal), signal);
+  // These may be canceled without being awaited.
+  failureLookup.catch(() => {});
+  branchLookup.catch(() => {});
 
-  // Fall back to the searches that were skipped above.
-  const fallbackFailures =
-    !shouldIncludeFailures && institutions.length === 0
-      ? await safeSearch(() => searchFailures(normalized, signal), signal)
-      : [];
-  const fallbackBranches =
-    !shouldIncludeBranches && institutions.length === 0
-      ? await safeSearch(() => searchBranches(normalized, signal), signal)
-      : [];
+  const institutions = await institutionLookup;
+  const isFallback = institutions.length === 0;
+  const failures = shouldIncludeFailures || isFallback ? await failureLookup : [];
+  const branches = shouldIncludeBranches || isFallback ? await branchLookup : [];
   const schemas = shouldIncludeSchemas ? schemaSearchResults(normalized) : [];
 
   const results = dedupeResults([
     ...institutions,
     ...failures,
     ...branches,
-    ...fallbackFailures,
-    ...fallbackBranches,
     ...schemas,
   ]);
 
@@ -585,7 +579,14 @@ function registerSearchTool(server: McpServer, name: string): void {
     },
     async ({ query }, ctx) => {
       try {
-        const payload = await runSearch(query, ctx.mcpReq.signal);
+        const payload = await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Search",
+          },
+          ({ signal }) => runSearch(query, signal),
+        );
         return {
           content: [{ type: "text", text: jsonText(payload) }],
           structuredContent: payload,

@@ -1306,6 +1306,54 @@ describe("HTTP MCP server", () => {
     expect(getMock.mock.calls.filter(([url]) => url === "/locations")).toHaveLength(1);
   });
 
+  it("starts the branch fallback without waiting for the institution lookup", async () => {
+    let branchesStarted!: () => void;
+    const started = new Promise<void>((resolve) => { branchesStarted = resolve; });
+    getMock.mockImplementation(async (url: string) => {
+      if (url === "/locations") {
+        branchesStarted();
+        return {
+          data: {
+            data: [{ data: { UNINUM: 9, CERT: 3511, NAME: "Example Bank", CITY: "Austin", STALP: "TX" } }],
+            meta: { total: 1 },
+          },
+        };
+      }
+      await started; // never settles if the lookups run one after another
+      return { data: { data: [], meta: { total: 0 } } };
+    });
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 107,
+      method: "tools/call",
+      params: { name: "search", arguments: { query: "Austin" } },
+    });
+    const payload = JSON.parse(response.body.result.content[0].text);
+    expect(payload.results.map((result: { id: string }) => result.id)).toEqual(["branch:9"]);
+  });
+
+  it("returns an institution match without waiting for the unused fallback, and stops it", async () => {
+    let signal!: AbortSignal;
+    getMock.mockImplementation((url: string, config: { signal: AbortSignal }) => {
+      if (url === "/institutions") {
+        return Promise.resolve({ data: { data: [{ data: { CERT: 3511, NAME: "Wells Fargo Bank" } }], meta: { total: 1 } } });
+      }
+      signal = config.signal;
+      return new Promise((_, reject) => {
+        config.signal.addEventListener("abort", () => reject(new Error("canceled")));
+      });
+    });
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 107,
+      method: "tools/call",
+      params: { name: "search", arguments: { query: "Wells Fargo" } },
+    });
+    const payload = JSON.parse(response.body.result.content[0].text);
+    expect(payload.results.map((result: { id: string }) => result.id)).toEqual(["institution:3511"]);
+    expect(signal.aborted).toBe(true);
+  });
+
   it("stops the dashboard's other request when one fails", async () => {
     let signal!: AbortSignal;
     getMock.mockImplementation((url: string, config: { signal: AbortSignal }) => {
