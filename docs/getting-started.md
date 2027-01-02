@@ -69,7 +69,7 @@ The Docker image uses port `8080` by default; `3000` is the local shell example 
 
 Use the client-specific instructions in [Client Setup]({{ '/clients/' | relative_url }}).
 
-For remote-URL hosts, supply your own reachable HTTPS endpoint ending in `/mcp`. Your local loopback URL is not reachable from a cloud-hosted client.
+For remote-URL hosts, supply your own reachable HTTPS endpoint ending in `/mcp`, and add its hostname to `ALLOWED_HOSTS`. Your local loopback URL is not reachable from a cloud-hosted client.
 
 For most local MCP hosts, the minimal stdio configuration looks like this:
 
@@ -79,6 +79,33 @@ For most local MCP hosts, the minimal stdio configuration looks like this:
     "fdic": {
       "command": "npx",
       "args": ["-y", "fdic-mcp-server"]
+    }
+  }
+}
+```
+
+### Optional Settings
+
+No setting is required for local use. Set these environment variables when you need them:
+
+| Variable | Use it to |
+|----------|-----------|
+| `FRED_API_KEY` | Get unemployment and interest rate data in `fdic_regional_context`. Request a free key from [FRED](https://fred.stlouisfed.org/docs/api/api_key.html). Without it, that tool reports that economic data is unavailable. |
+| `FDIC_MCP_PROFILE` | Limit which tools, prompts, and resources load. See [Tool Profiles]({{ '/tool-reference/#tool-profiles-fdic_mcp_profile' | relative_url }}). |
+| `ALLOWED_HOSTS` | Accept HTTP requests for hostnames other than `localhost`. Required behind a tunnel, proxy, or public domain. |
+| `ALLOWED_ORIGINS` | Accept HTTP requests from browser-based clients on other origins. |
+
+Most clients take environment variables in the server entry:
+
+```json
+{
+  "mcpServers": {
+    "fdic": {
+      "command": "npx",
+      "args": ["-y", "fdic-mcp-server"],
+      "env": {
+        "FRED_API_KEY": "your-key"
+      }
     }
   }
 }

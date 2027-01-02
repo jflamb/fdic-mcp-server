@@ -10,9 +10,9 @@ breadcrumbs:
     url: /prompting/
 ---
 
-This page is a reference for the MCP tools provided by this server. All tools work in **any MCP client** — Claude Desktop, ChatGPT, Gemini CLI, GitHub Copilot CLI, and others.
+This page is a reference for the MCP tools provided by this server. All tools work in **any MCP client**, including Claude, ChatGPT, Codex, Gemini CLI, and GitHub Copilot CLI.
 
-For guided multi-tool workflows available in Claude Code, see [Skills]({{ '/skills/' | relative_url }}). For help choosing between tools and skills, see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
+For guided workflows that combine several tools, see [Skills and Workflows]({{ '/skills/' | relative_url }}). For help choosing between tools and skills, see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
 
 ## Search and Lookup Tools
 
@@ -88,7 +88,7 @@ These tools produce analytical assessments based on public financial data. They 
 
 | Tool | Use It When | Notes |
 |------|-------------|-------|
-| `fdic_regional_context` | You want macro/regional economic context for a bank's operating environment | Uses FRED data for unemployment and rate trends. Gracefully degrades if FRED is unavailable. |
+| `fdic_regional_context` | You want macro/regional economic context for a bank's operating environment | Uses FRED data for unemployment and rate trends. Set `FRED_API_KEY` to get this data; without it, the tool says economic data is unavailable. |
 
 ## MCP Prompts
 
@@ -122,7 +122,7 @@ By default (`FDIC_MCP_PROFILE=all` or unset), the server registers all tools, pr
 | `analysis` | Multi-bank analysis, health, UBPR, concentration, market share, holding company, regional context, and QBP Lite tools |
 | `chatgpt` | Canonical `search`/`fetch`, namespaced `fdic_search`/`fdic_fetch`, `fdic_show_bank_deep_dive`, and the widget resource |
 | `chatgpt-canonical` | Un-prefixed `search` and `fetch` retrieval tools only |
-| `chatgpt-aliases` | Namespaced `fdic_search` and `fdic_fetch` aliases without un-prefixed `search`/`fetch` (used by the Claude Code plugin to avoid cross-connector collisions) |
+| `chatgpt-aliases` | Namespaced `fdic_search` and `fdic_fetch` aliases without un-prefixed `search`/`fetch` (used by the plugin to avoid cross-connector collisions) |
 | `prompts` | Guided workflow MCP Prompts (`bank_deep_dive`, `failure_forensics`, `portfolio_surveillance`, `examiner_overlay`) |
 | `resources` | FDIC endpoint schema resources (`fdic://schemas/index` and `fdic://schemas/<endpoint>`) |
 

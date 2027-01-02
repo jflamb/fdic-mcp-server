@@ -2,7 +2,7 @@
 title: Client Setup
 nav_group: setup
 kicker: Setup
-summary: Configure the server in Claude Desktop, ChatGPT, Gemini CLI, or GitHub Copilot CLI, with transport-specific caveats called out.
+summary: Configure the server in Claude Code, Codex, Claude Desktop, ChatGPT, Gemini CLI, or GitHub Copilot CLI.
 breadcrumbs:
   - title: Overview
     url: /
@@ -38,9 +38,7 @@ Last verified: January 1, 2027.
 
 ## Claude Code
 
-Claude Code has a plugin system that installs both the MCP server and Claude Code skills in one step.
-
-Add the marketplace and install:
+The plugin installs the MCP server, the FDIC conventions skill, and the guided workflows in one step.
 
 ```text
 /plugin marketplace add jflamb/fdic-mcp-server
@@ -48,10 +46,12 @@ Add the marketplace and install:
 ```
 
 This gives you:
-- **MCP tools** — a local stdio server launched with `npx`, giving you all 20+ search, analysis, and comparison tools that work in any MCP client
-- **Claude Code slash-command workflows** — guided analyst workflows like [Bank Deep Dive]({{ '/skills/bank-deep-dive/' | relative_url }}), [Examiner Support]({{ '/skills/examiner-support/' | relative_url }}), [Portfolio Surveillance]({{ '/skills/portfolio-surveillance/' | relative_url }}), and [Failure Forensics]({{ '/skills/failure-forensics/' | relative_url }}) (the server also exposes matching MCP Prompts for other prompt-capable clients)
 
-Skills complement the MCP tools. Tools give you raw data access; skills build structured, multi-step workflows on top of those tools. See [Skills]({{ '/skills/' | relative_url }}) for details.
+- **MCP tools**: a local stdio server launched with `npx`, with the search, analysis, and comparison tools
+- **Guided workflows**: `/fdic-bank-deep-dive`, `/fdic-examiner-overlay`, `/fdic-portfolio-surveillance`, and `/fdic-failure-forensics`
+- **Conventions skill**: FDIC date, unit, and identifier rules the model follows when it uses the tools
+
+The same plugin also installs in [Codex](#codex). See [Skills and Workflows]({{ '/skills/' | relative_url }}) for what each workflow does and how to run it in other clients.
 
 Manual local setup without the plugin:
 
@@ -62,20 +62,57 @@ claude mcp add fdic -- npx -y fdic-mcp-server
 For a self-hosted HTTP server (replace the example URL with your own):
 
 ```bash
-claude mcp add fdic --transport http https://your-server.example/mcp
+claude mcp add --transport http fdic https://your-server.example/mcp
 ```
 
-Or add directly to your project or user `.mcp.json`:
+Or share it with a project by adding it to `.mcp.json` at the project root. Keep the `type` field: Claude Code skips a `url` entry that doesn't have one.
 
 ```json
 {
   "mcpServers": {
     "fdic": {
+      "type": "http",
       "url": "https://your-server.example/mcp"
     }
   }
 }
 ```
+
+To add it for yourself across all projects, run the command above with `--scope user`.
+
+Official docs:
+- [Connect Claude Code to tools via MCP](https://code.claude.com/docs/en/mcp)
+
+## Codex
+
+Codex can install the same plugin:
+
+```bash
+codex plugin marketplace add jflamb/fdic-mcp-server
+codex plugin add fdic-mcp-server@fdic-mcp-server
+```
+
+This gives you the MCP tools and the FDIC conventions skill. Start a new Codex session after installing.
+
+The plugin does not yet add the four guided workflows to Codex. Until it does, describe the report you want and Codex can call the tools directly. See [Skills and Workflows]({{ '/skills/' | relative_url }}).
+
+Manual local setup without the plugin:
+
+```bash
+codex mcp add fdic -- npx -y fdic-mcp-server
+```
+
+For a self-hosted HTTP server (replace the example URL with your own):
+
+```bash
+codex mcp add fdic --url https://your-server.example/mcp
+```
+
+Check the result with `codex mcp list`.
+
+Official docs:
+- [Codex plugins](https://developers.openai.com/codex/plugins)
+- [Codex skills](https://developers.openai.com/codex/skills)
 
 ## Claude Desktop
 
@@ -103,8 +140,7 @@ Example:
 After editing the file, restart Claude Desktop.
 
 Official docs:
-- [About custom integrations using remote MCP](https://support.anthropic.com/en/articles/11175166-about-custom-integrations-using-remote-mcp)
-- [Building custom connectors via remote MCP servers](https://support.anthropic.com/en/articles/11503834-building-custom-connectors-via-remote-mcp-servers)
+- [Get started with custom connectors using remote MCP](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 
 ## ChatGPT
 
@@ -127,24 +163,26 @@ In ChatGPT:
 
 Use this loop when changing tool descriptors, app resources, widget HTML, or ChatGPT-specific metadata.
 
-Build and start the HTTP server:
+Start the HTTPS tunnel first, because the server needs to know its hostname:
+
+```bash
+ngrok http 3000
+```
+
+Then build and start the HTTP server in a second terminal. Replace `<your-ngrok-host>` with the tunnel hostname, without `https://`:
 
 ```bash
 npm install
 npm run build
-TRANSPORT=http PORT=3000 node dist/index.js
+ALLOWED_HOSTS="<your-ngrok-host>,localhost,127.0.0.1" TRANSPORT=http PORT=3000 node dist/index.js
 ```
+
+Without `ALLOWED_HOSTS`, the server accepts only local hostnames and answers tunneled requests with `403 Invalid Host`.
 
 Inspect the local endpoint with MCP Inspector before opening ChatGPT:
 
 ```text
 http://127.0.0.1:3000/mcp
-```
-
-Then expose the local server through HTTPS:
-
-```bash
-ngrok http 3000
 ```
 
 Create or update the ChatGPT Developer Mode app with:
@@ -165,7 +203,7 @@ Suggested smoke prompts:
 
 If you independently operate and submit a ChatGPT app, provide your own hosting and app materials:
 
-- stable public HTTPS `/mcp` endpoint
+- stable public HTTPS `/mcp` endpoint, with its hostname in `ALLOWED_HOSTS`
 - app name, description, icon, and screenshots
 - privacy policy and support URLs
 - test prompts and expected outputs for review
@@ -179,11 +217,11 @@ Notes:
 - Client disconnects and request cancellations propagate via `AbortSignal` to in-flight FDIC and FRED calls.
 - ChatGPT Developer Mode availability depends on plan and workspace settings.
 - For Business and Enterprise/Edu workspaces, admins may need to allow custom apps first.
-- The `search` and `fetch` tools are enabled by default (profile `all`, `chatgpt`, or `chatgpt-canonical`) for ChatGPT-compatible retrieval, including institution, failure, branch, and schema results. Other clients can set `FDIC_MCP_PROFILE` with `chatgpt-aliases` (as the Claude Code plugin does) to expose namespaced `fdic_search` and `fdic_fetch` aliases without un-prefixed `search`/`fetch`.
+- The `search` and `fetch` tools are enabled by default (profile `all`, `chatgpt`, or `chatgpt-canonical`) for ChatGPT-compatible retrieval, including institution, failure, branch, and schema results. Other clients can set `FDIC_MCP_PROFILE` with `chatgpt-aliases` (as the plugin does) to expose namespaced `fdic_search` and `fdic_fetch` aliases without un-prefixed `search`/`fetch`.
 
 Official docs:
-- [OpenAI Developer Mode](https://developers.openai.com/api/docs/guides/developer-mode)
-- [Apps in ChatGPT](https://help.openai.com/en/articles/11487775)
+- [OpenAI custom MCP servers](https://developers.openai.com/api/docs/guides/custom-mcp-server)
+- [Apps in ChatGPT](https://help.openai.com/en/articles/11487775-connected-apps-in-chatgpt)
 
 ## Gemini CLI
 

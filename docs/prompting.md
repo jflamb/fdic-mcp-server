@@ -8,13 +8,13 @@ breadcrumbs:
     url: /
 ---
 
-This section covers how to get the most from the FDIC BankFind MCP tools — prompt patterns, copyable examples, tool selection, and guided Claude Code skills.
+This section covers how to get the most from the FDIC BankFind MCP tools — prompt patterns, copyable examples, tool selection, and guided workflows.
 
 <div class="card-grid">
   <a class="card" href="{{ '/choose-a-workflow/' | relative_url }}">
     <span class="card__eyebrow">Start Here</span>
     <h3>Choose a Workflow</h3>
-    <p>Decide whether you need an MCP tool or a Claude Code skill based on what you're analyzing and which client you're using.</p>
+    <p>Pick a single tool or a guided workflow based on what you're analyzing.</p>
   </a>
   <a class="card" href="{{ '/prompting-guide/' | relative_url }}">
     <span class="card__eyebrow">Patterns</span>
@@ -33,21 +33,17 @@ This section covers how to get the most from the FDIC BankFind MCP tools — pro
   </a>
   <a class="card" href="{{ '/skills/' | relative_url }}">
     <span class="card__eyebrow">Workflows</span>
-    <h3>Skills &amp; Prompts</h3>
-    <p>Guided analyst workflows that chain multiple tools into structured reports: Bank Deep Dive, Examiner Support, Portfolio Surveillance, and Failure Forensics. Available as Claude Code slash commands and MCP Prompts.</p>
+    <h3>Skills &amp; Workflows</h3>
+    <p>Guided analyst workflows that chain multiple tools into structured reports: Bank Deep Dive, Examiner Support, Portfolio Surveillance, and Failure Forensics.</p>
   </a>
 </div>
 
-## MCP Tools vs Guided Workflows
+## Tools or Workflows
 
-| | MCP Tools | MCP Prompts | Claude Code Skills |
-|---|---|---|---|
-| **Works in** | Any MCP client | Prompt-capable MCP clients | Claude Code (with plugin) |
-| **Invoked by** | Natural-language prompts | Client prompt picker (`bank_deep_dive`, etc.) | Slash commands (`/fdic-bank-deep-dive`) |
-| **Scope** | One dataset or analysis at a time | Guided multi-tool workflow prompt | Multi-tool structured report with rigid templates |
-| **Stability** | Stable tool contracts | Stable prompt arguments | Evolving conversational workflows |
+- **Tools** answer one question from one dataset or analysis. Ask in plain language and the model picks the tool.
+- **Workflows** combine several tools into a structured report. See [Skills and Workflows]({{ '/skills/' | relative_url }}) for how to run them in your client.
 
-MCP tools are the foundation. MCP Prompts and Claude Code skills build structured workflows on top of them. If you're not sure which to use, start with [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
+Not sure which you need? Start with [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
 
 <section class="doc-callout doc-callout--hero">
   <h2>Try a prompt in your MCP client</h2>

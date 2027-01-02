@@ -1,8 +1,8 @@
 ---
 title: "FDIC Examiner Support"
 nav_group: skills
-kicker: Skill
-summary: A Claude Code skill that guides examiners through layering qualitative knowledge onto a public-data CAMELS proxy baseline.
+kicker: Workflow
+summary: Layer examiner knowledge onto a public-data CAMELS proxy baseline, with clear separation between the two.
 breadcrumbs:
   - title: Overview
     url: /
@@ -10,9 +10,17 @@ breadcrumbs:
     url: /skills/
 ---
 
-The `/fdic-examiner-overlay` command guides an experienced bank examiner or financial analyst through enriching a `public_camels_proxy_v1` baseline with qualitative knowledge not available from public Call Report data.
+Examiner Support guides an experienced bank examiner or financial analyst through enriching a `public_camels_proxy_v1` baseline with qualitative knowledge not available from public Call Report data.
 
-This interactive slash command is a **Claude Code skill** packaged with the plugin. If you are using another prompt-capable MCP client, you can use the `examiner_overlay` MCP Prompt to blend qualitative notes onto the `fdic_analyze_bank_health` baseline (the multi-step interactive confirmation gate and bounded scoring worksheet are specific to the Claude Code skill).
+## How to Run It
+
+| Client | How to run it |
+|--------|---------------|
+| Any client that supports MCP prompts | Choose the `examiner_overlay` prompt |
+| Claude Code with the [plugin]({{ '/clients/#claude-code' | relative_url }}) | `/fdic-examiner-overlay` |
+| Any other MCP client | Describe the report you want, or ask for the [tools listed below](#under-the-hood) |
+
+The step-by-step inputs, confirmation step, and scoring worksheet described on this page are part of the `/fdic-examiner-overlay` version. The MCP prompt takes your notes all at once and blends them with the baseline.
 
 ## When to Use It
 
@@ -23,7 +31,7 @@ This interactive slash command is a **Claude Code skill** packaged with the plug
 ## When Not to Use It
 
 - **You only need the public-data baseline**: Use `fdic_analyze_bank_health` directly.
-- **You want a comprehensive institution report**: Run [Bank Deep Dive]({{ '/skills/bank-deep-dive/' | relative_url }}) first, then use this skill to overlay examiner knowledge on the health assessment.
+- **You want a comprehensive institution report**: Run [Bank Deep Dive]({{ '/skills/bank-deep-dive/' | relative_url }}) first, then use this workflow to overlay examiner knowledge on the health assessment.
 - **You are screening a portfolio**: Use [Portfolio Surveillance]({{ '/skills/portfolio-surveillance/' | relative_url }}) for population-level screening.
 
 ## Inputs
@@ -38,13 +46,13 @@ Capital is excluded from overlay in v1 because it is already the most rules-base
 
 ## Example Session
 
-**Step 1** — Invoke the skill:
+**Step 1** — Invoke the workflow:
 
 ```text
 /fdic-examiner-overlay
 ```
 
-The skill asks which institution to assess, fetches the public-data baseline via `fdic_analyze_bank_health`, and presents the CAMELS-proxy scores.
+The workflow asks which institution to assess, fetches the public-data baseline via `fdic_analyze_bank_health`, and presents the CAMELS-proxy scores.
 
 **Step 2** — Select domains to overlay:
 
@@ -52,9 +60,9 @@ The skill asks which institution to assess, fetches the public-data baseline via
 management, asset_quality
 ```
 
-**Step 3** — Provide inputs for each domain. The skill asks structured questions: direction, confidence, evidence, and domain-specific fields (e.g., management tenure stability, board governance, internal controls).
+**Step 3** — Provide inputs for each domain. The workflow asks structured questions: direction, confidence, evidence, and domain-specific fields (e.g., management tenure stability, board governance, internal controls).
 
-**Step 4** — Review proposed adjustments. The skill shows baseline scores, raw adjustments, confidence caps, and final adjusted scores. You confirm or revise.
+**Step 4** — Review proposed adjustments. The workflow shows baseline scores, raw adjustments, confidence caps, and final adjusted scores. You confirm or revise.
 
 **Step 5** — Receive the blended output with seven sections and explicit provenance separation.
 
@@ -118,8 +126,7 @@ Adjusted component scores are weighted (Capital 0.30, Asset Quality 0.25, Earnin
 
 ## Key Caveats
 
-- **Interactive overlay in Claude Code**: The multi-step confirmation gate and bounded scoring worksheet are specific to the Claude Code skill; other prompt-capable MCP clients can use the `examiner_overlay` MCP Prompt for a single-turn qualitative overlay.
-- **Examiner knowledge required**: The skill collects specific, structured inputs. Vague evidence will be re-prompted.
+- **Examiner knowledge required**: The workflow collects specific, structured inputs. Vague evidence will be re-prompted.
 - **Bounded adjustments**: No single domain can move a score by more than &#177;1.0. Low-confidence inputs are further capped.
 - **Confidential inputs**: Fields like classified asset trends and supervisory history may contain confidential supervisory information. The caveats section marks these. Handle the blended output according to your institution's information-sharing policies.
 - **Capital excluded**: Capital overlay is not available in v1.
@@ -141,10 +148,10 @@ The examiner overlay is designed to stabilize through analyst use before potenti
 
 ## Under the Hood
 
-The skill orchestrates one MCP tool:
+The workflow orchestrates one MCP tool:
 
 | Tool | Purpose |
 |------|---------|
 | `fdic_analyze_bank_health` | Fetch the `public_camels_proxy_v1` baseline for the target institution |
 
-All other computation (evidence magnitudes, adjustment caps, severe overrides, recomputation) happens within the skill's conversational logic, not through additional MCP tool calls.
+All other computation (evidence magnitudes, adjustment caps, severe overrides, recomputation) happens within the workflow's conversational logic, not through additional MCP tool calls.

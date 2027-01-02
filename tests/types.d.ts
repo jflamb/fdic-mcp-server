@@ -115,6 +115,7 @@ declare module "*scripts/check-github-package.mjs" {
 }
 
 declare module "*scripts/generate-docs-release-data.mjs" {
+  export function formatReleaseDate(publishedAt: string | null): string | null;
   export function sanitizeReleaseBody(rawBody: string): string;
   export function summarizeReleaseBody(body: string): string;
 }

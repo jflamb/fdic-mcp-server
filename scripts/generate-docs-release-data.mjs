@@ -128,6 +128,7 @@ async function fetchReleases(repo, count = 10) {
         display_name: `Version ${version}`,
         url: release.html_url,
         published_at: release.published_at,
+        published_date: formatReleaseDate(release.published_at),
         body,
         summary: summarizeReleaseBody(body),
       };
@@ -190,6 +191,18 @@ function mapRelease({ source, tagName, url, publishedAt = null, summary, release
     published_at: publishedAt,
     summary,
   };
+}
+
+// Jekyll renders timestamps in UTC, which puts evening releases on the next day.
+export function formatReleaseDate(publishedAt) {
+  if (!publishedAt) {
+    return null;
+  }
+
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "long",
+    timeZone: "America/New_York",
+  }).format(new Date(publishedAt));
 }
 
 function stripHtmlUntilStable(text, pattern) {

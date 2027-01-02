@@ -1,8 +1,8 @@
 ---
 title: "Portfolio Surveillance"
 nav_group: skills
-kicker: Skill
-summary: A Claude Code skill that screens a universe of FDIC-insured institutions and produces a ranked watchlist with escalation tiers.
+kicker: Workflow
+summary: Screen a group of FDIC-insured institutions and produce a ranked watchlist with escalation tiers.
 breadcrumbs:
   - title: Overview
     url: /
@@ -10,9 +10,15 @@ breadcrumbs:
     url: /skills/
 ---
 
-The `/fdic-portfolio-surveillance` command screens a defined universe of institutions, ranks them by emerging risk and relative health, and produces a decision-ready watchlist grouped into escalation tiers.
+Portfolio Surveillance screens a defined universe of institutions, ranks them by emerging risk and relative health, and produces a decision-ready watchlist grouped into escalation tiers.
 
-This slash command is a **Claude Code skill** packaged with the plugin. If you are using another prompt-capable MCP client, invoke the matching `portfolio_surveillance` MCP Prompt (or use the generated adapters in `adapters/` or call `fdic_detect_risk_signals`, `fdic_compare_peer_health`, and `fdic_compare_bank_snapshots` directly) — see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
+## How to Run It
+
+| Client | How to run it |
+|--------|---------------|
+| Any client that supports MCP prompts | Choose the `portfolio_surveillance` prompt |
+| Claude Code with the [plugin]({{ '/clients/#claude-code' | relative_url }}) | `/fdic-portfolio-surveillance` |
+| Any other MCP client | Describe the report you want, or ask for the [tools listed below](#under-the-hood) |
 
 ## When to Use It
 
@@ -80,15 +86,15 @@ Each placement includes explicit reason codes — never opaque scores.
 
 - **Quarterly data basis**: Screening uses quarterly Call Report data. The report states the effective `REPDTE` and comparison window.
 - **Dollar amounts**: FDIC financials are in thousands of dollars.
-- **Publication lag**: Data is typically available ~90 days after quarter-end. The skill warns if the report date is more than 120 days old.
+- **Publication lag**: Data is typically available ~90 days after quarter-end. The workflow warns if the report date is more than 120 days old.
 - **Peer set size**: If the universe produces fewer than 10 institutions, peer health comparisons are noted as limited.
-- **Mixed date bases**: If the skill supplements quarterly data with annual SOD data, the date basis difference is stated explicitly.
-- **Screening scope**: The skill focuses on screening and triage. It does not produce full narrative reports for every institution in the universe — only the top escalated banks receive detailed follow-through.
+- **Mixed date bases**: If the workflow supplements quarterly data with annual SOD data, the date basis difference is stated explicitly.
+- **Screening scope**: The workflow focuses on screening and triage. It does not produce full narrative reports for every institution in the universe — only the top escalated banks receive detailed follow-through.
 - **Proxy, not regulatory**: All health and risk assessments are public-data analytical proxies, not official supervisory ratings.
 
 ## Under the Hood
 
-The skill orchestrates these MCP tools:
+The workflow orchestrates these MCP tools:
 
 | Tool | Purpose |
 |------|---------|
@@ -102,4 +108,4 @@ The skill orchestrates these MCP tools:
 | `fdic_ubpr_analysis` | UBPR-equivalent ratios for escalated institutions |
 | `fdic_regional_context` | Macro/regional economic backdrop |
 
-Hard-dependency tools (institution search, risk signals, peer health, snapshots) must succeed or the skill stops. Soft-dependency tools (regional context) degrade gracefully. Context tools (funding, credit, UBPR) are invoked only for escalated institutions when signals implicate those domains.
+Hard-dependency tools (institution search, risk signals, peer health, snapshots) must succeed or the workflow stops. Soft-dependency tools (regional context) degrade gracefully. Context tools (funding, credit, UBPR) are invoked only for escalated institutions when signals implicate those domains.

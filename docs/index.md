@@ -32,14 +32,14 @@ body_class: overview-page
   <section class="hero-panel">
     <h3>MCP Tools</h3>
     <p>
-      20+ tools that work in <strong>any MCP client</strong> — Claude Desktop, ChatGPT, Gemini CLI, GitHub Copilot CLI, and more.
+      20+ tools that work in <strong>any MCP client</strong> — Claude, ChatGPT, Codex, Gemini CLI, GitHub Copilot CLI, and more.
       Search institutions, pull quarterly financials, run peer analysis, and detect risk signals.
     </p>
   </section>
   <section class="hero-panel">
-    <h3>Guided Workflows &amp; Skills</h3>
+    <h3>Skills &amp; Workflows</h3>
     <p>
-      Four structured analyst workflows ship as <strong>Claude Code slash commands</strong> (via the plugin) and as native <strong>MCP Prompts</strong> for any prompt-capable MCP client:
+      Four guided workflows turn several tools into one structured report. Run them as <strong>MCP prompts</strong> in any client that supports prompts, or install the plugin:
       <a href="{{ '/skills/bank-deep-dive/' | relative_url }}">Bank Deep Dive</a>,
       <a href="{{ '/skills/examiner-support/' | relative_url }}">Examiner Support</a>,
       <a href="{{ '/skills/portfolio-surveillance/' | relative_url }}">Portfolio Surveillance</a>, and
@@ -59,12 +59,12 @@ body_class: overview-page
   <a class="card" href="{{ '/choose-a-workflow/' | relative_url }}">
     <span class="card__eyebrow">Navigate</span>
     <h3>Choose a workflow</h3>
-    <p>Decide whether to use an MCP tool or a Claude Code skill based on what you're analyzing and which client you're using.</p>
+    <p>Pick a single tool or a guided workflow based on what you're analyzing.</p>
   </a>
   <a class="card" href="{{ '/clients/' | relative_url }}">
     <span class="card__eyebrow">Connect</span>
     <h3>Find your MCP host instructions</h3>
-    <p>Use the right setup steps for Claude Code, Claude Desktop, ChatGPT, Gemini CLI, or GitHub Copilot CLI.</p>
+    <p>Use the right setup steps for Claude Code, Codex, Claude Desktop, ChatGPT, Gemini CLI, or GitHub Copilot CLI.</p>
   </a>
 </div>
 
@@ -94,7 +94,7 @@ body_class: overview-page
   <a class="card" href="{{ '/choose-a-workflow/' | relative_url }}">
     <span class="card__eyebrow">Navigate</span>
     <h3>Choose a workflow</h3>
-    <p>Tool vs skill, single bank vs portfolio, active vs failed. Find the right path for your analysis goal.</p>
+    <p>Tool or workflow, single bank or portfolio, active or failed. Find the right path for your analysis goal.</p>
   </a>
   <a class="card" href="{{ '/tool-reference/' | relative_url }}">
     <span class="card__eyebrow">Reference</span>
@@ -103,8 +103,8 @@ body_class: overview-page
   </a>
   <a class="card" href="{{ '/skills/' | relative_url }}">
     <span class="card__eyebrow">Workflows</span>
-    <h3>Skills &amp; Prompts</h3>
-    <p>Bank Deep Dive, Examiner Support, Portfolio Surveillance, and Failure Forensics — as Claude Code slash commands and MCP Prompts.</p>
+    <h3>Skills &amp; Workflows</h3>
+    <p>Bank Deep Dive, Examiner Support, Portfolio Surveillance, and Failure Forensics: what each one does and how to run it in your client.</p>
   </a>
   <a class="card" href="{{ '/prompting/' | relative_url }}">
     <span class="card__eyebrow">Prompting</span>

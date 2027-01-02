@@ -12,7 +12,7 @@ It is useful when you want an MCP-compatible client to answer questions about ba
 - [Installation](#installation)
 - [Usage](#usage)
 - [Available Tools](#available-tools)
-- [Claude Code Skills](#claude-code-skills)
+- [Skills and Workflows](#skills-and-workflows)
 - [Data Notes](#data-notes)
 - [Support](#support)
 - [Contributing](#contributing)
@@ -121,6 +121,8 @@ Notes:
 See [self-hosting and migration notes](./reference/self-hosting.md) for deployment controls and SDK integration changes.
 
 Container builds use `PORT=8080` by default for self-hosted containers.
+
+Set `FRED_API_KEY` to get unemployment and interest rate data in `fdic_regional_context`. Keys are free from [FRED](https://fred.stlouisfed.org/docs/api/api_key.html). Without one, that tool reports that economic data is unavailable; every other tool works without it.
 
 Set `FDIC_MAX_RESPONSE_BYTES` to override the upstream FDIC response-size guard. The default is `5242880` bytes (5 MiB).
 
@@ -262,18 +264,29 @@ By default (`FDIC_MCP_PROFILE=all` or unset), the server registers all tools, pr
 | `analysis` | Multi-bank analysis, health, UBPR, concentration, market share, holding company, regional context, and QBP Lite tools |
 | `chatgpt` | Canonical `search`/`fetch`, namespaced `fdic_search`/`fdic_fetch`, `fdic_show_bank_deep_dive`, and the widget resource |
 | `chatgpt-canonical` | Un-prefixed `search` and `fetch` retrieval tools only |
-| `chatgpt-aliases` | Namespaced `fdic_search` and `fdic_fetch` aliases without un-prefixed `search`/`fetch` (used by the Claude Code plugin to avoid cross-connector collisions) |
+| `chatgpt-aliases` | Namespaced `fdic_search` and `fdic_fetch` aliases without un-prefixed `search`/`fetch` (used by the plugin to avoid cross-connector collisions) |
 | `prompts` | Guided workflow MCP Prompts (`bank_deep_dive`, `failure_forensics`, `portfolio_surveillance`, `examiner_overlay`) |
 | `resources` | FDIC endpoint schema resources (`fdic://schemas/index` and `fdic://schemas/<endpoint>`) |
 
-## Claude Code Skills
+## Skills and Workflows
 
-Install the [Claude Code](https://claude.ai/claude-code) plugin to configure both the local FDIC MCP server (`FDIC_MCP_PROFILE=core,analysis,chatgpt-aliases,prompts,resources`) and all four guided slash-command workflows in one step:
+The repository plugin sets up the local FDIC MCP server (`FDIC_MCP_PROFILE=core,analysis,chatgpt-aliases,prompts,resources`) and an FDIC conventions skill in Claude Code and Codex.
+
+Claude Code:
 
 ```text
 /plugin marketplace add jflamb/fdic-mcp-server
 /plugin install fdic-mcp-server@fdic-mcp-server
 ```
+
+Codex:
+
+```bash
+codex plugin marketplace add jflamb/fdic-mcp-server
+codex plugin add fdic-mcp-server@fdic-mcp-server
+```
+
+Four guided workflows combine several tools into one report. Any client that supports MCP prompts can run them from the prompt picker. In Claude Code, the plugin also adds them as commands:
 
 | Workflow | Command | MCP Prompt | Description |
 |----------|---------|------------|-------------|
@@ -282,7 +295,7 @@ Install the [Claude Code](https://claude.ai/claude-code) plugin to configure bot
 | Portfolio Surveillance | `/fdic-portfolio-surveillance` | `portfolio_surveillance` | Screens a cohort of institutions (by state, asset range, or CERT list) and produces a ranked watchlist grouped into `Escalate`, `Monitor`, and `No Immediate Concern` tiers. |
 | Failure Forensics | `/fdic-failure-forensics` | `failure_forensics` | Retrospective post-mortem for a failed FDIC-insured institution reconstructing its pre-failure financial timeline, earliest warning signals, and likely failure drivers. |
 
-Other prompt-capable MCP clients can invoke the same four workflows via the server's native [MCP Prompts](#mcp-prompts), and multi-platform generated adapters live under `adapters/`. See the [Skills guide](https://jflamb.github.io/fdic-mcp-server/skills/) and [docs/usage-examples.md](./docs/usage-examples.md) for usage examples.
+`adapters/` has versions of Failure Forensics and Portfolio Surveillance for OpenAI and Gemini. See the [Skills guide](https://jflamb.github.io/fdic-mcp-server/skills/) and [docs/usage-examples.md](./docs/usage-examples.md) for usage examples.
 
 ## Data Notes
 

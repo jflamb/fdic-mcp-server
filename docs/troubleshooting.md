@@ -31,10 +31,10 @@ The project-operated public endpoint is retired. Supply your own reachable HTTPS
 If you are intentionally running your own local or self-hosted HTTP version, start it with:
 
 ```bash
-TRANSPORT=http PORT=3000 fdic-mcp-server
+ALLOWED_HOSTS="<your-public-host>,localhost,127.0.0.1" TRANSPORT=http PORT=3000 fdic-mcp-server
 ```
 
-Then expose it through a reachable HTTPS URL.
+Then expose it through a reachable HTTPS URL. `ALLOWED_HOSTS` must include that URL's hostname, without `https://` or a port.
 
 If you are running the Docker image instead of the local binary, use port `8080` rather than `3000`.
 
@@ -85,6 +85,14 @@ which fdic-mcp-server
 node dist/index.js
 ```
 
+### The server answers `403 Invalid Host`
+
+The server accepts only `localhost`, `127.0.0.1`, and `[::1]` by default. If you reach it through a tunnel, proxy, or public domain, add that hostname to `ALLOWED_HOSTS` and restart the server. Setting `HOST` changes the bind address only.
+
+### The server answers `403 Forbidden Origin`
+
+A browser-based client sent an origin the server doesn't recognize. Add the full origin, such as `https://app.example.com`, to `ALLOWED_ORIGINS` and restart the server.
+
 ### The HTTP client connects but tool calls fail
 
 Check:
@@ -106,6 +114,10 @@ Check:
 - confirm widget CSP metadata allows exactly the domains the widget needs
 
 For local testing, expose the HTTP server with an HTTPS tunnel and connect ChatGPT to the tunneled `/mcp` URL.
+
+### Regional context says economic data is unavailable
+
+`fdic_regional_context` gets unemployment and interest rate data from FRED, which needs an API key. Request a free key from [FRED](https://fred.stlouisfed.org/docs/api/api_key.html) and set it as `FRED_API_KEY` in the server's environment. Every other tool works without it.
 
 ### The model keeps choosing the wrong tool
 
