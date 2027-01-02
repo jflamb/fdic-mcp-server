@@ -1,6 +1,5 @@
 {
   "name": "fdic-mcp-server",
-  "version": "1.1.3",
   "description": "FDIC BankFind MCP tools and conventions skill \u2014 search institutions, financials, branches, failures, and run peer analysis.",
   "author": {
     "name": "jflamb"

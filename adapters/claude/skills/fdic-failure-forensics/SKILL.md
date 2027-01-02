@@ -1,13 +1,14 @@
-<!-- ⚠️ GENERATED FILE — DO NOT EDIT MANUALLY
-     Source: extensions/workflows/fdic-failure-forensics/
-     Generator: scripts/extensions/build-adapters.mjs
-     Edit the canonical extension definition and re-run: npm run extensions:build -->
-
 ---
 name: fdic-failure-forensics
 description: >
   Retrospective failure-forensics workflow for a single FDIC-insured institution. Reconstructs the pre-failure financial timeline from public FDIC data, identifies the earliest visible warning signals, and explains likely drivers of deterioration.
 ---
+
+<!-- ⚠️ GENERATED FILE — DO NOT EDIT MANUALLY
+     Source: extensions/workflows/fdic-failure-forensics/
+     Generator: scripts/extensions/build-adapters.mjs
+     Edit the canonical extension definition and re-run: npm run extensions:build -->
+
 <!-- Shared Context (from extensions/shared/context/) -->
 <!-- - ../../shared/context/fdic-date-basis.md -->
 <!-- - ../../shared/context/fdic-units.md -->

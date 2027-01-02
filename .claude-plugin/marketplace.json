@@ -1,10 +1,13 @@
 {
   "name": "fdic-mcp-server",
+  "owner": {
+    "name": "jflamb"
+  },
   "description": "FDIC BankFind Suite — banking data tools and conventions for Claude Code",
   "plugins": [
     {
       "name": "fdic-mcp-server",
-      "path": ".."
+      "source": "./"
     }
   ]
 }
