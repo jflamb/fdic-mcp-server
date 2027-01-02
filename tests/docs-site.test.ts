@@ -176,6 +176,7 @@ describe("docs site review v2 follow-up", () => {
     expect(pagesWorkflow).toContain("HEAD_SHA: ${{ github.event.workflow_run.head_sha }}");
     expect(pagesWorkflow).toContain("needs: check");
     expect(pagesWorkflow).toContain("needs.check.outputs.should_deploy == 'true'");
+    expect(pagesWorkflow).toContain("needs.build.result == 'success'");
   });
 
   it("sanitizes duplicate headings and leaked Dependabot HTML from release note bodies", () => {
