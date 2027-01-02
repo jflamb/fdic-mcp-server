@@ -100,32 +100,28 @@ const MarketShareInputSchema = z.object({
     .int()
     .positive()
     .optional()
-    .describe(
-      "FDIC MSABR numeric code for the Metropolitan Statistical Area (e.g., 19100 for Dallas-Fort Worth-Arlington, 42660 for Seattle-Tacoma-Bellevue). Use fdic_search_sod with MSABR to look up codes.",
-    ),
+    .describe("Numeric FDIC MSABR code (e.g., 19100). Look up via fdic_search_sod."),
   city: z
     .string()
     .optional()
-    .describe('City name (e.g., "Austin"). Requires state.'),
+    .describe('Branch city (e.g., "Austin"). Requires state.'),
   state: z
     .string()
     .length(2)
     .optional()
-    .describe(
-      "Two-letter state abbreviation (e.g., TX). Required when using city filter.",
-    ),
+    .describe("Two-letter state code (e.g., TX). Required with city."),
   year: z
     .number()
     .int()
     .min(1994)
     .optional()
-    .describe("SOD report year (1994-present). Defaults to most recent."),
+    .describe("SOD report year (1994+). Defaults to latest."),
   cert: z
     .number()
     .int()
     .positive()
     .optional()
-    .describe("Highlight a specific institution in the results."),
+    .describe("CERT to highlight in results."),
 });
 
 export function registerMarketShareAnalysisTools(server: McpServer): void {
@@ -134,21 +130,8 @@ export function registerMarketShareAnalysisTools(server: McpServer): void {
     "fdic_market_share_analysis",
     {
       title: "Deposit Market Share Analysis",
-      description: `Analyze deposit market share and concentration for an MSA or city market using FDIC Summary of Deposits (SOD) data.
-
-Computes market share for all institutions in a geographic market, ranks them by deposits, and calculates the Herfindahl-Hirschman Index (HHI) for market concentration analysis per DOJ/FTC merger guidelines.
-
-Two entry modes:
-  - MSA market: provide msa as the numeric MSABR code (e.g., msa: 19100 for Dallas-Fort Worth-Arlington, msa: 42660 for Seattle-Tacoma-Bellevue). Use fdic_search_sod to look up MSABR codes.
-  - City market: provide city (branch city name, e.g., "Austin") and state (two-letter code, e.g., "TX").
-
-Output includes:
-  - Market overview with total deposits, institution count, and HHI classification
-  - Optional highlighted institution showing rank and share (provide cert)
-  - Top institutions ranked by deposit market share
-  - Structured JSON for programmatic consumption
-
-Requires at least one of: msa (numeric MSABR code), or city + state.`,
+      description:
+        "Analyze deposit market share and DOJ/FTC HHI concentration for an MSA (numeric MSABR code) or city+state using FDIC Summary of Deposits (SOD) data, optionally highlighting a cert.",
       inputSchema: MarketShareInputSchema.meta({ additionalProperties: false }),
       outputSchema: FdicAnalysisOutputSchema,
       annotations: {

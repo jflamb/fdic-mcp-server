@@ -5,19 +5,13 @@ export const CommonQuerySchema = z.object({
     .string()
     .optional()
     .describe(
-      'FDIC API filter using ElasticSearch query string syntax. ' +
-        'Combine conditions with AND/OR, use quotes for multi-word values, and [min TO max] for ranges (* = unbounded). ' +
-        'Common fields: NAME (institution name), STNAME (state name), STALP (two-letter state code), ' +
-        'CERT (certificate number), ASSET (total assets in $thousands), ACTIVE (1=active, 0=inactive). ' +
-        'Examples: STNAME:"California", ACTIVE:1 AND ASSET:[1000000 TO *], NAME:"Chase"',
+      'ElasticSearch filter (AND/OR, quotes, [min TO max]). E.g., STNAME:"California", ACTIVE:1 AND ASSET:[1000000 TO *]',
     ),
   fields: z
     .string()
     .optional()
     .describe(
-      "Comma-separated list of FDIC field names to return. Leave empty to return all fields. " +
-        "Field names are ALL_CAPS (e.g., NAME, CERT, ASSET, DEP, STALP). " +
-        "Example: NAME,CERT,ASSET,DEP,STALP",
+      "Comma-separated ALL_CAPS FDIC fields (e.g., NAME,CERT,ASSET,DEP,STALP). Empty = all.",
     ),
   limit: z
     .number()
@@ -25,23 +19,21 @@ export const CommonQuerySchema = z.object({
     .min(1)
     .max(10_000)
     .default(20)
-    .describe("Maximum number of records to return (1-10000, default: 20)"),
+    .describe("Max records (1-10000)."),
   offset: z
     .number()
     .int()
     .min(0)
     .default(0)
-    .describe("Number of records to skip for pagination (default: 0)"),
+    .describe("Records to skip."),
   sort_by: z
     .string()
     .optional()
-    .describe(
-      "Field name to sort results by. Example: ASSET, NAME, FAILDATE",
-    ),
+    .describe("Sort field (e.g., ASSET, NAME, FAILDATE)."),
   sort_order: z
     .enum(["ASC", "DESC"])
     .default("ASC")
-    .describe("Sort direction: ASC (ascending) or DESC (descending)"),
+    .describe("Sort direction."),
 });
 
 export const CertSchema = z.object({
@@ -49,11 +41,9 @@ export const CertSchema = z.object({
     .number()
     .int()
     .positive()
-    .describe(
-      "FDIC Certificate Number — the unique identifier for an institution",
-    ),
+    .describe("FDIC Certificate Number."),
   fields: z
     .string()
     .optional()
-    .describe("Comma-separated list of fields to return"),
+    .describe("Comma-separated FDIC fields to return."),
 });

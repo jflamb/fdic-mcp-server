@@ -96,16 +96,8 @@ export function registerSecuritiesPortfolioTools(server: McpServer): void {
     "fdic_analyze_securities_portfolio",
     {
       title: "Analyze Securities Portfolio",
-      description: `Analyze securities portfolio size, composition, and concentration risk for an FDIC-insured institution.
-
-Output includes:
-  - Securities relative to total assets and capital
-  - MBS concentration within the securities portfolio
-  - AFS/HTM breakdown (when available)
-  - Risk signals for portfolio concentration and interest rate exposure
-  - Structured JSON for programmatic consumption
-
-NOTE: This is an analytical tool based on public financial data. AFS/HTM breakdown is not currently available from the FDIC API.`,
+      description:
+        "Analyze securities portfolio size relative to assets and capital, MBS concentration, and rate/concentration risk signals (AFS/HTM breakdown is unavailable from the FDIC API).",
       inputSchema: SecuritiesPortfolioSchema.meta({ additionalProperties: false }),
       outputSchema: FdicAnalysisOutputSchema,
       annotations: {

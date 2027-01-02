@@ -99,16 +99,8 @@ export function registerCreditConcentrationTools(server: McpServer): void {
     "fdic_analyze_credit_concentration",
     {
       title: "Analyze Credit Concentration",
-      description: `Analyze loan portfolio composition and credit concentration risk for an FDIC-insured institution. Computes CRE concentration relative to capital (per 2006 interagency guidance), loan-type breakdown, and flags concentration risks.
-
-Output includes:
-  - Loan portfolio composition (CRE, C&I, consumer, residential, agricultural shares)
-  - CRE and construction concentration relative to total capital
-  - Loan-to-asset ratio
-  - Concentration risk signals based on interagency guidance thresholds
-  - Structured JSON for programmatic consumption
-
-NOTE: This is an analytical tool based on public financial data.`,
+      description:
+        "Analyze loan portfolio composition (CRE, C&I, consumer, residential, ag) and CRE/construction concentration relative to capital per 2006 interagency guidance thresholds.",
       inputSchema: CreditConcentrationSchema.meta({ additionalProperties: false }),
       outputSchema: FdicAnalysisOutputSchema,
       annotations: {

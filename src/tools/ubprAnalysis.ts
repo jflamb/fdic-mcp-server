@@ -116,17 +116,8 @@ export function registerUbprAnalysisTools(server: McpServer): void {
     "fdic_ubpr_analysis",
     {
       title: "UBPR-Equivalent Ratio Analysis",
-      description: `Compute UBPR-equivalent ratio analysis for an FDIC-insured institution. Includes summary ratios (ROA, ROE, NIM, efficiency), loan mix, capital adequacy, liquidity metrics, and year-over-year growth rates. Ratios are computed from Call Report data and are UBPR-equivalent, not official FFIEC UBPR output.
-
-Output includes:
-  - Summary ratios: ROA, ROE, NIM, efficiency ratio, pretax ROA
-  - Loan mix: real estate, commercial, consumer, agricultural shares
-  - Capital adequacy: Tier 1 leverage, Tier 1 risk-based, equity ratio
-  - Liquidity: loan-to-deposit, core deposit ratio, brokered deposits, cash ratio
-  - Year-over-year growth: assets, loans, deposits
-  - Structured JSON for programmatic consumption
-
-NOTE: This is an analytical tool based on public financial data.`,
+      description:
+        "Compute UBPR-equivalent Call Report ratios (not official FFIEC UBPR): summary ratios (ROA, ROE, NIM, efficiency), loan mix, capital adequacy, liquidity, and YoY asset/loan/deposit growth.",
       inputSchema: UbprAnalysisSchema.meta({ additionalProperties: false }),
       outputSchema: FdicAnalysisOutputSchema,
       annotations: {

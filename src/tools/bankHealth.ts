@@ -179,21 +179,19 @@ const BankHealthInputSchema = z.object({
     .number()
     .int()
     .positive()
-    .describe("FDIC Certificate Number of the institution to analyze."),
+    .describe("FDIC Certificate Number."),
   repdte: z
     .string()
     .regex(/^\d{8}$/)
     .optional()
-    .describe(
-      "Report Date (YYYYMMDD). Defaults to the most recent quarter likely to have published data.",
-    ),
+    .describe("Quarter-end REPDTE (YYYYMMDD). Defaults to latest quarter."),
   quarters: z
     .number()
     .int()
     .min(1)
     .max(20)
     .default(8)
-    .describe("Number of prior quarters to fetch for trend analysis (default 8)."),
+    .describe("Prior quarters for trend analysis."),
 });
 
 export function registerBankHealthTools(server: McpServer): void {
@@ -202,19 +200,8 @@ export function registerBankHealthTools(server: McpServer): void {
     "fdic_analyze_bank_health",
     {
       title: "Analyze Bank Health (CAMELS-Style)",
-      description: `Produce a CAMELS-style analytical assessment for a single FDIC-insured institution using the public off-site proxy model.
-
-Scores five components — Capital (C), Asset Quality (A), Earnings (E), Liquidity (L), Sensitivity (S) — using published FDIC financial data and derives a weighted composite rating (1=Strong to 5=Unsatisfactory), plus a proxy model overall band (1.0–4.0 scale).
-
-Output includes:
-  - Composite and component ratings with individual metric scores
-  - Proxy model overall assessment band with capital classification
-  - Management overlay assessment (inferred from public data patterns)
-  - Trend analysis across prior quarters for key metrics
-  - Risk signals flagging critical and warning-level concerns
-  - Structured JSON for programmatic consumption (legacy + proxy fields)
-
-NOTE: Management (M) is omitted from component scoring — cannot be assessed from public data. Sensitivity (S) uses proxy metrics (NIM trend, securities concentration). This is a public off-site analytical proxy, not an official CAMELS rating.`,
+      description:
+        "Produce a single-bank CAMELS-style public proxy assessment scoring C, A, E, L, and proxy S (Management omitted from component scoring; inferred via overlay), with composite rating, proxy band, capital classification, multi-quarter trends, and risk signals. Public off-site proxy, not an official CAMELS rating.",
       inputSchema: BankHealthInputSchema.meta({ additionalProperties: false }),
       outputSchema: FdicAnalysisOutputSchema,
       annotations: {
