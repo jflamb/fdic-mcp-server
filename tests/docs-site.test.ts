@@ -139,11 +139,12 @@ describe("docs site review v2 follow-up", () => {
     expect(troubleshooting).toContain("Streamable HTTP");
   });
 
-  it("rebuilds GitHub Pages after Release completes and authenticates release API fetches", () => {
+  it("rebuilds GitHub Pages after Release completes without canceling active deploys", () => {
     const pagesWorkflow = readRepoFile(".github/workflows/pages.yml");
 
     expect(pagesWorkflow).toContain("workflow_run:");
     expect(pagesWorkflow).toContain("- Release");
+    expect(pagesWorkflow).toContain("cancel-in-progress: false");
     expect(pagesWorkflow).toContain("GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}");
   });
 
@@ -158,9 +159,12 @@ describe("docs site review v2 follow-up", () => {
       "<h3>Features</h3>",
       "<ul>",
       '<li>align <code>presets</code> (<a href="https://example.com/1">#1</a>)</li>',
+      '<li>block <a href="javascript:alert(1)">unsafe link</a></li>',
       "</ul>",
       "<h2>Related Issue</h2>",
-      "<details><summary>Commits</summary><ul><li>noise</li></ul></details>",
+      "<details><summary>Outer</summary><details><summary>Inner</summary>inner</details>trailing outer noise</details>",
+      "<script>alert('xss')</script><style>body{display:none}</style>",
+      "<scr<script>ipt>nested</script>",
       "Signed-off-by: dependabot[bot] <support@github.com>",
     ].join("\n");
 
@@ -169,9 +173,36 @@ describe("docs site review v2 follow-up", () => {
     expect(cleaned).not.toMatch(/^##\s+/m);
     expect(cleaned).not.toMatch(/<\/?[a-z][^>]*>/i);
     expect(cleaned).not.toContain("Signed-off-by:");
-    expect(cleaned).not.toContain("Commits");
+    expect(cleaned).not.toContain("Outer");
+    expect(cleaned).not.toContain("trailing outer noise");
+    expect(cleaned).not.toContain("javascript:");
+    expect(cleaned).not.toContain("alert('xss')");
+    expect(cleaned).not.toContain("display:none");
     expect(cleaned).toContain("[abc](https://example.com/commit/abc)");
     expect(cleaned).toContain("`presets`");
+    expect(cleaned).toContain("unsafe link");
     expect(summarizeReleaseBody(cleaned)).toContain("breaking changes");
+  });
+
+  it("preserves angle-bracket placeholders in code spans, fenced blocks, and autolinks", () => {
+    const normalRelease = [
+      "## [4.2.0](https://github.com/jflamb/fdic-mcp-server/compare/v4.1.2...v4.2.0) (2027-01-02)",
+      "",
+      "### Features",
+      "",
+      "* support `institution:<CERT>`, `fdic://schemas/<endpoint>`, and `Promise<Response>` (see <https://example.com/docs>)",
+      "",
+      "```ts",
+      "type Result = Promise<Array<Record<string, unknown>>>;",
+      "```",
+    ].join("\n");
+
+    const cleaned = sanitizeReleaseBody(normalRelease);
+
+    expect(cleaned).toContain("`institution:<CERT>`");
+    expect(cleaned).toContain("`fdic://schemas/<endpoint>`");
+    expect(cleaned).toContain("`Promise<Response>`");
+    expect(cleaned).toContain("<https://example.com/docs>");
+    expect(cleaned).toContain("Promise<Array<Record<string, unknown>>>");
   });
 });

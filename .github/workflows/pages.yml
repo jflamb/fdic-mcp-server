@@ -24,7 +24,7 @@ env:
 
 concurrency:
   group: deploy-docs
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:

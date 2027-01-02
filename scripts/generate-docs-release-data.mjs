@@ -192,6 +192,16 @@ function mapRelease({ source, tagName, url, publishedAt = null, summary, release
   };
 }
 
+function stripHtmlUntilStable(text, pattern) {
+  let current = text;
+  let previous;
+  do {
+    previous = current;
+    current = current.replace(pattern, "");
+  } while (current !== previous);
+  return current;
+}
+
 export function sanitizeReleaseBody(rawBody) {
   if (!rawBody) {
     return "";
@@ -202,21 +212,44 @@ export function sanitizeReleaseBody(rawBody) {
   // Strip redundant semantic-release top heading (docs template already renders ## Version X.Y.Z).
   body = body.replace(/^#{1,2}\s+\[?\d+\.\d+\.\d+[^\n]*\n+/, "");
 
-  // Drop collapsible Dependabot HTML blocks and HTML comments.
+  // Preserve fenced code blocks, inline code spans, and Markdown autolinks before HTML cleanup.
+  const preserved = [];
+  const mask = (value) => {
+    const token = `\u0000PRESERVED_${preserved.length}\u0000`;
+    preserved.push(value);
+    return token;
+  };
+
   body = body
-    .replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, "")
-    .replace(/<!--[\s\S]*?-->/g, "");
+    .replace(/```[\s\S]*?```/g, (match) => mask(match))
+    .replace(/`[^`\n]+`/g, (match) => mask(match))
+    .replace(/<(?:https?:\/\/|mailto:)[^>\s]+>/gi, (match) => mask(match));
+
+  // Drop collapsible Dependabot HTML blocks (including nested <details>), script/style bodies, and comments.
+  body = stripHtmlUntilStable(
+    body,
+    /<details\b[^>]*>(?:(?!<details\b)[\s\S])*?<\/details>/gi,
+  );
+  body = stripHtmlUntilStable(body, /<script\b[^>]*>[\s\S]*?<\/script>/gi);
+  body = stripHtmlUntilStable(body, /<style\b[^>]*>[\s\S]*?<\/style>/gi);
+  body = stripHtmlUntilStable(body, /<!--[\s\S]*?-->/g);
 
   // Convert common inline/block HTML fragments leaked from Dependabot bodies into safe Markdown.
   if (/<\/?[a-z][^>]*>/i.test(body)) {
     body = body
       .replace(
         /<a\s+[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi,
-        (_match, href, label) => `[${label.replace(/\s+/g, " ").trim()}](${href})`,
+        (_match, href, label) => {
+          const cleanLabel = label.replace(/\s+/g, " ").trim();
+          const trimmedHref = href.trim();
+          return /^https?:\/\//i.test(trimmedHref)
+            ? `[${cleanLabel}](${trimmedHref})`
+            : cleanLabel;
+        },
       )
       .replace(
         /<code>([\s\S]*?)<\/code>/gi,
-        (_match, code) => `\`${code.replace(/\s+/g, " ").trim()}\``,
+        (_match, code) => mask(`\`${code.replace(/\s+/g, " ").trim()}\``),
       )
       .replace(
         /<strong>([\s\S]*?)<\/strong>/gi,
@@ -230,9 +263,16 @@ export function sanitizeReleaseBody(rawBody) {
         /<li\b[^>]*>([\s\S]*?)<\/li>/gi,
         (_match, item) => `\n* ${item.replace(/\s+/g, " ").trim()}\n`,
       )
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/?[a-z][^>]*>/gi, "");
+      .replace(/<br\s*\/?>/gi, "\n");
+
+    body = stripHtmlUntilStable(body, /<\/?[a-z][^>]*>/gi);
   }
+
+  // Restore preserved code spans, fenced blocks, and Markdown autolinks.
+  body = body.replace(
+    /\u0000PRESERVED_(\d+)\u0000/g,
+    (_match, index) => preserved[Number(index)] ?? "",
+  );
 
   // Strip git sign-off/co-author trailers and demote any h1/h2 headings inside a release body.
   body = body
