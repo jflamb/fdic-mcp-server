@@ -80,11 +80,25 @@ describe("docs site review v2 follow-up", () => {
   it("distributes local MCP configuration and portable Claude Code plugin commands without a retired public remote", () => {
     const registry = JSON.parse(readRepoFile("server.json"));
     const plugin = JSON.parse(readRepoFile(".claude-plugin/plugin.json"));
+    const marketplace = JSON.parse(readRepoFile(".claude-plugin/marketplace.json"));
 
     expect(registry.remotes ?? []).toEqual([]);
     expect(registry.packages).toEqual(expect.arrayContaining([
       expect.objectContaining({ identifier: "fdic-mcp-server", transport: { type: "stdio" } }),
     ]));
+
+    expect(marketplace.name).toBe("fdic-mcp-server");
+    expect(marketplace.owner).toEqual({ name: "jflamb" });
+    expect(marketplace.plugins).toHaveLength(1);
+    expect(marketplace.plugins[0]).toEqual({ name: "fdic-mcp-server", source: "./" });
+    expect(marketplace.plugins[0].path).toBeUndefined();
+    expect(marketplace.plugins[0].version).toBeUndefined();
+    expect(JSON.stringify(marketplace.plugins)).not.toContain("..");
+
+    expect("version" in plugin).toBe(false);
+    expect(plugin.version).toBeUndefined();
+    expect(readRepoFile("scripts/sync-server-json.mjs")).not.toContain("plugin.json");
+
     expect(plugin.author).toEqual({ name: "jflamb" });
     expect(plugin.mcpServers.fdic).toEqual({
       command: "npx",
@@ -111,6 +125,7 @@ describe("docs site review v2 follow-up", () => {
       expect(content).toContain("mcp__fdic__");
       expect(content).not.toMatch(/mcp__[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}__/i);
       expect(content).not.toContain(".agents/skills/");
+      expect(content).not.toContain("src/fdicEndpointMetadata.ts");
     }
   });
 

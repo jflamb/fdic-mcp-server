@@ -318,8 +318,9 @@ prompt: >-
   return a new field, the server tool must be updated first.
 
 
-  3. **Field names are case-sensitive.** Use exact field names from
-  `src/fdicEndpointMetadata.ts`.
+  3. **Field names are case-sensitive.** Verify exact field names via the
+  runtime MCP schema resources (`fdic://schemas/index` and
+  `fdic://schemas/<endpoint>`).
 
 
   4. **Output path fidelity:** Extensions referencing `structuredContent` paths

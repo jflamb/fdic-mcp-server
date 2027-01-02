@@ -182,11 +182,12 @@ function buildPersonaClaudeSkill(manifest, dir) {
     `  ${manifest.summary}`,
     '---',
     '',
+    '',
   ].join('\n');
 
   const content = [
-    generatedBanner('persona', id),
     frontmatter,
+    generatedBanner('persona', id),
     commentedRefs('Shared Context (from extensions/shared/context/)', manifest.instructions?.shared_context),
     commentedRefs('Policies (from extensions/shared/policies/)', manifest.instructions?.policies),
     instructions,
@@ -355,11 +356,12 @@ function buildWorkflowClaudeSkill(manifest, dir) {
     `  ${manifest.summary}`,
     '---',
     '',
+    '',
   ].join('\n');
 
   const content = [
-    generatedBanner('workflow', id),
     frontmatter,
+    generatedBanner('workflow', id),
     commentedRefs('Shared Context (from extensions/shared/context/)', manifest.instructions?.shared_context),
     commentedRefs('Policies (from extensions/shared/policies/)', manifest.instructions?.policies),
     compositionNote,
@@ -504,11 +506,12 @@ function buildLegacyClaudeSkill(manifest, capDir) {
     `  ${manifest.summary}`,
     '---',
     '',
+    '',
   ].join('\n');
 
   const content = [
-    generatedBanner(null, id),
     frontmatter,
+    generatedBanner(null, id),
     commentedRefs('Shared Context (from extensions/shared/context/)', manifest.instructions?.shared_context),
     commentedRefs('Policies (from extensions/shared/policies/)', manifest.instructions?.policies),
     instructions,

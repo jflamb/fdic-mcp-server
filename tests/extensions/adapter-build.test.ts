@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { execSync } from 'node:child_process';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const ROOT = resolve(__dirname, '..', '..');
@@ -141,6 +141,9 @@ describe('Adapter build', () => {
         expect(content).toContain(`extensions/workflows/${id}/`);
         expect(content).toContain('FDIC Date Basis Rules');
         expect(content).toContain('Temporal Accuracy Policy');
+        expect(content).toContain('fdic://schemas/index');
+        expect(content).toContain('fdic://schemas/<endpoint>');
+        expect(content).not.toContain('src/fdicEndpointMetadata.ts');
         expect(content.trimEnd().endsWith('$ARGUMENTS')).toBe(true);
       });
 
@@ -164,6 +167,9 @@ describe('Adapter build', () => {
         // Shared context files are inlined, not just referenced as HTML comments
         expect(content).toContain('FDIC Date Basis Rules');
         expect(content).toContain('Temporal Accuracy Policy');
+        expect(content).toContain('fdic://schemas/index');
+        expect(content).toContain('fdic://schemas/<endpoint>');
+        expect(content).not.toContain('src/fdicEndpointMetadata.ts');
         expect(content).not.toMatch(/<!--.*fdic-date-basis.*-->/);
       });
 
@@ -179,6 +185,9 @@ describe('Adapter build', () => {
         const content = readFileSync(path, 'utf-8');
         expect(content).toContain('FDIC Date Basis Rules');
         expect(content).toContain('Temporal Accuracy Policy');
+        expect(content).toContain('fdic://schemas/index');
+        expect(content).toContain('fdic://schemas/<endpoint>');
+        expect(content).not.toContain('src/fdicEndpointMetadata.ts');
       });
 
       it('generates Gemini Gem YAML with required fields', () => {
@@ -195,9 +204,28 @@ describe('Adapter build', () => {
         const path = resolve(ADAPTERS_DIR, 'gemini', 'gems', `${id}.yaml`);
         const content = readFileSync(path, 'utf-8');
         expect(content).toContain('FDIC Date Basis Rules');
+        expect(content).toContain('fdic://schemas/index');
+        expect(content).not.toContain('src/fdicEndpointMetadata.ts');
       });
     });
   }
+
+  it('places YAML frontmatter on line 1 before the generated banner in every Claude SKILL.md', () => {
+    const skillsRoot = resolve(ADAPTERS_DIR, 'claude', 'skills');
+    const skillDirs = readdirSync(skillsRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+
+    expect(skillDirs.length).toBeGreaterThan(0);
+    for (const skillDir of skillDirs) {
+      const content = readFileSync(resolve(skillsRoot, skillDir, 'SKILL.md'), 'utf-8');
+      expect(content.startsWith('---\n')).toBe(true);
+      const closingIdx = content.indexOf('\n---\n', 4);
+      expect(closingIdx).toBeGreaterThan(0);
+      const afterFrontmatter = content.slice(closingIdx + '\n---\n'.length);
+      expect(afterFrontmatter.startsWith('\n<!-- ⚠️ GENERATED FILE — DO NOT EDIT MANUALLY')).toBe(true);
+    }
+  });
 
   // ── Tool schema registry staleness ──────────────────────────────────────
   it('committed tool-schemas.json matches freshly extracted output (not stale)', () => {
