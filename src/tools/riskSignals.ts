@@ -136,6 +136,8 @@ interface InstitutionRiskResult {
   total_assets: number | null;
   composite_rating: number | null;
   composite_label: string;
+  /** Components missing from the composite. Non-empty means it is partial. */
+  composite_unrated_components: string[];
   signals: RiskSignalV2[];
   critical_count: number;
   warning_count: number;
@@ -411,6 +413,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
                 total_assets: asNumber(fin.ASSET),
                 composite_rating: comp.rating,
                 composite_label: comp.label,
+                composite_unrated_components: comp.unrated_components,
                 signals: filteredSignals,
                 critical_count: filteredSignals.filter((s) => s.severity === "critical").length,
                 warning_count: filteredSignals.filter((s) => s.severity === "warning").length,
@@ -452,7 +455,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
               const location = [r.city, r.state].filter(Boolean).join(", ");
               const assetStr = r.total_assets !== null ? `$${Math.round(r.total_assets).toLocaleString()}k` : "n/a";
               parts.push(`${i + 1}. ${r.name} (${location}) CERT ${r.cert} | Assets: ${assetStr}`);
-              parts.push(`   Composite: ${formatRating(r.composite_rating as Rating | null)}${(r.proxy_summary?.overall.unrated_components.length ?? 0) > 0 ? " (partial)" : ""} | Critical: ${r.critical_count} | Warnings: ${r.warning_count}`);
+              parts.push(`   Composite: ${formatRating(r.composite_rating as Rating | null)}${r.composite_unrated_components.length > 0 ? " (partial)" : ""} | Critical: ${r.critical_count} | Warnings: ${r.warning_count}`);
               for (const s of r.signals) {
                 const icon = s.severity === "critical" ? "🔴" : s.severity === "warning" ? "🟡" : "🔵";
                 parts.push(`   ${icon} [${s.severity}] ${s.message}`);

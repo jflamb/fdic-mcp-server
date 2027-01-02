@@ -74,7 +74,7 @@ Use the values the user gives. Otherwise:
 ## Phase 3 — Triage
 
 **Escalate:** critical signal OR proxy band high_risk/weak OR composite 3+ OR 3+ warnings OR persistent adverse trend.
-**Monitor:** 1-2 warnings without critical OR component 3+ in any dimension OR rapid growth + warning.
+**Monitor:** 1-2 warnings without critical OR component 3+ or unrated in any dimension OR rapid growth + warning.
 **No Immediate Concern:** none of the above: no signals, strong or satisfactory proxy, all components 1-2.
 
 Rank within tiers by severity, putting signals that match the ranking emphasis first. Emphasis changes the order, never the tier. If the limit leaves institutions out, fill the list from the highest tier down and say how many were omitted from each tier. Every Escalate/Monitor institution gets explicit driver text.

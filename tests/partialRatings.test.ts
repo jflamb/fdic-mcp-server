@@ -56,6 +56,28 @@ describe("ratings with missing data", () => {
     });
   });
 
+  it("does not rate capital from leverage alone when the capital category is unknown", () => {
+    const cblrBelowFloor = {
+      ...STRONG_BANK, CBLRIND: 1, RWAJ: 0, RBC1AAJ: 7, IDT1CER: 0, IDT1RWAJR: 0, RBCRWAJ: 0,
+    };
+    const { overall, component_assessment: c } = proxy(cblrBelowFloor);
+    expect(overall).toMatchObject({ band: "satisfactory", unrated_components: ["capital"] });
+    expect(c.capital).toMatchObject({ score: null, legacy_rating: null, legacy_label: "Not rated" });
+    expect(c.capital.key_metrics.tier1_leverage.value).toBe(7);
+  });
+
+  it("lowers a partial rating only once when management concern is elevated", () => {
+    const worsening = ["20260630", "20260331", "20251231", "20250930"].map((date, i) => ({
+      ...FOREIGN_BRANCH, REPDTE: date, ROA: 1.7 + i * 0.3, NIMY: 4.2 + i * 0.3, EEFFR: 48 - i * 3,
+    }));
+    const { overall, management_overlay } = assembleProxyAssessment({
+      rawFinancials: FOREIGN_BRANCH, priorQuarters: worsening, repdte: REPDTE,
+    });
+    expect(management_overlay.caps_band).toBe(true);
+    expect(overall.score).toBeGreaterThanOrEqual(3.25);
+    expect(overall.band).toBe("satisfactory");
+  });
+
   it("still reports weakness in a partially rated bank", () => {
     const weak = {
       ...FOREIGN_BRANCH, ROA: -2, ROE: -15, NIMY: 1, EEFFR: 120,

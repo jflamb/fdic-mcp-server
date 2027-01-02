@@ -147,7 +147,7 @@ export function registerWorkflowPrompts(server: McpServer): void {
             "4. For the highest-risk subset, call fdic_analyze_bank_health for full proxy assessments.",
             "5. Tier institutions:",
             "   - Escalate: critical signal OR proxy band high_risk/weak OR composite 3+ OR 3+ warnings OR persistent adverse trend.",
-            "   - Monitor: 1-2 warnings without critical OR component 3+ in any dimension OR rapid growth + warning.",
+            "   - Monitor: 1-2 warnings without critical OR component 3+ or unrated in any dimension OR rapid growth + warning.",
             "   - No Immediate Concern: none of the above: no signals, strong or satisfactory proxy, all components 1-2.",
             "6. Produce a watchlist table per tier (CERT, name, key signals, rationale).",
             "",

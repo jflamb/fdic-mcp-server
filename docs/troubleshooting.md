@@ -66,7 +66,7 @@ The tool still returns data, but you should read the warnings before drawing con
 
 ### Why is a health rating marked partial?
 
-The bank did not report enough data to rate every category. U.S. branches of foreign banks, for example, report no capital ratios. The overall rating then covers only the categories that could be rated. It is never "strong", and peer rankings list it after banks with complete ratings. In structured results, `unrated_components` names the missing categories, and their ratings are `null`.
+The bank did not report enough data to rate every category. U.S. branches of foreign banks, for example, report no capital ratios. The overall rating then covers only the categories that could be rated. It is never "strong", and peer rankings by overall rating list it after banks with complete ratings. In structured results, `unrated_components` names the missing categories, and their scores are `null`.
 
 ### Why does peer group ranking denominator change by metric?
 

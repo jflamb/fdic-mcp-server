@@ -99,15 +99,15 @@ function scoreToBand(score: number | null, capsBand: boolean, isPartial: boolean
   else if (score >= 1.75) band = "weak";
   else band = "high_risk";
 
-  // A bank cannot be called strong on partial data.
-  if (isPartial && band === "strong") band = "satisfactory";
-
   // Management overlay caps band by one level
   if (capsBand) {
     if (band === "strong") band = "satisfactory";
     else if (band === "satisfactory") band = "weak";
     else if (band === "weak") band = "high_risk";
   }
+
+  // A bank cannot be called strong on partial data.
+  if (isPartial && band === "strong") band = "satisfactory";
 
   return band;
 }
@@ -201,8 +201,9 @@ function buildCapitalAssessment(
   return {
     score: pcaProxyScore,
     label: scoreToLabel(pcaProxyScore),
-    legacy_rating: legacyScore.rating,
-    legacy_label: legacyScore.label,
+    // Without a capital category, one leftover ratio is not enough to rate capital.
+    legacy_rating: pcaProxyScore === null ? null : legacyScore.rating,
+    legacy_label: pcaProxyScore === null ? NOT_RATED : legacyScore.label,
     key_metrics: keyMetrics,
     flags: legacyScore.flags,
   };

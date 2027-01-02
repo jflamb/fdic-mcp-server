@@ -372,7 +372,6 @@ Record the management overlay computation:
    - `>= 2.50` maps to `satisfactory`
    - `>= 1.75` maps to `weak`
    - `< 1.75` maps to `high_risk`
-   - If any component is unrated, the result is partial: change `strong` to `satisfactory` before step 4, and name the unrated components wherever the overall band appears.
 
 4. **Apply management overlay band cap:**
    - If the adjusted management overlay level is `elevated_concern`, demote the band by one level:
@@ -380,6 +379,7 @@ Record the management overlay computation:
      - `satisfactory` becomes `weak`
      - `weak` becomes `high_risk`
      - `high_risk` stays at `high_risk` (already at minimum)
+   - Then, if any component is unrated, the result is partial: change `strong` to `satisfactory`, and name the unrated components wherever the overall band appears.
 
 5. **Record the overall computation:**
    - `baseline_score` and `adjusted_score`
