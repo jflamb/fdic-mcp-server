@@ -34,7 +34,7 @@ npm install -g fdic-mcp-server
 
 Client support changes quickly. Treat the linked official docs as the source of truth.
 
-Last verified: March 15, 2026.
+Last verified: January 1, 2027.
 
 ## Claude Code
 
@@ -49,9 +49,9 @@ Add the marketplace and install:
 
 This gives you:
 - **MCP tools** — a local stdio server launched with `npx`, giving you all 20+ search, analysis, and comparison tools that work in any MCP client
-- **Claude Code skills** — guided analyst workflows like [Bank Deep Dive](/skills/bank-deep-dive/), [Examiner Support](/skills/examiner-support/), [Portfolio Surveillance](/skills/portfolio-surveillance/), and [Failure Forensics](/skills/failure-forensics/) (Claude Code only)
+- **Claude Code slash-command workflows** — guided analyst workflows like [Bank Deep Dive]({{ '/skills/bank-deep-dive/' | relative_url }}), [Examiner Support]({{ '/skills/examiner-support/' | relative_url }}), [Portfolio Surveillance]({{ '/skills/portfolio-surveillance/' | relative_url }}), and [Failure Forensics]({{ '/skills/failure-forensics/' | relative_url }}) (the server also exposes matching MCP Prompts for other prompt-capable clients)
 
-Skills complement the MCP tools. Tools give you raw data access; skills build structured, multi-step workflows on top of those tools. See [Skills](/skills/) for details.
+Skills complement the MCP tools. Tools give you raw data access; skills build structured, multi-step workflows on top of those tools. See [Skills]({{ '/skills/' | relative_url }}) for details.
 
 Manual local setup without the plugin:
 
@@ -179,7 +179,7 @@ Notes:
 - Client disconnects and request cancellations propagate via `AbortSignal` to in-flight FDIC and FRED calls.
 - ChatGPT Developer Mode availability depends on plan and workspace settings.
 - For Business and Enterprise/Edu workspaces, admins may need to allow custom apps first.
-- The `search` and `fetch` tools are always on for ChatGPT-compatible retrieval, including institution, failure, branch, and schema results.
+- The `search` and `fetch` tools are enabled by default (profile `all`, `chatgpt`, or `chatgpt-canonical`) for ChatGPT-compatible retrieval, including institution, failure, branch, and schema results. Other clients can set `FDIC_MCP_PROFILE` with `chatgpt-aliases` (as the Claude Code plugin does) to expose namespaced `fdic_search` and `fdic_fetch` aliases without un-prefixed `search`/`fetch`.
 
 Official docs:
 - [OpenAI Developer Mode](https://developers.openai.com/api/docs/guides/developer-mode)

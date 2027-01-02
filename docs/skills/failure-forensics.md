@@ -12,7 +12,7 @@ breadcrumbs:
 
 The `/fdic-failure-forensics` command reconstructs the pre-failure financial timeline for a single failed FDIC-insured institution, identifies the earliest visible warning signals from public data, and explains likely drivers of deterioration.
 
-This is a **Claude Code skill**, not an MCP tool. It requires Claude Code with the plugin installed. If you are using another MCP client, you can approximate this workflow by combining `fdic_get_institution_failure`, `fdic_search_financials`, `fdic_detect_risk_signals`, and `fdic_analyze_bank_health` in sequence — see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
+This slash command is a **Claude Code skill** packaged with the plugin. If you are using another prompt-capable MCP client, invoke the matching `failure_forensics` MCP Prompt (or use the generated adapters in `adapters/` or call `fdic_get_institution_failure`, `fdic_search_financials`, `fdic_detect_risk_signals`, and `fdic_analyze_bank_health` directly) — see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
 
 ## When to Use It
 

@@ -2,15 +2,15 @@
 title: Claude Code Skills
 nav_group: skills
 kicker: Skills
-summary: Guided analyst workflows that chain multiple MCP tools into structured reports. Claude Code only.
+summary: Guided analyst workflows packaged as Claude Code slash-command skills, with matching MCP Prompts for other clients.
 breadcrumbs:
   - title: Overview
     url: /
 ---
 
-Skills are guided analyst workflows that run inside **Claude Code only**. Each skill chains multiple MCP tools into a structured, multi-section report with consistent formatting and built-in caveats.
+The Claude Code slash-command skills (`/fdic-*`) run inside **Claude Code** via the repository plugin, chaining multiple MCP tools into structured, multi-section reports with consistent formatting and built-in caveats.
 
-**Skills are not MCP tools.** MCP tools work in any MCP client (Claude Desktop, ChatGPT, Gemini CLI, and others). Skills are slash commands that orchestrate those tools through Claude Code's conversational interface. If you are not using Claude Code, use the [MCP tools directly]({{ '/tool-reference/' | relative_url }}) or see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}) for guidance.
+**Not using Claude Code?** The server also exposes all four workflows as native **MCP Prompts** (`bank_deep_dive`, `examiner_overlay`, `portfolio_surveillance`, `failure_forensics`) for any prompt-capable MCP client, and the repository includes generated multi-platform adapters under `adapters/` (OpenAI, Gemini, Claude, and Codex). You can also prompt the [MCP tools directly]({{ '/tool-reference/' | relative_url }}) — see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}) for guidance.
 
 ## Available Skills
 
@@ -37,16 +37,16 @@ Skills are guided analyst workflows that run inside **Claude Code only**. Each s
   </a>
 </div>
 
-## Skills vs MCP Tools
+## Skills vs MCP Prompts vs MCP Tools
 
-| | MCP Tools | Claude Code Skills |
-|---|---|---|
-| **Works in** | Any MCP client | Claude Code only |
-| **Invoked by** | Natural-language prompts | Slash commands (`/fdic-bank-deep-dive`) |
-| **Output** | Single tool response | Multi-section structured report |
-| **Scope** | One dataset or analysis at a time | Chains multiple tools with graceful degradation |
-| **Stability** | Stable tool contracts | Evolving conversational workflows |
-| **Setup** | MCP server connection | Plugin install (MCP server + skills) |
+| | MCP Tools | MCP Prompts | Claude Code Skills |
+|---|---|---|---|
+| **Works in** | Any MCP client | Prompt-capable MCP clients | Claude Code (with plugin) |
+| **Invoked by** | Natural-language prompts | Prompt picker (`bank_deep_dive`, etc.) | Slash commands (`/fdic-bank-deep-dive`) |
+| **Output** | Single tool response | Multi-tool workflow prompt | Multi-section structured report |
+| **Scope** | One dataset or analysis at a time | Guided multi-tool workflow | Chains multiple tools with rigid section templates |
+| **Stability** | Stable tool contracts | Stable prompt arguments | Evolving conversational workflows |
+| **Setup** | MCP server connection | MCP server connection (`prompts` profile) | Plugin install (MCP server + slash commands) |
 
 ## Installing Skills
 

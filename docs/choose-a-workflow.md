@@ -10,14 +10,15 @@ breadcrumbs:
 
 This page helps you quickly find the right path for your FDIC data analysis task.
 
-## Are You Using Claude Code?
+## Which Client Are You Using?
 
 | If you are using... | You have access to... |
 |---------------------|----------------------|
-| **Claude Code** (with plugin installed) | MCP tools **and** Claude Code skills |
-| **Any other MCP client** (Claude Desktop, ChatGPT, Gemini CLI, etc.) | MCP tools only |
+| **Claude Code** (with plugin installed) | MCP tools, MCP prompts, **and** Claude Code slash-command skills (`/fdic-*`) |
+| **Any prompt-capable MCP client** | MCP tools **and** server-provided MCP Prompts (`bank_deep_dive`, `examiner_overlay`, `portfolio_surveillance`, `failure_forensics`) |
+| **Any other MCP client** (tools only) | All [MCP tools]({{ '/tool-reference/' | relative_url }}) directly, plus repository adapters in `adapters/` for OpenAI, Gemini, Claude, and Codex |
 
-Skills are guided analyst workflows available exclusively in Claude Code. They chain multiple MCP tools into structured reports. If you are not in Claude Code, you can achieve similar results by prompting the [MCP tools]({{ '/tool-reference/' | relative_url }}) directly — it just takes more manual orchestration.
+Claude Code skills are slash commands packaged in the Claude Code plugin with rigid section templates and interactive steps. If you are not in Claude Code, use the matching **MCP Prompts** (when your client supports prompts) or prompt the [MCP tools]({{ '/tool-reference/' | relative_url }}) directly.
 
 ## What Are You Analyzing?
 
@@ -25,19 +26,19 @@ Skills are guided analyst workflows available exclusively in Claude Code. They c
 
 | Goal | Best Path | Client |
 |------|-----------|--------|
-| Full-picture report (health, financials, peers, credit, funding, franchise) | [Bank Deep Dive]({{ '/skills/bank-deep-dive/' | relative_url }}) skill | Claude Code |
+| Full-picture report (health, financials, peers, credit, funding, franchise) | [Bank Deep Dive]({{ '/skills/bank-deep-dive/' | relative_url }}) skill or `bank_deep_dive` prompt | Claude Code / prompt-capable MCP client |
 | Health assessment only | `fdic_analyze_bank_health` tool | Any MCP client |
 | Financial ratios only | `fdic_ubpr_analysis` tool | Any MCP client |
 | Peer benchmarking only | `fdic_peer_group_analysis` tool | Any MCP client |
 | Credit concentration only | `fdic_analyze_credit_concentration` tool | Any MCP client |
-| Layer examiner knowledge onto baseline | [Examiner Support]({{ '/skills/examiner-support/' | relative_url }}) skill | Claude Code |
+| Layer examiner knowledge onto baseline | [Examiner Support]({{ '/skills/examiner-support/' | relative_url }}) skill or `examiner_overlay` prompt | Claude Code / prompt-capable MCP client |
 | Quick fact lookup (name, location, charter) | `fdic_get_institution` tool | Any MCP client |
 
 ### Portfolio / Multiple Institutions
 
 | Goal | Best Path | Client |
 |------|-----------|--------|
-| Screen and triage a group of banks | [Portfolio Surveillance]({{ '/skills/portfolio-surveillance/' | relative_url }}) skill | Claude Code |
+| Screen and triage a group of banks | [Portfolio Surveillance]({{ '/skills/portfolio-surveillance/' | relative_url }}) skill or `portfolio_surveillance` prompt | Claude Code / prompt-capable MCP client |
 | Risk signal scan (flat list) | `fdic_detect_risk_signals` tool | Any MCP client |
 | Rank a group by health scores | `fdic_compare_peer_health` tool | Any MCP client |
 | Compare growth/profitability across time | `fdic_compare_bank_snapshots` tool | Any MCP client |
@@ -47,7 +48,7 @@ Skills are guided analyst workflows available exclusively in Claude Code. They c
 
 | Goal | Best Path | Client |
 |------|-----------|--------|
-| Reconstruct pre-failure timeline and identify warning signals | [Failure Forensics]({{ '/skills/failure-forensics/' | relative_url }}) skill | Claude Code |
+| Reconstruct pre-failure timeline and identify warning signals | [Failure Forensics]({{ '/skills/failure-forensics/' | relative_url }}) skill or `failure_forensics` prompt | Claude Code / prompt-capable MCP client |
 | Look up failure details (date, cost, resolution) | `fdic_get_institution_failure` tool | Any MCP client |
 | Search multiple failures by date/cost/state | `fdic_search_failures` tool | Any MCP client |
 | Pre-failure financials (manual reconstruction) | `fdic_search_financials` + `fdic_detect_risk_signals` tools | Any MCP client |
@@ -78,7 +79,9 @@ Are you in Claude Code (with plugin)?
 │   ├── Failed institution, reconstruct timeline? → /fdic-failure-forensics
 │   └── One specific dataset or analysis? → Use the MCP tool directly
 └── No
-    └── Use MCP tools directly (see Tool Reference)
+    ├── Client supports MCP Prompts? → Use bank_deep_dive, examiner_overlay,
+    │   portfolio_surveillance, or failure_forensics prompts
+    └── Otherwise, use MCP tools directly (see Tool Reference)
         ├── Search/lookup: fdic_search_*, fdic_get_*
         ├── Compare: fdic_compare_bank_snapshots, fdic_peer_group_analysis
         ├── Health/risk: fdic_analyze_bank_health, fdic_detect_risk_signals

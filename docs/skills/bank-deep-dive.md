@@ -12,7 +12,7 @@ breadcrumbs:
 
 The `/fdic-bank-deep-dive` command produces a comprehensive single-institution report by chaining nine MCP tools into ten structured sections. It works for both active and inactive (failed or merged) institutions.
 
-This is a **Claude Code skill**, not an MCP tool. It requires Claude Code with the plugin installed. If you are using another MCP client, you can achieve similar results by prompting the individual MCP tools directly — see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
+This slash command is a **Claude Code skill** packaged with the plugin. If you are using another prompt-capable MCP client, invoke the matching `bank_deep_dive` MCP Prompt (or prompt the individual MCP tools directly) — see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
 
 ## When to Use It
 

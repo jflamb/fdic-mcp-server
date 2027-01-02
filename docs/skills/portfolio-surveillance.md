@@ -12,7 +12,7 @@ breadcrumbs:
 
 The `/fdic-portfolio-surveillance` command screens a defined universe of institutions, ranks them by emerging risk and relative health, and produces a decision-ready watchlist grouped into escalation tiers.
 
-This is a **Claude Code skill**, not an MCP tool. It requires Claude Code with the plugin installed. If you are using another MCP client, you can approximate this workflow by combining `fdic_detect_risk_signals`, `fdic_compare_peer_health`, and `fdic_compare_bank_snapshots` in sequence — see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
+This slash command is a **Claude Code skill** packaged with the plugin. If you are using another prompt-capable MCP client, invoke the matching `portfolio_surveillance` MCP Prompt (or use the generated adapters in `adapters/` or call `fdic_detect_risk_signals`, `fdic_compare_peer_health`, and `fdic_compare_bank_snapshots` directly) — see [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
 
 ## When to Use It
 

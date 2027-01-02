@@ -10,7 +10,7 @@ breadcrumbs:
     url: /project-information/
 ---
 
-These terms apply to the public documentation site, project-operated services before retirement.
+These terms apply to the public documentation site and project-operated services before retirement.
 
 Effective date: 2026-09-18
 
