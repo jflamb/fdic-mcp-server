@@ -1,4 +1,4 @@
-import axios, { AxiosError } from "axios";
+import axios, { AxiosError, type AxiosRequestConfig } from "axios";
 import {
   DEFAULT_FDIC_MAX_RESPONSE_BYTES,
   FDIC_API_BASE_URL,
@@ -137,6 +137,46 @@ export function validateFdicResponseShape(
   };
 }
 
+// Waits before the first and second retry. A longer Retry-After is honored up to
+// the cap; past that, the caller gets the error and can decide when to retry.
+const RETRY_DELAYS_MS = [500, 1_500];
+const MAX_RETRY_AFTER_MS = 5_000;
+const TIMEOUT_CODES = new Set(["ECONNABORTED", "ETIMEDOUT"]);
+const NETWORK_ERROR_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EAI_AGAIN",
+  "ENOTFOUND",
+  "EPIPE",
+  "ERR_NETWORK",
+]);
+
+function isTimeout(err: AxiosError): boolean {
+  return !err.response && TIMEOUT_CODES.has(err.code ?? "");
+}
+
+/** Delay before retrying a failed request, or null if it should not be retried. */
+function getRetryDelayMs(err: unknown, attempt: number): number | null {
+  const base = RETRY_DELAYS_MS[attempt];
+  if (base === undefined || !(err instanceof AxiosError)) return null;
+  const status = err.response?.status;
+  if (status === undefined) {
+    // Every code here means no usable response arrived. A timeout already cost
+    // 30 seconds, so it gets one retry. Other codes (canceled, too large, bad
+    // config) would fail the same way again.
+    if (isTimeout(err)) return attempt === 0 ? base : null;
+    return NETWORK_ERROR_CODES.has(err.code ?? "") ? base : null;
+  }
+  if (status !== 429 && ![500, 502, 503, 504].includes(status)) return null;
+  const retryAfterMs = Number(err.response?.headers?.["retry-after"]) * 1_000;
+  if (!(retryAfterMs > 0)) return base;
+  return retryAfterMs <= MAX_RETRY_AFTER_MS ? Math.max(base, retryAfterMs) : null;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function awaitWithSignal<T>(
   promise: Promise<T>,
   signal: AbortSignal,
@@ -159,6 +199,20 @@ function awaitWithSignal<T>(
       },
     );
   });
+}
+
+async function getWithRetry(url: string, config: AxiosRequestConfig) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await apiClient.get(url, config);
+    } catch (err) {
+      const delay = config.signal?.aborted ? null : getRetryDelayMs(err, attempt);
+      if (delay === null) throw err;
+      await (config.signal
+        ? awaitWithSignal(sleep(delay), config.signal as AbortSignal)
+        : sleep(delay));
+    }
+  }
 }
 
 export async function queryEndpoint(
@@ -198,7 +252,7 @@ export async function queryEndpoint(
       if (params.sort_by) queryParams.sort_by = params.sort_by;
       if (params.sort_order) queryParams.sort_order = params.sort_order;
 
-      const response = await apiClient.get(`/${endpoint}`, {
+      const response = await getWithRetry(`/${endpoint}`, {
         params: queryParams,
         signal: options.signal,
         maxContentLength: resolveFdicMaxResponseBytes(
@@ -235,10 +289,14 @@ export async function queryEndpoint(
           throw new Error(
             "FDIC API rate limit exceeded. Please wait a moment and try again.",
           );
-        } else if (status === 500) {
+        } else if (status !== undefined && status >= 500) {
           throw new Error(
             "FDIC API server error. The service may be temporarily unavailable. Try again later.",
           );
+        } else if (isTimeout(err)) {
+          throw new Error("FDIC API request timed out. Try again later.");
+        } else if (status === undefined) {
+          throw new Error(`FDIC API could not be reached: ${detail}`);
         } else {
           throw new Error(`FDIC API error (HTTP ${status}): ${detail}`);
         }
@@ -408,7 +466,7 @@ const ERROR_CODE_FROM_MESSAGE: Array<{
 }> = [
   { pattern: /Bad request to FDIC API/, code: "FDIC_BAD_FILTER", retryable: false },
   { pattern: /rate limit/i, code: "FDIC_RATE_LIMIT", retryable: true },
-  { pattern: /server error/i, code: "FDIC_UPSTREAM_ERROR", retryable: true },
+  { pattern: /server error|could not be reached/i, code: "FDIC_UPSTREAM_ERROR", retryable: true },
   {
     pattern: /response-size limit|maxContentLength/,
     code: "FDIC_RESPONSE_TOO_LARGE",

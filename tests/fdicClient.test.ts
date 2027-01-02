@@ -351,6 +351,85 @@ describe("fdicClient", () => {
     return new MockCtor(message, response);
   };
 
+  /** Runs retry waits instantly and checks the final error. */
+  async function expectRejection(message: string): Promise<void> {
+    vi.useFakeTimers();
+    try {
+      const assertion = expect(queryEndpoint("institutions", {})).rejects.toThrow(message);
+      await vi.runAllTimersAsync();
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  const ok = { data: { data: [{ data: { CERT: 1 } }], meta: { total: 1 } } };
+  const failure = (fields: { code?: string; status?: number; retryAfter?: string }) =>
+    Object.assign(
+      createMockAxiosError(
+        "upstream failure",
+        fields.status
+          ? { status: fields.status, headers: { "retry-after": fields.retryAfter } } as { status: number }
+          : undefined,
+      ),
+      { code: fields.code },
+    );
+
+  it.each([
+    { status: 429 },
+    { status: 500 },
+    { status: 503 },
+    { code: "ECONNRESET" },
+    { code: "ECONNABORTED" },
+  ])("retries a temporary failure and returns the result: %o", async (fields) => {
+    vi.useFakeTimers();
+    try {
+      getMock.mockRejectedValueOnce(failure(fields)).mockResolvedValueOnce(ok);
+      const pending = queryEndpoint("institutions", {});
+      await vi.runAllTimersAsync();
+      await expect(pending).resolves.toMatchObject({ meta: { total: 1 } });
+      expect(getMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    { fields: { status: 503 }, calls: 3, message: "FDIC API server error" },
+    { fields: { code: "ECONNRESET" }, calls: 3, message: "FDIC API could not be reached" },
+    { fields: { code: "ECONNABORTED" }, calls: 2, message: "FDIC API request timed out" },
+    { fields: { status: 429, retryAfter: "60" }, calls: 1, message: "FDIC API rate limit exceeded" },
+    { fields: { status: 404 }, calls: 1, message: "FDIC API error (HTTP 404)" },
+  ])("stops after $calls attempt(s) for $fields", async ({ fields, calls, message }) => {
+    getMock.mockRejectedValue(failure(fields));
+    await expectRejection(message);
+    expect(getMock).toHaveBeenCalledTimes(calls);
+  });
+
+  it("waits as long as a short Retry-After asks", async () => {
+    vi.useFakeTimers();
+    try {
+      getMock.mockRejectedValueOnce(failure({ status: 429, retryAfter: "3" })).mockResolvedValueOnce(ok);
+      const pending = queryEndpoint("institutions", {});
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(getMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(200);
+      await pending;
+      expect(getMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops waiting to retry when the caller cancels", async () => {
+    const controller = new AbortController();
+    getMock.mockRejectedValue(failure({ status: 503 }));
+    const pending = queryEndpoint("institutions", {}, { signal: controller.signal });
+    setTimeout(() => controller.abort(), 20);
+    await expect(pending).rejects.toThrow("FDIC API request was canceled.");
+    expect(getMock).toHaveBeenCalledTimes(1);
+  });
+
   it("maps 400 responses to a filter syntax error", async () => {
     getMock.mockRejectedValueOnce(
       createMockAxiosError("bad request", {
@@ -375,21 +454,21 @@ describe("fdicClient", () => {
   });
 
   it("maps 429 responses to a rate limit error", async () => {
-    getMock.mockRejectedValueOnce(
+    getMock.mockRejectedValue(
       createMockAxiosError("too many requests", { status: 429 }),
     );
 
-    await expect(queryEndpoint("institutions", {})).rejects.toThrow(
+    await expectRejection(
       "FDIC API rate limit exceeded. Please wait a moment and try again.",
     );
   });
 
   it("maps 500 responses to a server error", async () => {
-    getMock.mockRejectedValueOnce(
+    getMock.mockRejectedValue(
       createMockAxiosError("internal server error", { status: 500 }),
     );
 
-    await expect(queryEndpoint("institutions", {})).rejects.toThrow(
+    await expectRejection(
       "FDIC API server error. The service may be temporarily unavailable. Try again later.",
     );
   });
@@ -578,5 +657,11 @@ describe("fdicClient", () => {
     expect(
       formatToolError(new Error("FDIC API request was canceled.")).structuredContent,
     ).toMatchObject({ code: "FDIC_CANCELED", retryable: true });
+    expect(
+      formatToolError(new Error("FDIC API request timed out. Try again later.")).structuredContent,
+    ).toMatchObject({ code: "FDIC_TIMEOUT", retryable: true });
+    expect(
+      formatToolError(new Error("FDIC API could not be reached: socket hang up")).structuredContent,
+    ).toMatchObject({ code: "FDIC_UPSTREAM_ERROR", retryable: true });
   });
 });
