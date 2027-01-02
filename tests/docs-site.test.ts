@@ -106,10 +106,11 @@ describe("docs site review v2 follow-up", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("excludes internal workflow docs and redirects superseded legacy release pages", () => {
+  it("excludes internal workflow docs and keeps sitemap: false on all redirect pages", () => {
     const config = readRepoFile("docs/_config.yml");
     const v120 = readRepoFile("docs/release-notes/v1.2.0.md");
     const v130 = readRepoFile("docs/release-notes/v1.3.0.md");
+    const examinerSupport = readRepoFile("docs/examiner-support.md");
 
     expect(config).toContain("- development-workflow.md");
     for (const legacy of [v120, v130]) {
@@ -117,35 +118,64 @@ describe("docs site review v2 follow-up", () => {
       expect(legacy).toContain("redirect_to: /release-notes/");
       expect(legacy).toContain("sitemap: false");
     }
+    expect(examinerSupport).toContain("layout: redirect");
+    expect(examinerSupport).toContain("sitemap: false");
+
+    const redirectPagesWithoutSitemapFalse: string[] = [];
+    for (const relPath of listPublishedDocMarkdownFiles()) {
+      const content = readRepoFile(relPath);
+      const frontmatter = content.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+      if (/^layout:\s*redirect\b/m.test(frontmatter) && !/^sitemap:\s*false\b/m.test(frontmatter)) {
+        redirectPagesWithoutSitemapFalse.push(relPath);
+      }
+    }
+    expect(redirectPagesWithoutSitemapFalse).toEqual([]);
   });
 
   it("documents retrieval aliases, MCP prompts, MCP resources, profiles, and Claude Code compatibility", () => {
     const toolRef = readRepoFile("docs/tool-reference.md");
     const compat = readRepoFile("docs/compatibility-matrix.md");
     const troubleshooting = readRepoFile("docs/troubleshooting.md");
+    const readme = readRepoFile("README.md");
 
-    expect(toolRef).toContain("`fdic_search`");
-    expect(toolRef).toContain("`fdic_fetch`");
-    expect(toolRef).toContain("`bank_deep_dive`");
-    expect(toolRef).toContain("`failure_forensics`");
-    expect(toolRef).toContain("`portfolio_surveillance`");
-    expect(toolRef).toContain("`examiner_overlay`");
-    expect(toolRef).toContain("`fdic://schemas/index`");
-    expect(toolRef).toContain("`ui://widget/fdic-bank-deep-dive-v1.html`");
-    expect(toolRef).toContain("`FDIC_MCP_PROFILE`");
+    for (const doc of [toolRef, readme]) {
+      expect(doc).toContain("`fdic_qbp_lite_data`");
+      expect(doc).toContain("`fdic_search`");
+      expect(doc).toContain("`fdic_fetch`");
+      expect(doc).toContain("`bank_deep_dive`");
+      expect(doc).toContain("`failure_forensics`");
+      expect(doc).toContain("`portfolio_surveillance`");
+      expect(doc).toContain("`examiner_overlay`");
+      expect(doc).toContain("`fdic://schemas/index`");
+      expect(doc).toContain("`fdic://schemas/<endpoint>`");
+      expect(doc).toContain("`ui://widget/fdic-bank-deep-dive-v1.html`");
+      expect(doc).toContain("`FDIC_MCP_PROFILE`");
+    }
+
+    expect(readme).toContain("/plugin marketplace add jflamb/fdic-mcp-server");
+    expect(readme).toContain("/plugin install fdic-mcp-server@fdic-mcp-server");
+    expect(readme).toContain("/fdic-bank-deep-dive");
+    expect(readme).toContain("/fdic-examiner-overlay");
+    expect(readme).toContain("/fdic-portfolio-surveillance");
+    expect(readme).toContain("/fdic-failure-forensics");
+    expect(readme).toContain("https://jflamb.github.io/fdic-mcp-server/release-notes/");
+    expect(readme).not.toContain("./docs/release-notes/index.md");
 
     expect(compat).toContain("| Claude Code |");
     expect(troubleshooting).not.toContain("over HTTP or SSE");
     expect(troubleshooting).toContain("Streamable HTTP");
   });
 
-  it("rebuilds GitHub Pages after Release completes without canceling active deploys", () => {
+  it("rebuilds GitHub Pages after Release completes only when a release targets head_sha", () => {
     const pagesWorkflow = readRepoFile(".github/workflows/pages.yml");
 
     expect(pagesWorkflow).toContain("workflow_run:");
     expect(pagesWorkflow).toContain("- Release");
     expect(pagesWorkflow).toContain("cancel-in-progress: false");
     expect(pagesWorkflow).toContain("GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}");
+    expect(pagesWorkflow).toContain("HEAD_SHA: ${{ github.event.workflow_run.head_sha }}");
+    expect(pagesWorkflow).toContain("needs: check");
+    expect(pagesWorkflow).toContain("needs.check.outputs.should_deploy == 'true'");
   });
 
   it("sanitizes duplicate headings and leaked Dependabot HTML from release note bodies", () => {
@@ -182,6 +212,50 @@ describe("docs site review v2 follow-up", () => {
     expect(cleaned).toContain("`presets`");
     expect(cleaned).toContain("unsafe link");
     expect(summarizeReleaseBody(cleaned)).toContain("breaking changes");
+  });
+
+  it("preserves identifiers and hyphens and strips trailing semantic-release references in summaries", () => {
+    const v412Release = [
+      "## [4.1.2](https://github.com/jflamb/fdic-mcp-server/compare/v4.1.1...v4.1.2) (2027-01-01)",
+      "",
+      "### Bug Fixes",
+      "",
+      "* propagate history/FRED aborts, classify FDIC_TIMEOUT, and align qbpLite catalog ([#303](https://github.com/jflamb/fdic-mcp-server/issues/303)) ([816caeb](https://github.com/jflamb/fdic-mcp-server/commit/816caeb05803c9b73228cab78b4530c29ed1d276)), references [#297](https://github.com/jflamb/fdic-mcp-server/issues/297) [#302](https://github.com/jflamb/fdic-mcp-server/issues/302)",
+    ].join("\n");
+
+    const summary = summarizeReleaseBody(sanitizeReleaseBody(v412Release));
+
+    expect(summary).toBe(
+      "bug fixes in the latest published release, including propagate history/FRED aborts, classify FDIC_TIMEOUT, and align qbpLite catalog.",
+    );
+
+    const hyphenatedRelease = [
+      "### Features",
+      "",
+      "* **server-side:** support `fdic_qbp_lite_data` and _non-reproducible_ exclusions for MCP 2026-07-28 ([#285](https://github.com/jflamb/fdic-mcp-server/issues/285)) ([8afc88a](https://github.com/jflamb/fdic-mcp-server/commit/8afc88a6d45bb78d77733c7ecd6c81ff1b63debe)), closes [#212](https://github.com/jflamb/fdic-mcp-server/issues/212)",
+    ].join("\n");
+
+    expect(summarizeReleaseBody(hyphenatedRelease)).toBe(
+      "features in the latest published release, including server-side: support fdic_qbp_lite_data and non-reproducible exclusions for MCP 2026-07-28.",
+    );
+
+    const paragraphFallback = "> Adds **client-side** `FDIC_MCP_PROFILE` support\n> for _self-hosted_ servers.";
+    expect(summarizeReleaseBody(paragraphFallback)).toBe(
+      "Adds client-side FDIC_MCP_PROFILE support for self-hosted servers.",
+    );
+
+    const codeSpanGlobs = [
+      "### Features",
+      "",
+      "* support `fdic_search_*`, `fdic_get_*`, `docs/*.md`, `__dirname`, and `_meta_` values ([#310](https://example.com/310)) ([abcdef1](https://example.com/abcdef1)), closes [#309](https://example.com/309).",
+    ].join("\n");
+
+    expect(summarizeReleaseBody(codeSpanGlobs)).toBe(
+      "features in the latest published release, including support fdic_search_*, fdic_get_*, docs/*.md, __dirname, and _meta_ values.",
+    );
+
+    const multiLineListFallback = "* First item\n* _use `FDIC_MCP_PROFILE` here_";
+    expect(summarizeReleaseBody(multiLineListFallback)).toBe("First item use FDIC_MCP_PROFILE here");
   });
 
   it("preserves angle-bracket placeholders in code spans, fenced blocks, and autolinks", () => {

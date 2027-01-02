@@ -302,7 +302,7 @@ export function summarizeReleaseBody(body) {
 
   const firstParagraph = body
     .split(/\n\s*\n/)
-    .map((part) => part.replace(/\s+/g, " ").trim())
+    .map((part) => part.trim())
     .find((part) => part && !part.startsWith("#"));
 
   if (!firstParagraph) {
@@ -324,14 +324,11 @@ function summarizeReleaseSections(body) {
       continue;
     }
 
-    if (!currentHeading || !line.startsWith("* ")) {
+    if (!currentHeading || (!line.startsWith("* ") && !line.startsWith("- "))) {
       continue;
     }
 
-    const bullet = stripMarkdown(line.slice(2))
-      .replace(/\(\[[^)]+\]\)\s*$/, "")
-      .replace(/\s+\([a-f0-9]{7,}\)\s*$/, "")
-      .trim();
+    const bullet = cleanReleaseBullet(line.slice(2));
 
     if (!bullet) {
       continue;
@@ -349,13 +346,54 @@ function summarizeReleaseSections(body) {
   return null;
 }
 
+const ISSUE_REF_LIST =
+  "(?:[\\w.-]+\\/[\\w.-]+)?#\\d+(?:[\\s,]+(?:[\\w.-]+\\/[\\w.-]+)?#\\d+)*";
+const TRAILING_CLOSES_RE = new RegExp(
+  `,?\\s+(?:closes|closed|close|fixes|fixed|fix|resolves|resolved|resolve|references|refs?)\\s+${ISSUE_REF_LIST}\\s*$`,
+  "i",
+);
+const TRAILING_ISSUE_PARENS_RE = new RegExp(`\\s*\\(${ISSUE_REF_LIST}\\)\\s*$`);
+
+function cleanReleaseBullet(rawText) {
+  let text = stripMarkdown(rawText);
+  let previous;
+
+  do {
+    previous = text;
+    text = text
+      .replace(/\.+$/, "")
+      .replace(TRAILING_CLOSES_RE, "")
+      .replace(/\s*\([a-f0-9]{7,40}\)\s*$/i, "")
+      .replace(TRAILING_ISSUE_PARENS_RE, "")
+      .trim();
+  } while (text !== previous);
+
+  return text;
+}
+
 function stripMarkdown(text) {
-  return text
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/[*_>#-]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const codeSpans = [];
+  let cleaned = text.replace(/`([^`]+)`/g, (_match, code) => {
+    const token = `\u0000CODE${codeSpans.length}\u0000`;
+    codeSpans.push(code);
+    return token;
+  });
+
+  cleaned = cleaned
+    .replace(/!?\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/^\s*(?:#{1,6}\s+|(?:>\s*)+|[-*+]\s+)/gm, "")
+    .replace(/\*\*(?!\s)(.+?)(?<!\s)\*\*/g, "$1")
+    .replace(/\*(?!\s)([^*]+?)(?<!\s)\*/g, "$1")
+    .replace(/(?<!\w)__(?!\s)([^_\n]+?)(?<!\s)__(?!\w)/g, "$1")
+    .replace(/(?<!\w)_(?!\s|_)([^_\n]+?)(?<!\s|_)_(?!\w)/g, "$1")
+    .replace(/~~(?!\s)(.+?)(?<!\s)~~/g, "$1");
+
+  cleaned = cleaned.replace(
+    /\u0000CODE(\d+)\u0000/g,
+    (_match, index) => codeSpans[Number(index)] ?? "",
+  );
+
+  return cleaned.replace(/\s+/g, " ").trim();
 }
 
 const isEntrypoint =

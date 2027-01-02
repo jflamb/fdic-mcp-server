@@ -12,6 +12,7 @@ It is useful when you want an MCP-compatible client to answer questions about ba
 - [Installation](#installation)
 - [Usage](#usage)
 - [Available Tools](#available-tools)
+- [Claude Code Skills](#claude-code-skills)
 - [Data Notes](#data-notes)
 - [Support](#support)
 - [Contributing](#contributing)
@@ -48,7 +49,7 @@ Repo reference docs:
 Project and release info:
 
 - [Release history](https://github.com/jflamb/fdic-mcp-server/releases)
-- [Archived release notes](./docs/release-notes/index.md)
+- [Release notes](https://jflamb.github.io/fdic-mcp-server/release-notes/)
 - [Security policy](./SECURITY.md)
 
 ## Installation
@@ -195,6 +196,8 @@ More examples are in [docs/usage-examples.md](./docs/usage-examples.md).
 |------|-------------|
 | `search` | ChatGPT-compatible citation search across institutions, failures, branches, and schema docs |
 | `fetch` | Fetch full citation text for a result returned by `search` |
+| `fdic_search` | Namespaced alias for `search` across institutions, failures, branches, and schema docs (selectable via `FDIC_MCP_PROFILE`) |
+| `fdic_fetch` | Namespaced alias for `fetch` returning full citation text for a result returned by `search` or `fdic_search` |
 | `fdic_search_institutions` | Search FDIC-insured banks and savings institutions |
 | `fdic_get_institution` | Get details for a specific institution by CERT number |
 | `fdic_search_failures` | Search failed bank records |
@@ -207,6 +210,7 @@ More examples are in [docs/usage-examples.md](./docs/usage-examples.md).
 | `fdic_search_demographics` | Search quarterly demographics and market-structure data |
 | `fdic_compare_bank_snapshots` | Compare two reporting snapshots across banks and rank growth and profitability changes |
 | `fdic_peer_group_analysis` | Build a peer group and rank an institution against peers on financial metrics |
+| `fdic_qbp_lite_data` | Aggregate public quarterly Call Report data into chart-ready QBP Lite executive snapshots, trend series, credit-quality metrics, capital ratios, and community-bank comparisons |
 | `fdic_analyze_bank_health` | Run a CAMELS-style health assessment for a single institution |
 | `fdic_show_bank_deep_dive` | Render a ChatGPT bank deep-dive dashboard for a single institution |
 | `fdic_ubpr_analysis` | Run a UBPR-equivalent ratio analysis (ROA, ROE, NIM, efficiency, capital, liquidity, growth) |
@@ -226,15 +230,59 @@ Server-side analysis helpers:
 - `fdic_peer_group_analysis` builds a peer group from asset size, charter class, and geography criteria and then ranks an institution against peers
 - `fdic_analyze_bank_health` returns a full `public_camels_proxy_v1` proxy assessment; `fdic_compare_peer_health` returns per-institution summary scores with a full proxy for the subject; `fdic_detect_risk_signals` uses the proxy engine to generate per-institution risk signals — all are analytical proxies, not official regulatory CAMELS ratings
 
+### MCP Prompts
+
+The server registers four native MCP Prompts for any prompt-capable MCP client (enabled by default and controlled by the `prompts` profile token):
+
+| Prompt | Arguments | Description |
+|--------|-----------|-------------|
+| `bank_deep_dive` | `bank` (required), `repdte` (optional `YYYYMMDD`) | Comprehensive single-institution report chaining health, UBPR ratios, peer benchmarking, credit, funding, securities, franchise, and regional context |
+| `failure_forensics` | `bank` (required), `lookback_quarters` (optional, default `12`) | Pre-failure financial timeline and earliest visible public-data warning signals for a failed institution |
+| `portfolio_surveillance` | `scope` (required: `state:XX`, `asset_min:...,asset_max:...`, or `certs:...`), `repdte` (optional) | Cohort screening and tiered watchlist (`Escalate`, `Monitor`, `No Immediate Concern`) |
+| `examiner_overlay` | `bank` (required), `qualitative_notes` (optional) | Layers qualitative analyst notes onto the `public_camels_proxy_v1` baseline with explicit provenance separation |
+
+### MCP Resources
+
+The server exposes machine-readable resources (schema resources are controlled by `resources`; the widget resource is registered with `chatgpt` / `all`):
+
+| Resource | URI | Description |
+|----------|-----|-------------|
+| `fdic-schema-index` | `fdic://schemas/index` | Index of all 8 FDIC endpoint field catalogs exposed by the server |
+| `fdic-schema-<endpoint>` | `fdic://schemas/<endpoint>` | Field metadata and sort fields for each endpoint (`institutions`, `failures`, `locations`, `history`, `summary`, `financials`, `sod`, `demographics`) |
+| `fdic-bank-deep-dive-widget` | `ui://widget/fdic-bank-deep-dive-v1.html` | Embedded ChatGPT App dashboard widget used by `fdic_show_bank_deep_dive` |
+
+### Tool Profiles (`FDIC_MCP_PROFILE`)
+
+By default (`FDIC_MCP_PROFILE=all` or unset), the server registers all tools, prompts, and resources. Pass a comma-separated list of tokens to narrow the registered surface:
+
+| Token | Registers |
+|-------|-----------|
+| `all` | Everything (default when unset) |
+| `core` | Core FDIC dataset search and lookup tools (`fdic_search_*`, `fdic_get_*`) |
+| `analysis` | Multi-bank analysis, health, UBPR, concentration, market share, holding company, regional context, and QBP Lite tools |
+| `chatgpt` | Canonical `search`/`fetch`, namespaced `fdic_search`/`fdic_fetch`, `fdic_show_bank_deep_dive`, and the widget resource |
+| `chatgpt-canonical` | Un-prefixed `search` and `fetch` retrieval tools only |
+| `chatgpt-aliases` | Namespaced `fdic_search` and `fdic_fetch` aliases without un-prefixed `search`/`fetch` (used by the Claude Code plugin to avoid cross-connector collisions) |
+| `prompts` | Guided workflow MCP Prompts (`bank_deep_dive`, `failure_forensics`, `portfolio_surveillance`, `examiner_overlay`) |
+| `resources` | FDIC endpoint schema resources (`fdic://schemas/index` and `fdic://schemas/<endpoint>`) |
+
 ## Claude Code Skills
 
-This repository includes a [Claude Code](https://claude.ai/claude-code) slash command that chains multiple FDIC MCP tools into a structured analysis workflow.
+Install the [Claude Code](https://claude.ai/claude-code) plugin to configure both the local FDIC MCP server (`FDIC_MCP_PROFILE=core,analysis,chatgpt-aliases,prompts,resources`) and all four guided slash-command workflows in one step:
 
-| Skill | Command | Description |
-|-------|---------|-------------|
-| Bank Deep Dive | `/fdic-bank-deep-dive` | Comprehensive single-institution analysis report covering health assessment, financial performance, peer benchmarking, credit concentration, funding profile, securities portfolio, franchise footprint, and economic context. Accepts a bank name or CERT number with an optional report date. |
+```text
+/plugin marketplace add jflamb/fdic-mcp-server
+/plugin install fdic-mcp-server@fdic-mcp-server
+```
 
-Skills are defined in `.claude/commands/` and are available to any Claude Code session with this MCP server configured. See [docs/usage-examples.md](./docs/usage-examples.md) for a usage example.
+| Workflow | Command | MCP Prompt | Description |
+|----------|---------|------------|-------------|
+| Bank Deep Dive | `/fdic-bank-deep-dive` | `bank_deep_dive` | Comprehensive ten-section single-institution report covering health assessment, UBPR ratios, peer benchmarking, credit concentration, funding profile, securities portfolio, franchise footprint, and economic context. |
+| Examiner Support | `/fdic-examiner-overlay` | `examiner_overlay` | Guided examiner workflow that layers qualitative analyst inputs onto the `public_camels_proxy_v1` baseline with bounded adjustments and explicit provenance separation. |
+| Portfolio Surveillance | `/fdic-portfolio-surveillance` | `portfolio_surveillance` | Screens a cohort of institutions (by state, asset range, or CERT list) and produces a ranked watchlist grouped into `Escalate`, `Monitor`, and `No Immediate Concern` tiers. |
+| Failure Forensics | `/fdic-failure-forensics` | `failure_forensics` | Retrospective post-mortem for a failed FDIC-insured institution reconstructing its pre-failure financial timeline, earliest warning signals, and likely failure drivers. |
+
+Other prompt-capable MCP clients can invoke the same four workflows via the server's native [MCP Prompts](#mcp-prompts), and multi-platform generated adapters live under `adapters/`. See the [Skills guide](https://jflamb.github.io/fdic-mcp-server/skills/) and [docs/usage-examples.md](./docs/usage-examples.md) for usage examples.
 
 ## Data Notes
 
