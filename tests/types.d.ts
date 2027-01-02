@@ -119,3 +119,22 @@ declare module "*scripts/generate-docs-release-data.mjs" {
   export function sanitizeReleaseBody(rawBody: string): string;
   export function summarizeReleaseBody(body: string): string;
 }
+
+declare module "*scripts/extensions/build-adapters.mjs" {
+  export function normalizeSummary(summary: string | undefined | null): string;
+  export function buildClaudeSkillFrontmatter(
+    name: string,
+    summary: string | undefined | null,
+    extraLines?: string[],
+  ): string;
+  export function parseCliArgs(argv: string[]): {
+    outDir: string;
+    schemasPath: string;
+    schemasExplicit: boolean;
+  };
+  export function buildAdapters(options?: {
+    outDir?: string;
+    schemasPath?: string;
+    schemasExplicit?: boolean;
+  }): { total: number; sources: number };
+}

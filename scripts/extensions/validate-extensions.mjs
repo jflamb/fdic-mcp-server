@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 
 /**
- * Validates all extension manifests (persona, tool, workflow, and legacy capability)
+ * Validates all canonical extension manifests (persona, tool, and workflow)
  * against their kind-aware schemas, checks referential integrity, and verifies
  * cross-references between workflows, personas, and tools.
  *
  * Exit code 0 = all valid, non-zero = errors found.
  *
  * Supported layouts:
- *   extensions/personas/<id>/persona.json      — kind: persona
- *   extensions/tools/<id>/tool.json            — kind: tool
- *   extensions/workflows/<id>/workflow.json    — kind: workflow
- *   extensions/capabilities/<id>/extension.json — legacy (no kind required)
+ *   extensions/personas/<id>/persona.json   — kind: persona
+ *   extensions/tools/<id>/tool.json         — kind: tool
+ *   extensions/workflows/<id>/workflow.json — kind: workflow
  */
 
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -26,6 +25,7 @@ function listSubdirFiles(baseDir, filename) {
   if (!existsSync(baseDir)) return [];
   return readdirSync(baseDir, { withFileTypes: true })
     .filter(d => d.isDirectory())
+    .sort((a, b) => a.name.localeCompare(b.name))
     .map(d => join(baseDir, d.name, filename))
     .filter(f => existsSync(f));
 }
@@ -34,6 +34,7 @@ function listDirFiles(dir, ext) {
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter(f => f.endsWith(ext))
+    .sort()
     .map(f => join(dir, f));
 }
 
@@ -41,11 +42,11 @@ function listEvalFiles(...baseDirs) {
   const results = [];
   for (const baseDir of baseDirs) {
     if (!existsSync(baseDir)) continue;
-    for (const sub of readdirSync(baseDir, { withFileTypes: true })) {
+    for (const sub of readdirSync(baseDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       if (!sub.isDirectory()) continue;
       const evalsDir = join(baseDir, sub.name, 'evals');
       if (!existsSync(evalsDir)) continue;
-      for (const f of readdirSync(evalsDir)) {
+      for (const f of readdirSync(evalsDir).sort()) {
         if (f.endsWith('.eval.json')) results.push(join(evalsDir, f));
       }
     }
@@ -95,10 +96,6 @@ function error(file, msg) {
   errors++;
 }
 
-function warn(file, msg) {
-  console.warn(`  \u26a0 ${file}: ${msg}`);
-}
-
 function info(msg) {
   console.log(`  \u2713 ${msg}`);
 }
@@ -128,6 +125,10 @@ function checkBaseFields(manifest, filePath) {
   }
   if (manifest.version && !/^\d+\.\d+\.\d+$/.test(manifest.version)) {
     error(r, `Invalid version format: "${manifest.version}"`);
+  }
+  const claudeSkillName = manifest.adapters?.claude?.skill_name;
+  if (claudeSkillName && !/^[a-z][a-z0-9-]*$/.test(claudeSkillName)) {
+    error(r, `Invalid adapters.claude.skill_name format: "${claudeSkillName}" (must be kebab-case)`);
   }
 }
 
@@ -163,6 +164,7 @@ function validatePersona(filePath) {
   const r = rel(filePath);
 
   checkBaseFields(manifest, filePath);
+  if (manifest.kind !== 'persona') error(r, `Expected kind "persona", got "${manifest.kind}"`);
 
   if (!manifest.instructions) {
     error(r, 'Missing required field: instructions');
@@ -184,6 +186,7 @@ function validateTool(filePath) {
   const r = rel(filePath);
 
   checkBaseFields(manifest, filePath);
+  if (manifest.kind !== 'tool') error(r, `Expected kind "tool", got "${manifest.kind}"`);
 
   if (!manifest.tools?.mcp) {
     error(r, 'Missing required field: tools.mcp');
@@ -208,6 +211,7 @@ function validateWorkflow(filePath, personaIds, toolIds) {
   const r = rel(filePath);
 
   checkBaseFields(manifest, filePath);
+  if (manifest.kind !== 'workflow') error(r, `Expected kind "workflow", got "${manifest.kind}"`);
 
   if (!manifest.inputs) error(r, 'Missing required field: inputs');
   if (!manifest.outputs) error(r, 'Missing required field: outputs');
@@ -234,39 +238,6 @@ function validateWorkflow(filePath, personaIds, toolIds) {
     checkToolNames(step.tools, `workflow step "${step.name}"`, filePath);
   }
 
-  for (const ex of manifest.examples || []) checkFileRef(dir, ex, 'Example file', filePath);
-  for (const ev of manifest.evals || []) checkFileRef(dir, ev, 'Eval file', filePath);
-
-  return manifest;
-}
-
-function validateLegacyCapability(filePath) {
-  const manifest = loadJson(filePath);
-  if (!manifest) return null;
-  const dir = dirname(filePath);
-  const r = rel(filePath);
-
-  // Same structural checks as the original validator
-  for (const field of ['id', 'version', 'title', 'summary', 'instructions', 'tools', 'workflow']) {
-    if (!manifest[field]) error(r, `Missing required field: ${field}`);
-  }
-  if (manifest.id && !/^[a-z][a-z0-9-]*$/.test(manifest.id)) {
-    error(r, `Invalid id format: "${manifest.id}" (must be kebab-case)`);
-  }
-  if (manifest.version && !/^\d+\.\d+\.\d+$/.test(manifest.version)) {
-    error(r, `Invalid version format: "${manifest.version}"`);
-  }
-
-  checkInstructions(manifest, dir, filePath);
-
-  checkToolNames(manifest.tools?.mcp?.preferred, 'preferred list', filePath);
-  checkToolNames(manifest.tools?.mcp?.forbidden, 'forbidden list', filePath);
-  for (const tsRef of manifest.tools?.mcp?.toolsets || []) {
-    checkFileRef(dir, tsRef, 'Toolset file', filePath);
-  }
-  for (const step of manifest.workflow?.steps || []) {
-    checkToolNames(step.tools, `workflow step "${step.name}"`, filePath);
-  }
   for (const ex of manifest.examples || []) checkFileRef(dir, ex, 'Example file', filePath);
   for (const ev of manifest.evals || []) checkFileRef(dir, ev, 'Eval file', filePath);
 
@@ -301,6 +272,14 @@ function validateToolset(filePath) {
 function main() {
   console.log('Validating extensions...\n');
 
+  // Guard against accidental reintroduction of retired legacy capabilities
+  if (existsSync(join(EXT_DIR, 'capabilities'))) {
+    error('extensions/capabilities/', 'Legacy capabilities directory is retired; define extensions under personas/, tools/, or workflows/');
+  }
+  if (existsSync(join(EXT_DIR, 'schema', 'extension.schema.json'))) {
+    error('extensions/schema/extension.schema.json', 'Legacy extension.schema.json is retired; use persona/tool/workflow schemas');
+  }
+
   // 1. Toolsets
   console.log('Toolsets:');
   const toolsetFiles = listDirFiles(join(EXT_DIR, 'shared', 'toolsets'), '.json');
@@ -313,7 +292,10 @@ function main() {
   const personaIds = new Set();
   for (const f of personaFiles) {
     const manifest = validatePersona(f);
-    if (manifest?.id) personaIds.add(manifest.id);
+    if (manifest?.id) {
+      if (personaIds.has(manifest.id)) error(rel(f), `Duplicate persona id: "${manifest.id}"`);
+      personaIds.add(manifest.id);
+    }
     info(rel(f));
   }
   if (personaFiles.length === 0) console.log('  (none yet)');
@@ -324,7 +306,10 @@ function main() {
   const toolDefIds = new Set();
   for (const f of toolFiles) {
     const manifest = validateTool(f);
-    if (manifest?.id) toolDefIds.add(manifest.id);
+    if (manifest?.id) {
+      if (toolDefIds.has(manifest.id)) error(rel(f), `Duplicate tool id: "${manifest.id}"`);
+      toolDefIds.add(manifest.id);
+    }
     info(rel(f));
   }
   if (toolFiles.length === 0) console.log('  (none yet)');
@@ -343,28 +328,12 @@ function main() {
   }
   if (workflowFiles.length === 0) console.log('  (none yet)');
 
-  // 5. Legacy capabilities (backward compat)
-  const legacyFiles = listSubdirFiles(join(EXT_DIR, 'capabilities'), 'extension.json');
-  if (legacyFiles.length > 0) {
-    console.log('\nLegacy capabilities (transitional):');
-    const seenLegacyIds = new Set();
-    for (const f of legacyFiles) {
-      const manifest = validateLegacyCapability(f);
-      if (manifest?.id) {
-        if (seenLegacyIds.has(manifest.id)) error(rel(f), `Duplicate legacy id: "${manifest.id}"`);
-        seenLegacyIds.add(manifest.id);
-      }
-      info(rel(f));
-    }
-  }
-
-  // 6. Eval fixtures (all directories)
+  // 5. Eval fixtures (canonical directories)
   console.log('\nEval fixtures:');
   const evalFiles = listEvalFiles(
     join(EXT_DIR, 'personas'),
     join(EXT_DIR, 'tools'),
     join(EXT_DIR, 'workflows'),
-    join(EXT_DIR, 'capabilities'),
   );
   for (const f of evalFiles) { validateEvalFixture(f); info(rel(f)); }
   if (evalFiles.length === 0) console.log('  (none yet)');

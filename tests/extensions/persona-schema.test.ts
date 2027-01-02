@@ -64,6 +64,14 @@ describe('Persona schema validation', () => {
         expect(manifest).not.toHaveProperty('inputs');
         expect(manifest).not.toHaveProperty('workflow');
       });
+
+      it('declares only active persona adapter targets', () => {
+        const manifest = loadPersona(id);
+        expect(manifest.adapters?.claude?.skill_name).toBe(id);
+        expect(manifest.adapters?.gemini?.gem_name).toBe(id);
+        expect(manifest.adapters?.codex).toBeUndefined();
+        expect(manifest.adapters?.gemini?.guide_name).toBeUndefined();
+      });
     });
   }
 

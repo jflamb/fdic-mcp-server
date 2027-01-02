@@ -36,12 +36,8 @@
     "claude": {
       "skill_name": "fdic-skill-builder"
     },
-    "codex": {
-      "skill_name": "fdic-skill-builder"
-    },
     "gemini": {
-      "gem_name": "fdic-skill-builder",
-      "guide_name": "fdic-skill-builder"
+      "gem_name": "fdic-skill-builder"
     }
   }
 }
