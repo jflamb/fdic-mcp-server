@@ -220,6 +220,7 @@ export const FdicPeerHealthOutputSchema = z.object({
   sort_by: z.string(),
   total_institutions: z.number().int(),
   returned_count: z.number().int(),
+  partially_rated_certs: z.array(z.number().int()),
   subject_cert: z.number().int().nullable(),
   subject_rank: z.number().int().nullable(),
   metrics: z.array(PeerHealthMetricRowSchema),

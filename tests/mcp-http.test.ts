@@ -3465,9 +3465,9 @@ describe("HTTP MCP server", () => {
     const reply = (rows: object[]) => ({
       data: { data: rows.map((data) => ({ data })), meta: { total: rows.length } },
     });
-    getMock
-      .mockResolvedValueOnce(reply([branch, fullBank]))
-      .mockResolvedValueOnce(reply([
+    getMock.mockImplementation(async (url: string) => url === "/financials"
+      ? reply([branch, fullBank])
+      : reply([
         { CERT: 100, NAME: "Full Bank", CITY: "Raleigh", STALP: "NC" },
         { CERT: 200, NAME: "Foreign Branch", CITY: "New York", STALP: "NY" },
       ]));
@@ -3485,6 +3485,18 @@ describe("HTTP MCP server", () => {
     expect(response.status).toBe(200);
     const { structuredContent, content } = response.body.result;
     const [first, last] = structuredContent.institutions;
+    expect(structuredContent.partially_rated_certs).toEqual([200]);
+    // A bank that the limit cuts off is still named.
+    const cut = await mcpPost({
+      jsonrpc: "2.0",
+      id: 109,
+      method: "tools/call",
+      params: {
+        name: "fdic_compare_peer_health",
+        arguments: { certs: [100, 200], repdte: "20241231", limit: 1 },
+      },
+    });
+    expect(cut.body.result.structuredContent).toMatchObject({ returned_count: 1, partially_rated_certs: [200] });
     expect(first).toMatchObject({
       cert: 100, unrated_components: [], composite_unrated_components: [],
     });

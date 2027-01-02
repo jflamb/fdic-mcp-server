@@ -791,6 +791,9 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
                 sort_by: params.sort_by,
                 total_institutions: entries.length,
                 returned_count: returned.length,
+                partially_rated_certs: entries
+                  .filter((e) => e.unrated_components.length > 0)
+                  .map((e) => e.cert),
                 subject_cert: params.cert ?? null,
                 subject_rank: subjectRank,
                 metrics: metricRows,
