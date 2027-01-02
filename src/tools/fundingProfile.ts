@@ -58,7 +58,7 @@ export function formatFundingSummaryText(summary: FundingProfileSummary): string
   parts.push("───────────────────");
   parts.push(`  Deposits / Assets:        ${fmtPct(m.deposits_to_assets)}`);
   parts.push(`  Core Deposit Ratio:       ${fmtPct(m.core_deposit_ratio)}`);
-  parts.push(`  Brokered Deposit Ratio:   ${fmtPct(m.brokered_deposit_ratio)}`);
+  parts.push(`  Brokered Deposit Ratio:   ${m.brokered_deposit_ratio === null ? "n/a" : `${m.brokered_deposit_ratio.toFixed(2)}%`}`);
   parts.push(`  Foreign Deposit Share:    ${fmtPct(m.foreign_deposit_share)}`);
   parts.push("");
   parts.push("Wholesale Funding & Liquidity");
