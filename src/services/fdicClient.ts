@@ -143,9 +143,9 @@ export function validateFdicResponseShape(
 // the cap; past that, the caller gets the error and can decide when to retry.
 const RETRY_DELAYS_MS = [500, 1_500];
 const MAX_RETRY_AFTER_MS = 5_000;
-// Retries must finish by this point, which is also the first attempt's timeout, so
-// retrying never makes a slow lookup slower. MCP clients often give up after 60 seconds.
-const RETRY_WINDOW_MS = 30_000;
+// Retries must finish this long after the first attempt began. MCP clients often give up
+// after 60 seconds, and `search` can run three lookups in a row.
+const RETRY_WINDOW_MS = 15_000;
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 const TIMEOUT_CODES = new Set(["ECONNABORTED", "ETIMEDOUT"]);
 const NETWORK_ERROR_CODES = new Set([
@@ -164,10 +164,6 @@ function isTimeout(err: AxiosError): boolean {
 function isNetworkFailure(err: AxiosError): boolean {
   // With a 200 response, the connection dropped partway through the body.
   if (err.response && err.response.status !== 200) return false;
-  // Node's built-in proxy support was refused a tunnel. Wrong credentials (407) stay wrong.
-  if (err.code === "ERR_PROXY_TUNNEL") {
-    return RETRYABLE_STATUSES.has((err.cause as { statusCode?: number } | undefined)?.statusCode ?? 0);
-  }
   return NETWORK_ERROR_CODES.has(err.code ?? "") || err.message === "stream has been aborted";
 }
 
@@ -227,6 +223,11 @@ function awaitWithSignal<T>(
 }
 
 async function getWithRetry(url: string, config: AxiosRequestConfig, signal?: AbortSignal) {
+  // A stalled connection cannot be closed when Node's built-in proxy support is on, so
+  // retrying there could pile them up.
+  if ((https.globalAgent.options as { proxyEnv?: object }).proxyEnv) {
+    return apiClient.get(url, { ...config, signal });
+  }
   const deadline = Date.now() + RETRY_WINDOW_MS;
   for (let attempt = 0; ; attempt++) {
     // The Axios timeout stops counting once a response starts, so retries get a hard limit too.
@@ -235,9 +236,7 @@ async function getWithRetry(url: string, config: AxiosRequestConfig, signal?: Ab
       : undefined;
     // Axios cannot close a connection that a proxy has not answered yet, but an agent
     // with the same signal can, so a retry that is cut off leaves nothing open.
-    // Node's built-in proxy support lives in its default agent, so that one is kept.
-    const usesNodeProxy = Boolean((https.globalAgent.options as { proxyEnv?: object }).proxyEnv);
-    const httpsAgent = retryScope && !usesNodeProxy
+    const httpsAgent = retryScope
       ? new https.Agent({ signal: retryScope.signal } as https.AgentOptions)
       : undefined;
     try {

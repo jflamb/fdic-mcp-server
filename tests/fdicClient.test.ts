@@ -1,3 +1,4 @@
+import https from "node:https";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { getMock, createMock } = vi.hoisted(() => ({
@@ -366,7 +367,7 @@ describe("fdicClient", () => {
   }
 
   const ok = { data: { data: [{ data: { CERT: 1 } }], meta: { total: 1 } } };
-  const failure = (fields: { code?: string; tunnelStatus?: number; status?: number; retryAfter?: string }) =>
+  const failure = (fields: { code?: string; status?: number; retryAfter?: string }) =>
     Object.assign(
       createMockAxiosError(
         "upstream failure",
@@ -374,7 +375,7 @@ describe("fdicClient", () => {
           ? { status: fields.status, headers: { "retry-after": fields.retryAfter } } as { status: number }
           : undefined,
       ),
-      { code: fields.code, cause: { statusCode: fields.tunnelStatus } },
+      { code: fields.code },
     );
 
   it.each([
@@ -382,7 +383,6 @@ describe("fdicClient", () => {
     { status: 500 },
     { status: 503 },
     { code: "ECONNRESET" },
-    { code: "ERR_PROXY_TUNNEL", tunnelStatus: 503 },
     { code: "ECONNABORTED" },
   ])("retries a temporary failure and returns the result: %o", async (fields) => {
     vi.useFakeTimers();
@@ -403,7 +403,6 @@ describe("fdicClient", () => {
     { fields: { code: "ECONNABORTED" }, calls: 3, message: "FDIC API request timed out" },
     { fields: { code: "CERT_HAS_EXPIRED" }, calls: 1, message: "FDIC API request failed" },
     { fields: { status: 429, retryAfter: "60" }, calls: 1, message: "FDIC API rate limit exceeded" },
-    { fields: { code: "ERR_PROXY_TUNNEL", tunnelStatus: 407 }, calls: 1, message: "FDIC API request failed" },
     { fields: { status: 501 }, calls: 1, message: "FDIC API error (HTTP 501)" },
     { fields: { status: 404 }, calls: 1, message: "FDIC API error (HTTP 404)" },
   ])("stops after $calls attempt(s) for $fields", async ({ fields, calls, message }) => {
@@ -450,13 +449,13 @@ describe("fdicClient", () => {
     }
   });
 
-  it("cuts off a retry 30 seconds after the first attempt began, even if its response has started", async () => {
+  it("cuts off a retry 15 seconds after the first attempt began, even if its response has started", async () => {
     vi.useFakeTimers();
     try {
       const startedAt = Date.now();
       getMock
         .mockImplementationOnce(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 25_000));
+          await new Promise((resolve) => setTimeout(resolve, 10_000));
           throw failure({ status: 503 });
         })
         // A response that trickles in forever, so Axios's own timeout never fires.
@@ -469,7 +468,7 @@ describe("fdicClient", () => {
       await vi.runAllTimersAsync();
       await assertion;
       expect(getMock).toHaveBeenCalledTimes(2);
-      expect(Date.now() - startedAt).toBe(30_000);
+      expect(Date.now() - startedAt).toBe(15_000);
       // The agent gets the same signal, which closes a connection a proxy never answered.
       const { httpsAgent, signal } = getMock.mock.calls[1][1];
       expect(httpsAgent.options.signal).toBe(signal);
@@ -479,11 +478,11 @@ describe("fdicClient", () => {
     }
   });
 
-  it("does not retry after the first attempt used the full 30 seconds", async () => {
+  it("does not retry a first attempt that took 15 seconds or more", async () => {
     vi.useFakeTimers();
     try {
       getMock.mockImplementation(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 30_000));
+        await new Promise((resolve) => setTimeout(resolve, 15_000));
         throw failure({ code: "ECONNABORTED" });
       });
       const assertion = expect(queryEndpoint("institutions", {})).rejects.toThrow("timed out");
@@ -492,6 +491,19 @@ describe("fdicClient", () => {
       expect(getMock).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("does not retry when Node's built-in proxy support is on", async () => {
+    const options = https.globalAgent.options as { proxyEnv?: object };
+    const original = options.proxyEnv;
+    options.proxyEnv = {};
+    try {
+      getMock.mockRejectedValue(failure({ status: 503 }));
+      await expectRejection("FDIC API server error");
+      expect(getMock).toHaveBeenCalledTimes(1);
+    } finally {
+      options.proxyEnv = original;
     }
   });
 
