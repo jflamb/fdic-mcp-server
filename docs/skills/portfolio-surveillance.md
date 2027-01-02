@@ -113,4 +113,4 @@ The workflow orchestrates these MCP tools:
 | `fdic_ubpr_analysis` | UBPR-equivalent ratios for escalated institutions |
 | `fdic_regional_context` | Macro/regional economic backdrop |
 
-Hard-dependency tools (institution search, risk signals, peer health, snapshots) must succeed or the workflow stops. Soft-dependency tools (regional context) degrade gracefully. Context tools (funding, credit, UBPR) are invoked only for escalated institutions when signals implicate those domains.
+Hard-dependency tools (institution search, risk signals, peer health, snapshots) must succeed or the workflow stops. One exception: if the peer comparison matches no institutions but the risk scan does, the workflow runs the peer comparison again for the flagged and partially rated institutions. Soft-dependency tools (regional context) degrade gracefully. Context tools (funding, credit, UBPR) are invoked only for escalated institutions when signals implicate those domains.

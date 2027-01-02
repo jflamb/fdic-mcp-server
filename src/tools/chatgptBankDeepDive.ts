@@ -296,7 +296,10 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
           },
           assessment: {
             official_rating: false,
-            proxy_band: riskSignals.length > 0 ? "review" : "no major public flags",
+            // Every warning here means that some checks could not run.
+            proxy_band: riskSignals.length > 0
+              ? "review"
+              : warnings.length > 0 ? "not fully checked" : "no major public flags",
             caveat:
               "Public off-site analytical dashboard; not an official CAMELS rating or confidential supervisory conclusion.",
           },

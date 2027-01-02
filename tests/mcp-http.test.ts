@@ -2829,14 +2829,14 @@ describe("HTTP MCP server", () => {
         );
         return { data: { data: data.map((row) => ({ data: row })), meta: { total: data.length } } };
       });
-      const compare = (limit: number) => mcpPost({
+      const compare = (limit: number, certs = [33648, 100]) => mcpPost({
         jsonrpc: "2.0",
         id: 1201,
         method: "tools/call",
         params: {
           name: "fdic_compare_bank_snapshots",
           arguments: {
-            certs: [33648, 100], start_repdte: "20250930", end_repdte: "20260930", analysis_mode,
+            certs, start_repdte: "20250930", end_repdte: "20260930", analysis_mode,
             include_demographics: false, sort_by: "roa_change", sort_order: "ASC", limit,
           },
         },
@@ -2849,6 +2849,11 @@ describe("HTTP MCP server", () => {
         { cert: 33648, asset_growth: 37, roa_change: null },
       ]);
       expect(response.body.result.content[0].text).toMatch(/1\. Full Bank[^]*–\. Foreign Branch/);
+      expect(response.body.result.content[0].text).toContain("ranked by roa_change using");
+      rows["/institutions"].pop();
+      const alone = (await compare(10, [33648])).body.result.content[0].text;
+      expect(alone).toContain("not ranked (no roa_change values) using");
+      rows["/institutions"].push({ CERT: 100, NAME: "Full Bank" });
       // The note about the unranked bank stays when the limit leaves that bank out.
       const limited = (await compare(1)).body.result.structuredContent;
       expect(limited.comparisons).toHaveLength(1);
@@ -3605,6 +3610,7 @@ describe("HTTP MCP server", () => {
     expect(response.body.result.structuredContent.warnings).toEqual([
       "Not reported, so not checked for risk signals: Tier 1 leverage, return on assets, brokered deposits.",
     ]);
+    expect(response.body.result.structuredContent.assessment.proxy_band).toBe("not fully checked");
     // The raw record stays as FDIC returned it.
     expect(response.body.result._meta.raw.financials).toMatchObject({ NETINC: null, ROA: 0 });
   });

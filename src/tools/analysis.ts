@@ -590,10 +590,13 @@ function formatComparisonText(output: {
   comparisons: ComparisonRecord[];
   insights?: Record<string, string[]>;
 }): string {
+  const ranking = output.comparisons.some((c) => asNumber(c[output.sort_by]) !== null)
+    ? `ranked by ${output.sort_by}`
+    : `not ranked (no ${output.sort_by} values)`;
   const header =
     `Compared ${output.analyzed_count} institutions from ${output.start_repdte} ` +
     `to ${output.end_repdte} (from ${output.total_candidates} candidates), ` +
-    `ranked by ${output.sort_by} using ${output.analysis_mode} analysis.`;
+    `${ranking} using ${output.analysis_mode} analysis.`;
 
   if (output.comparisons.length === 0) {
     return header;

@@ -290,7 +290,7 @@ Always include:
 
 | Condition | Action |
 |---|---|
-| Hard-dependency tool fails | Hard-stop. Report the error. Do not produce partial output. |
+| Hard-dependency tool fails | Hard-stop, unless the peer comparison only matched no institutions and the risk scan did match some (see Phase 2). Report the error. Do not produce partial output. |
 | Soft-dependency tool fails | Omit the section. Note the omission explicitly in the report. |
 | Context-dependency tool fails | Silently omit or note briefly. Preserve all triage results. |
 | Universe returns zero institutions | Report "No institutions matched the screening criteria" and stop. |
