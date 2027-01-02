@@ -448,14 +448,14 @@ describe("fdicClient", () => {
     }
   });
 
-  it("cuts off a retry 35 seconds after the first attempt, even if its response has started", async () => {
+  it("cuts off a retry 30 seconds after the first attempt began, even if its response has started", async () => {
     vi.useFakeTimers();
     try {
       const startedAt = Date.now();
       getMock
         .mockImplementationOnce(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 30_000));
-          throw failure({ code: "ECONNABORTED" });
+          await new Promise((resolve) => setTimeout(resolve, 25_000));
+          throw failure({ status: 503 });
         })
         // A response that trickles in forever, so Axios's own timeout never fires.
         .mockImplementationOnce((_url: string, { signal }: { signal: AbortSignal }) =>
@@ -467,7 +467,23 @@ describe("fdicClient", () => {
       await vi.runAllTimersAsync();
       await assertion;
       expect(getMock).toHaveBeenCalledTimes(2);
-      expect(Date.now() - startedAt).toBe(35_000);
+      expect(Date.now() - startedAt).toBe(30_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not retry after the first attempt used the full 30 seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      getMock.mockImplementation(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30_000));
+        throw failure({ code: "ECONNABORTED" });
+      });
+      const assertion = expect(queryEndpoint("institutions", {})).rejects.toThrow("timed out");
+      await vi.runAllTimersAsync();
+      await assertion;
+      expect(getMock).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }

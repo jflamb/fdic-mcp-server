@@ -142,9 +142,9 @@ export function validateFdicResponseShape(
 // the cap; past that, the caller gets the error and can decide when to retry.
 const RETRY_DELAYS_MS = [500, 1_500];
 const MAX_RETRY_AFTER_MS = 5_000;
-// Retries must finish by this point. MCP clients often give up after 60 seconds,
-// and a tool may need time for another lookup after this one fails.
-const RETRY_WINDOW_MS = 35_000;
+// Retries must finish by this point, which is also the first attempt's timeout, so
+// retrying never makes a slow lookup slower. MCP clients often give up after 60 seconds.
+const RETRY_WINDOW_MS = 30_000;
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 const TIMEOUT_CODES = new Set(["ECONNABORTED", "ETIMEDOUT"]);
 const NETWORK_ERROR_CODES = new Set([
