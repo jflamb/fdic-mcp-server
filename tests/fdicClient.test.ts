@@ -464,6 +464,26 @@ describe("fdicClient", () => {
     }
   });
 
+  it("keeps a timeout on a retry that starts late", async () => {
+    vi.useFakeTimers();
+    try {
+      getMock
+        .mockImplementationOnce(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 34_000));
+          throw failure({ status: 503 });
+        })
+        .mockResolvedValueOnce(ok);
+      const pending = queryEndpoint("institutions", {});
+      await vi.advanceTimersByTimeAsync(34_000);
+      vi.setSystemTime(Date.now() + 1_000);
+      await vi.runAllTimersAsync();
+      await pending;
+      expect(getMock.mock.calls[1][1].timeout).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stops waiting to retry when the caller cancels", async () => {
     vi.useFakeTimers();
     try {

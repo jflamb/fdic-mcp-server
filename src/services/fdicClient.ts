@@ -226,7 +226,8 @@ async function getWithRetry(url: string, config: AxiosRequestConfig, signal?: Ab
   const deadline = Date.now() + RETRY_WINDOW_MS;
   for (let attempt = 0; ; attempt++) {
     try {
-      const timeout = Math.min(REQUEST_TIMEOUT_MS, deadline - Date.now());
+      // At least 1, because Axios reads 0 as no timeout.
+      const timeout = Math.max(1, Math.min(REQUEST_TIMEOUT_MS, deadline - Date.now()));
       return await apiClient.get(url, { ...config, timeout, signal });
     } catch (err) {
       const delay = signal?.aborted ? null : getRetryDelayMs(err, attempt);
