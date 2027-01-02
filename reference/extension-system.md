@@ -322,12 +322,6 @@ npm test
 
 ## CI Integration
 
-Both `extensions:validate` and a generated-adapter drift check run in the `validate` job of `.github/workflows/ci.yml` alongside `typecheck`, `test`, and `build`:
+The `validate` job in `.github/workflows/ci.yml` runs `npm run extensions:validate`, then `npm test`. `tests/extensions/adapter-build.test.ts` builds into a temporary directory and compares the result with the committed files byte for byte.
 
-```bash
-npm run extensions:validate
-npm run extensions:build
-git diff --exit-code adapters/ skills/
-```
-
-Pull requests fail CI if any canonical extension manifest is invalid or if `adapters/` or `skills/` contains stale or untracked generated output.
+Pull requests fail CI if an extension manifest is invalid, or if `adapters/` or a generated `skills/` file is stale, missing or left over from a removed extension. To fix a stale file, run `npm run extensions:build` and commit the result. If you changed a tool's name, description or input schema in `src/tools/`, run `npm run extensions:extract-schemas` first.
