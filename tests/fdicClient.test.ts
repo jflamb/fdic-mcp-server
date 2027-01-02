@@ -397,7 +397,8 @@ describe("fdicClient", () => {
   it.each([
     { fields: { status: 503 }, calls: 3, message: "FDIC API server error" },
     { fields: { code: "ECONNRESET" }, calls: 3, message: "FDIC API could not be reached" },
-    { fields: { code: "ECONNABORTED" }, calls: 2, message: "FDIC API request timed out" },
+    { fields: { code: "ECONNABORTED" }, calls: 3, message: "FDIC API request timed out" },
+    { fields: { code: "CERT_HAS_EXPIRED" }, calls: 1, message: "FDIC API request failed" },
     { fields: { status: 429, retryAfter: "60" }, calls: 1, message: "FDIC API rate limit exceeded" },
     { fields: { status: 404 }, calls: 1, message: "FDIC API error (HTTP 404)" },
   ])("stops after $calls attempt(s) for $fields", async ({ fields, calls, message }) => {
@@ -421,13 +422,78 @@ describe("fdicClient", () => {
     }
   });
 
-  it("stops waiting to retry when the caller cancels", async () => {
-    const controller = new AbortController();
-    getMock.mockRejectedValue(failure({ status: 503 }));
-    const pending = queryEndpoint("institutions", {}, { signal: controller.signal });
-    setTimeout(() => controller.abort(), 20);
-    await expect(pending).rejects.toThrow("FDIC API request was canceled.");
+  it("does not retry when a Retry-After date is too far off", async () => {
+    const retryAfter = new Date(Date.now() + 60_000).toUTCString();
+    getMock.mockRejectedValue(failure({ status: 429, retryAfter }));
+    await expectRejection("FDIC API rate limit exceeded");
     expect(getMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries when the connection drops partway through a response", async () => {
+    vi.useFakeTimers();
+    try {
+      const aborted = createMockAxiosError("stream has been aborted", { status: 200 });
+      getMock.mockRejectedValueOnce(aborted).mockResolvedValueOnce(ok);
+      const pending = queryEndpoint("institutions", {});
+      await vi.runAllTimersAsync();
+      await expect(pending).resolves.toMatchObject({ meta: { total: 1 } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("starts no retry once the retry window has passed", async () => {
+    vi.useFakeTimers();
+    try {
+      getMock.mockImplementation(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30_000));
+        throw failure({ code: "ECONNABORTED" });
+      });
+      const assertion = expect(queryEndpoint("institutions", {})).rejects.toThrow("timed out");
+      await vi.runAllTimersAsync();
+      await assertion;
+      expect(getMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops waiting to retry when the caller cancels", async () => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      getMock.mockRejectedValue(failure({ status: 503 }));
+      const assertion = expect(
+        queryEndpoint("institutions", {}, { signal: controller.signal }),
+      ).rejects.toThrow("FDIC API request was canceled.");
+      await vi.advanceTimersByTimeAsync(20);
+      expect(vi.getTimerCount()).toBe(1);
+      controller.abort();
+      await assertion;
+      expect(vi.getTimerCount()).toBe(0);
+      expect(getMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a newer cached result when an older request fails late", async () => {
+    vi.useFakeTimers();
+    try {
+      let failOld!: (err: Error) => void;
+      getMock
+        .mockReturnValueOnce(new Promise((_, reject) => { failOld = reject; }))
+        .mockResolvedValueOnce(ok);
+      const old = expect(queryEndpoint("institutions", {})).rejects.toThrow("HTTP 404");
+      await vi.advanceTimersByTimeAsync(61_000);
+      await queryEndpoint("institutions", {});
+      failOld(failure({ status: 404 }));
+      await old;
+      await queryEndpoint("institutions", {});
+      expect(getMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("maps 400 responses to a filter syntax error", async () => {
