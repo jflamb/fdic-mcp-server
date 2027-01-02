@@ -113,7 +113,7 @@ Management does not produce a component score adjustment. Instead, it modifies t
 
 ### Recomputation
 
-Adjusted component scores are weighted (Capital 0.30, Asset Quality 0.25, Earnings 0.20, Liquidity 0.15, Sensitivity 0.10) and mapped to bands using the same thresholds as the proxy.
+Adjusted component scores are weighted (Capital 0.30, Asset Quality 0.25, Earnings 0.20, Liquidity 0.15, Sensitivity 0.10) and mapped to bands using the same thresholds as the proxy. Components the proxy could not rate are left out, and the partial result is never "strong".
 
 ## Overlay Domains
 
