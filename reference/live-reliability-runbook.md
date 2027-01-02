@@ -73,7 +73,7 @@ Tests use stable inputs: Wells Fargo (CERT 3511) and Q4 2023 (`20231231`). Asser
 ### How it works
 
 1. Builds the server (`npm run build`).
-2. Runs `npm run test:live` (uses `vitest.live.config.ts`, 30-second timeout per test, 100 seconds for health assessments).
+2. Runs `npm run test:live` (uses `vitest.live.config.ts`; time limits are set per test).
 3. On failure: generates a GitHub Actions job summary with failed test details, a triage table, and a reproduce-locally command. Uploads full test output as an artifact.
 
 ### Common failure modes
@@ -81,10 +81,10 @@ Tests use stable inputs: Wells Fargo (CERT 3511) and Q4 2023 (`20231231`). Asser
 | Failure pattern | Likely layer | Next step |
 |----------------|-------------|-----------|
 | All upstream tests fail, MCP tests also fail | FDIC API outage or rate limit | Re-run after 1 hour; check `https://api.fdic.gov` directly |
-| Upstream tests pass, MCP tests fail | Server integration bug | Reproduce locally with `npm run build && npm run test:live` |
+| Upstream tests pass, MCP tests fail (other than known bank values) | Server integration bug | Reproduce locally with `npm run build && npm run test:live` |
 | One endpoint fails, others pass | Endpoint-specific FDIC issue | Check if the specific endpoint responds at `api.fdic.gov` |
 | `structuredContent` shape mismatch | Contract drift | Compare expected fields in test with actual tool output |
-| Only "Known bank results" fails | Misread field, or FDIC restated a past quarter | See the decision list below |
+| Only "Known bank results" fails on a value | Misread field, or FDIC restated a past quarter | See the decision list below |
 | Timeout or `ECONNREFUSED` | Network or infra issue | Transient — re-run the workflow manually |
 | Consistent nightly failure for 2+ days | Likely a real upstream change | Investigate whether schema drift is also firing |
 
