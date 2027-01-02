@@ -1408,6 +1408,7 @@ describe("HTTP MCP server", () => {
 
   it.each([
     { brokered: 180000, expected: ["Brokered deposits are 20.00% of total deposits, above the 15% review threshold."] },
+    { brokered: 135001, expected: [] }, // 15.0001% displays as 15.00%
     { brokered: 90000, expected: [] },
   ])("flags brokered deposits on the dashboard only above 15% of deposits ($brokered)", async ({ brokered, expected }) => {
     const record = (data: Record<string, unknown>) => ({

@@ -55,9 +55,10 @@ function collectDashboardRiskSignals(
   const noncurrentLoans = asNumber(financials.NCLNLSR);
   const brokeredDeposits = asNumber(financials.BRO);
   const deposits = asNumber(financials.DEP);
+  // Rounded to the precision shown, so the warning never contradicts its figure.
   const brokeredShare =
     brokeredDeposits !== undefined && deposits !== undefined && deposits > 0
-      ? (brokeredDeposits / deposits) * 100
+      ? Math.round((brokeredDeposits / deposits) * 10_000) / 100
       : undefined;
 
   if (tier1Leverage !== null && tier1Leverage < 5) {
