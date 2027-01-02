@@ -106,7 +106,8 @@ function safeDivide(num: number | null, den: number | null): number | null {
  */
 export function reserveCoverage(raw: Record<string, unknown>): number | null {
   const coverage = safe(raw.LNRESNCR);
-  return coverage === 0 && safe(raw.NCLNLSR) === 0 ? null : coverage;
+  const hasNoncurrentLoans = (safe(raw.NCLNLSR) ?? 0) > 0;
+  return coverage === 0 && !hasNoncurrentLoans ? null : coverage;
 }
 
 export function computeCamelsMetrics(

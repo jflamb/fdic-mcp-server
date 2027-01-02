@@ -315,15 +315,14 @@ export function extractCanonicalMetrics(
     }
   }
   if (!cet1MeasureExists(repdte)) notApplicable.add("cet1RatioPct");
+  // No noncurrent loans for reserves to cover.
+  if (raw.LNRESNCR === 0 && raw.NCLNLSR === 0) notApplicable.add("reserveCoveragePct");
   for (const [key, value] of Object.entries(metrics)) {
     if (notApplicable.has(key)) continue;
     if (value === null && !provenance[key as keyof CanonicalMetrics]) {
       dataGaps.push({
         metric: key,
-        reason:
-          key === "reserveCoveragePct" && raw.LNRESNCR === 0
-            ? "Not applicable: no noncurrent loans to cover"
-            : "Required FDIC field(s) missing or non-numeric in source data",
+        reason: "Required FDIC field(s) missing or non-numeric in source data",
       });
     }
   }

@@ -14,9 +14,16 @@ describe("reserve coverage", () => {
     const assetQuality = scoreComponent("A", computeCamelsMetrics(raw));
     expect(assetQuality.rating).toBe(1);
     expect(assetQuality.flags).toEqual([]);
+    expect(assetQuality.metrics.find((m) => m.name === "reserve_coverage")?.rating_label).toBe("Not rated");
+    expect(extractCanonicalMetrics(raw).dataGaps.map((g) => g.metric)).not.toContain("reserveCoveragePct");
+  });
+
+  it("does not flag 0 when the noncurrent loan ratio is missing, and records the gap", () => {
+    const raw = { LNRESNCR: 0 };
+    expect(codes(raw)).not.toContain("reserve_coverage_low");
     expect(extractCanonicalMetrics(raw).dataGaps).toContainEqual({
       metric: "reserveCoveragePct",
-      reason: "Not applicable: no noncurrent loans to cover",
+      reason: "Required FDIC field(s) missing or non-numeric in source data",
     });
   });
 
