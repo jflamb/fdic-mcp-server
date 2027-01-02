@@ -61,10 +61,11 @@ All financial amounts are in **thousands of dollars** unless otherwise noted.
 
 Some banks, such as U.S. branches of foreign banks, do not report enough data to rate every component. For those banks:
 
-- Unrated components are listed in `unrated_components`. Their ratings are `null` wherever they appear:
-  - `institutions[].component_ratings` in `fdic_compare_peer_health`
-  - `components[].rating` and `components[].metrics[].rating` in `fdic_analyze_bank_health`
-  - `proxy.component_assessment.<component>.score` and `.legacy_rating` in both tools
+- Unrated components are listed in `unrated_components`. Their ratings and scores are `null` wherever they appear:
+  - `fdic_compare_peer_health`: `institutions[].component_ratings`, and `score` and `legacy_rating` in `proxy_summary.components[]`
+  - `fdic_analyze_bank_health`: `components[].rating`
+  - both tools: `score` and `legacy_rating` in `proxy.component_assessment`
+- In `fdic_analyze_bank_health`, `components[].metrics[].rating` is `null` for each metric that was not reported. A component can be unrated even if some of its metrics are rated.
 - `fdic_detect_risk_signals` lists every partially rated bank it scanned in `partially_rated_certs`, including banks beyond `limit`.
 - The overall score is the weighted average of the components that were rated.
 - The overall band is never `strong`, whatever the score.

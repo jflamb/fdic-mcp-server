@@ -168,4 +168,12 @@ describe("CANONICAL_FIELDS", () => {
       expect(canonicalSet.has(field), `CANONICAL_FIELDS missing proxy field: ${field}`).toBe(true);
     }
   });
+
+  it("does not count reserve coverage as missing when there are no noncurrent loans", () => {
+    const gaps = (noncurrent: number) => extractCanonicalMetrics({
+      NETINC: null, NCLNLSR: noncurrent, LNRESNCR: 0,
+    }).dataGaps.map((gap) => gap.metric);
+    expect(gaps(0)).not.toContain("reserveCoveragePct");
+    expect(gaps(0.5)).toContain("reserveCoveragePct");
+  });
 });

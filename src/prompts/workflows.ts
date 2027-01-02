@@ -145,7 +145,7 @@ export function registerWorkflowPrompts(server: McpServer): void {
             "2. Call fdic_detect_risk_signals across the roster, with limit 100.",
             "3. Call fdic_compare_peer_health with limit 100 to rank by composite proxy score. Fully rated banks are listed first and partially rated banks after them, so compare bands, not positions. If more match in either step, say how many were left out.",
             "   The risk scan names every partially rated bank in partially_rated_certs, flagged or not. If that list is not empty, call both tools again with only those certs (up to 50 at a time), use those results for these banks, and tier them like any other bank.",
-            "   Tier only banks on the step 1 roster, which applies asset limits to current assets. Leave out any bank that only the peer comparison selected.",
+            "   The universe is every bank that matches the step 1 filters, including any beyond the roster's row limit, and every bank in partially_rated_certs matches them. Asset limits apply to current assets. Leave out a bank from the peer comparison only if it does not match those filters.",
             "4. For the highest-risk subset, call fdic_analyze_bank_health for full proxy assessments.",
             "5. Tier institutions, using the first tier that fits:",
             "   - Escalate: critical signal OR proxy band high_risk/weak OR composite rating 3+ OR 3+ warnings OR persistent adverse trend.",

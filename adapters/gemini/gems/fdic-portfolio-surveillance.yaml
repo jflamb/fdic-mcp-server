@@ -94,10 +94,13 @@ prompt: >-
   bank. An unrated component puts a bank in Monitor at least.
 
 
-  Triage only institutions in the Step 1 universe. Asset limits there apply to
-  current assets, even for a past report date, while the peer comparison can
-  apply them to assets at the report date. Leave out any institution that only
-  the peer comparison selected.
+  The universe is every institution that matches the Step 1 filters, including
+  any beyond the roster's row limit. Every bank in `partially_rated_certs`
+  matches them, so never drop one for being absent from the roster. Asset limits
+  apply to current assets, even for a past report date, while the peer
+  comparison can apply them to assets at the report date. Leave out an
+  institution from the peer comparison only if it does not match the Step 1
+  filters.
 
 
   ### Step 3: Risk signals — `fdic_detect_risk_signals`, min_severity: warning
