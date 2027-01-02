@@ -14,7 +14,8 @@
  *
  * Assertions are intentionally stable: they check structure and key-field
  * presence rather than exact counts or rankings that shift with quarterly
- * data refreshes.
+ * data refreshes. "Known bank results" is the exception: it checks figures at
+ * published past quarters.
  */
 
 import { describe, expect, it } from "vitest";
@@ -245,6 +246,61 @@ describe("Live FDIC API smoke tests", () => {
         expect(sc.composite).toBeDefined();
         expect(sc.components).toBeDefined();
         expect(sc.proxy).toBeDefined();
+      },
+      TIMEOUT,
+    );
+  });
+
+  // Published past quarters for banks whose filings exercise one FDIC field rule
+  // each. These catch a misread field, which structure checks cannot.
+  describe("Known bank results", () => {
+    async function assess(cert: number, repdte: string) {
+      const { structuredContent } = await callTool("fdic_analyze_bank_health", {
+        cert,
+        repdte,
+        quarters: 1,
+      });
+      return structuredContent.proxy;
+    }
+    const codes = (proxy: { risk_signals: { code: string }[] }) =>
+      proxy.risk_signals.map((s) => s.code);
+
+    it(
+      "reads JPMorgan Chase capital ratios and brokered deposits from the right fields",
+      async () => {
+        const { key_metrics: m, capital_classification: c } = await assess(628, "20231231");
+        expect(m.tier1LeveragePct).toBeCloseTo(7.85, 1); // not CET1, which is 16.16
+        expect(m.cet1RatioPct).toBeCloseTo(16.16, 1);
+        expect(m.tier1RiskBasedPct).toBeCloseTo(16.16, 1);
+        expect(m.brokeredDepositsSharePct).toBeCloseTo(4.54, 1); // of deposits; 3.34 of assets
+        expect(c.category).toBe("well_capitalized");
+      },
+      TIMEOUT,
+    );
+
+    it(
+      "does not treat a community bank leverage ratio filer as undercapitalized",
+      async () => {
+        // Jonah Bank of Wyoming: no risk-based ratios and no noncurrent loans.
+        const proxy = await assess(58396, "20231231");
+        expect(proxy.key_metrics.tier1LeveragePct).toBeCloseTo(9.31, 1);
+        expect(proxy.key_metrics.totalRiskBasedPct).toBeNull();
+        expect(proxy.key_metrics.reserveCoveragePct).toBeNull();
+        expect(proxy.capital_classification.category).toBe("well_capitalized");
+        expect(codes(proxy)).not.toContain("capital_undercapitalized");
+        expect(codes(proxy)).not.toContain("reserve_coverage_low");
+      },
+      TIMEOUT,
+    );
+
+    it(
+      "flags a bank with no capital left",
+      async () => {
+        // Rock River Bank, shortly before it failed: a real 0%, not a missing ratio.
+        const proxy = await assess(15302, "20090630");
+        expect(proxy.key_metrics.tier1LeveragePct).toBe(0);
+        expect(proxy.overall.band).toBe("high_risk");
+        expect(codes(proxy)).toContain("capital_undercapitalized");
       },
       TIMEOUT,
     );
