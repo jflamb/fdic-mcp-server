@@ -64,6 +64,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validate extensions
+        run: npm run extensions:validate
+
+      - name: Check generated extension adapters
+        run: |
+          npm run extensions:build
+          git diff --exit-code adapters/ .claude/commands/
+          untracked="$(git ls-files --others --exclude-standard adapters/ .claude/commands/)"
+          if [ -n "$untracked" ]; then
+            echo "Untracked generated extension files detected:"
+            echo "$untracked"
+            exit 1
+          fi
+
       - name: Typecheck
         run: npm run typecheck
 
