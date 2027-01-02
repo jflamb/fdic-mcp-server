@@ -1,3 +1,4 @@
+import { AxiosError } from "axios";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
@@ -290,6 +291,12 @@ describe("HTTP MCP server", () => {
       label: "analysis tool",
       name: "fdic_analyze_bank_health",
       args: { cert: 3511, repdte: "20241231" },
+    },
+    {
+      // Vitest fails the run if the second lookup's rejection goes unhandled.
+      label: "search with two lookups running",
+      name: "search",
+      args: { query: "branches in Austin" },
     },
   ])("propagates client request cancellation to in-flight upstream FDIC calls ($label)", async ({ name, args }) => {
     const observedSignals: Array<AbortSignal | undefined> = [];
@@ -1293,6 +1300,39 @@ describe("HTTP MCP server", () => {
         url: "https://jflamb.github.io/fdic-mcp-server/tool-reference/#fdic_search_locations",
       },
     ]);
+  });
+
+  it("does not retry search lookups, which have their own fallbacks", async () => {
+    getMock.mockRejectedValue(
+      Object.assign(new AxiosError("unavailable"), { response: { status: 503, headers: {} } }),
+    );
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 107,
+      method: "tools/call",
+      params: { name: "search", arguments: { query: "financials schema" } },
+    });
+    expect(response.body.result.structuredContent.results[0].id).toMatch(/^schema:/);
+    const urls = getMock.mock.calls.map(([url]) => url);
+    expect(urls).toContain("/institutions");
+    expect(new Set(urls).size).toBe(urls.length);
+  });
+
+  it("stops the dashboard's other request when one fails", async () => {
+    let signal!: AbortSignal;
+    getMock.mockImplementation((url: string, config: { signal: AbortSignal }) => {
+      if (url === "/institutions") return Promise.reject(new Error("bad filter"));
+      signal = config.signal;
+      return new Promise(() => {});
+    });
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 107,
+      method: "tools/call",
+      params: { name: "fdic_show_bank_deep_dive", arguments: { cert: 3511 } },
+    });
+    expect(response.body.result.isError).toBe(true);
+    expect(signal.aborted).toBe(true);
   });
 
   it("matches the LEI field only as a whole word in schema search", async () => {
