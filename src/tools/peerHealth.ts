@@ -20,8 +20,8 @@ import {
 import { sendProgressNotification } from "./shared/progress.js";
 import { withRequestAbortScope } from "./shared/abortSignal.js";
 import { extractCanonicalMetrics, CANONICAL_FIELDS } from "./shared/metricNormalization.js";
-import { computePeerStats, computeWeightedAggregate, type PeerStats } from "./shared/peerEngine.js";
-import { assembleProxyAssessment, type OverallBand, type ProxyAssessment } from "./shared/publicCamelsProxy.js";
+import { computeMedian, computePeerStats, computeWeightedAggregate, type PeerStats } from "./shared/peerEngine.js";
+import { assembleProxyAssessment, partialNote, type OverallBand, type ProxyAssessment } from "./shared/publicCamelsProxy.js";
 import { fetchHistoryEvents } from "./shared/historyFetch.js";
 import {
   computeCamelsMetrics,
@@ -38,13 +38,17 @@ interface PeerHealthEntry {
   state: string | null;
   total_assets: number | null;
   /** Proxy model overall score on 1.0–4.0 scale */
-  proxy_score: number;
+  proxy_score: number | null;
   /** Proxy model overall band */
   proxy_band: OverallBand;
+  /** Components with no data. Non-empty means the overall rating is partial. */
+  unrated_components: string[];
   /** Legacy composite rating (1-5) kept for backward compat */
-  composite_rating: number;
+  composite_rating: number | null;
   composite_label: string;
-  component_ratings: Record<string, number>;
+  /** Components missing from the composite. Non-empty means it is partial. */
+  composite_unrated_components: string[];
+  component_ratings: Record<string, number | null>;
   flags: string[];
 }
 
@@ -63,8 +67,8 @@ interface PeerHealthMetricRow {
 interface PeerHealthProxyComponentSummary {
   name: string;
   label: string;
-  score: number;
-  legacy_rating: number;
+  score: number | null;
+  legacy_rating: number | null;
   legacy_label: string;
   flags: string[];
 }
@@ -72,8 +76,9 @@ interface PeerHealthProxyComponentSummary {
 interface PeerHealthProxySummary {
   model: "public_camels_proxy_v1";
   official_status: "public off-site proxy, not official CAMELS";
-  score: number;
+  score: number | null;
   band: OverallBand;
+  unrated_components: string[];
   components: PeerHealthProxyComponentSummary[];
   capital_classification: {
     category: string;
@@ -156,6 +161,7 @@ function buildProxySummary(
     official_status: proxy.official_status,
     score: proxy.overall.score,
     band: proxy.overall.band,
+    unrated_components: proxy.overall.unrated_components,
     components: componentEntries.map(({ name, assessment }) => ({
       name,
       label: assessment.label,
@@ -180,6 +186,11 @@ function buildProxySummary(
     trend_count: proxy.trend_insights.length,
     data_quality: proxy.data_quality,
   };
+}
+
+function formatAssessment(entry: PeerHealthEntry): string {
+  const score = entry.proxy_score === null ? "no score" : `${entry.proxy_score.toFixed(2)}/4.0`;
+  return `${entry.proxy_band} (${score}${partialNote(entry.unrated_components)})`;
 }
 
 const PeerHealthInputSchema = z.object({
@@ -551,7 +562,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
               const ca = proxyAssessment.component_assessment;
 
               // Map component assessments to legacy-style ratings for backward compat
-              const componentRatings: Record<string, number> = {
+              const componentRatings: Record<string, number | null> = {
                 C: ca.capital.legacy_rating,
                 A: ca.asset_quality.legacy_rating,
                 E: ca.earnings.legacy_rating,
@@ -581,8 +592,10 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
                 total_assets: asNumber(fin.ASSET),
                 proxy_score: proxyAssessment.overall.score,
                 proxy_band: proxyAssessment.overall.band,
+                unrated_components: proxyAssessment.overall.unrated_components,
                 composite_rating: legacyComposite.rating,
                 composite_label: legacyComposite.label,
+                composite_unrated_components: legacyComposite.unrated_components,
                 component_ratings: componentRatings,
                 flags,
               });
@@ -591,19 +604,30 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
             const sortComponent = sortKeyToComponent(params.sort_by);
             entries.sort((a, b) => {
               if (sortComponent) {
-                const aVal = a.component_ratings[sortComponent] ?? 3;
-                const bVal = b.component_ratings[sortComponent] ?? 3;
+                // Banks without the rating go last.
+                const aVal = a.component_ratings[sortComponent] ?? Infinity;
+                const bVal = b.component_ratings[sortComponent] ?? Infinity;
                 if (aVal !== bVal) return aVal - bVal;
               } else {
+                // A partial score is not comparable with a complete one, so those go last.
+                const aPartial = a.unrated_components.length > 0 ? 1 : 0;
+                const bPartial = b.unrated_components.length > 0 ? 1 : 0;
+                if (aPartial !== bPartial) return aPartial - bPartial;
                 // Sort by proxy score descending (higher = healthier)
-                if (a.proxy_score !== b.proxy_score) return b.proxy_score - a.proxy_score;
+                const aScore = a.proxy_score ?? 0;
+                const bScore = b.proxy_score ?? 0;
+                if (aScore !== bScore) return bScore - aScore;
               }
               return (b.total_assets ?? 0) - (a.total_assets ?? 0);
             });
 
-            const subjectRank = params.cert
-              ? entries.findIndex((e) => e.cert === params.cert) + 1
-              : null;
+            // A bank without the rating being compared has no rank.
+            const rankOf = (entry: (typeof entries)[number]) =>
+              sortComponent && entry.component_ratings[sortComponent] === null
+                ? null
+                : entries.indexOf(entry) + 1;
+            const subjectEntry = entries.find((e) => e.cert === params.cert);
+            const subjectRank = subjectEntry ? rankOf(subjectEntry) : null;
 
             // Compute peer percentile context for the subject institution
             let peerContext: {
@@ -642,9 +666,9 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
                       weightedEntries.push({ value: v, weight: w });
                     }
                   }
-                  if (peerValues.length === 0) continue;
+                  if (peerValues.length === 0 && subjectVal === null) continue;
                   let stats: PeerStats | null = null;
-                  if (subjectVal !== null) {
+                  if (subjectVal !== null && peerValues.length > 0) {
                     stats = computePeerStats(subjectVal, peerValues, {
                       higherIsBetter: pm.higherIsBetter,
                     });
@@ -658,7 +682,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
                     name: pm.name,
                     label: pm.label,
                     subject: subjectVal,
-                    peer_median: stats?.peer_median ?? null,
+                    peer_median: computeMedian(peerValues),
                     peer_weighted_avg: weighted !== null ? Math.round(weighted * 100) / 100 : null,
                     percentile: stats?.subject_percentile ?? null,
                     higher_is_better: pm.higherIsBetter,
@@ -697,7 +721,14 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
             await sendProgressNotification(ctx.mcpReq, progressToken, 0.9, "Formatting results");
 
             const parts: string[] = [];
-            parts.push(`Peer Health Comparison — ${entries.length} institutions ranked by ${params.sort_by}`);
+            const rankedCount = entries.filter((e) => rankOf(e) !== null).length;
+            const unrankedNote = rankedCount < entries.length
+              ? ` (${entries.length - rankedCount} not ranked: no ${params.sort_by} rating)`
+              : "";
+            parts.push(`Peer Health Comparison — ${rankedCount} institutions ranked by ${params.sort_by}${unrankedNote}`);
+            if (params.sort_by === "composite" && entries.some((e) => e.unrated_components.length > 0)) {
+              parts.push("Partial ratings are listed after complete ones, whatever their score.");
+            }
             parts.push(`Report Date: ${params.repdte}`);
             parts.push("NOTE: Public off-site analytical proxy — not official supervisory ratings.");
             parts.push("");
@@ -707,9 +738,11 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
               parts.push("");
             }
 
-            if (subjectRank && subjectRank > 0 && params.cert) {
-              const subj = entries[subjectRank - 1];
-              parts.push(`Subject: ${subj.name} (CERT ${subj.cert}) — Rank ${subjectRank} of ${entries.length}, Assessment: ${subj.proxy_band} (${subj.proxy_score.toFixed(2)}/4.0)`);
+            if (subjectEntry) {
+              const rankText = subjectRank === null
+                ? `Not ranked (no ${params.sort_by} rating)`
+                : `Rank ${subjectRank} of ${rankedCount}`;
+              parts.push(`Subject: ${subjectEntry.name} (CERT ${subjectEntry.cert}) — ${rankText}, Assessment: ${formatAssessment(subjectEntry)}`);
               if (peerContext && Object.keys(peerContext.subject_percentiles).length > 0) {
                 const pctParts: string[] = [];
                 for (const [metric, stats] of Object.entries(peerContext.subject_percentiles)) {
@@ -722,18 +755,18 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
 
             for (let i = 0; i < returned.length; i++) {
               const e = returned[i];
-              const rank = entries.indexOf(e) + 1;
+              const rank = rankOf(e) ?? "–";
               const marker = params.cert && e.cert === params.cert ? " ◄ SUBJECT" : "";
               const location = [e.city, e.state].filter(Boolean).join(", ");
               const compStr = (["C", "A", "E", "L", "S"] as const)
-                .map((c) => `${c}:${e.component_ratings[c] ?? "?"}`)
+                .map((c) => `${c}:${e.component_ratings[c] ?? "n/a"}`)
                 .join(" ");
               const assetStr = e.total_assets !== null ? `$${Math.round(e.total_assets).toLocaleString()}k` : "n/a";
               parts.push(
                 `${String(rank).padStart(3)}. ${e.name} (${location}) CERT ${e.cert}${marker}`,
               );
               parts.push(
-                `     Assessment: ${e.proxy_band} (${e.proxy_score.toFixed(2)}/4.0) | ${compStr} | Assets: ${assetStr}`,
+                `     Assessment: ${formatAssessment(e)} | ${compStr} | Assets: ${assetStr}`,
               );
               if (e.flags.length > 0) {
                 parts.push(`     Flags: ${e.flags.join("; ")}`);
@@ -742,7 +775,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
 
             if (entries.length > returned.length) {
               parts.push("");
-              parts.push(`Showing ${returned.length} of ${entries.length}. Increase limit to see more.`);
+              parts.push(`Showing ${returned.length} of ${entries.length}. ${params.limit < 100 ? "Increase limit" : "Narrow the comparison"} to see more.`);
             }
 
             const text = truncateIfNeeded(parts.join("\n"), CHARACTER_LIMIT);

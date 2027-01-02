@@ -30,7 +30,8 @@ import {
 } from "./shared/camelsScoring.js";
 import { CANONICAL_FIELDS } from "./shared/metricNormalization.js";
 import { reportedRatio } from "./shared/capitalRatios.js";
-import { assembleProxyAssessment } from "./shared/publicCamelsProxy.js";
+import { withoutPlaceholderRatios } from "./shared/financialMetrics.js";
+import { assembleProxyAssessment, partialNote } from "./shared/publicCamelsProxy.js";
 import { fetchHistoryEvents } from "./shared/historyFetch.js";
 
 const COMPONENT_NAMES: Record<string, string> = {
@@ -61,7 +62,7 @@ export interface HealthSummary {
     report_date: string;
     data_staleness: string;
   };
-  composite: { rating: number; label: string };
+  composite: { rating: number | null; label: string; unrated_components?: string[] };
   components: ComponentScore[];
   trends: TrendAnalysis[];
   outliers: string[];
@@ -71,7 +72,9 @@ export interface HealthSummary {
   /** Proxy model overall band (e.g. "satisfactory") — added by proxy model */
   proxy_band?: string;
   /** Proxy model overall score on 1.0–4.0 scale */
-  proxy_score?: number;
+  proxy_score?: number | null;
+  /** Components the proxy model could not rate */
+  proxy_unrated_components?: string[];
   /** PCA capital classification category (e.g. "well_capitalized") */
   capital_category?: string;
 }
@@ -86,9 +89,10 @@ export function formatHealthSummaryText(summary: HealthSummary): string {
   parts.push("");
   parts.push("NOTE: This is a public off-site analytical proxy based on public financial data — not an official CAMELS rating or confidential supervisory conclusion.");
   parts.push("");
-  parts.push(`Composite Rating: ${formatRating(composite.rating as Rating)}`);
+  parts.push(`Composite Rating: ${formatRating(composite.rating as Rating | null)}${composite.unrated_components?.length ? " (partial)" : ""}`);
   if (summary.proxy_band !== undefined && summary.proxy_score !== undefined) {
-    parts.push(`Overall Assessment: ${summary.proxy_band} (score ${summary.proxy_score}/4.0)`);
+    const score = summary.proxy_score === null ? "no score" : `score ${summary.proxy_score}/4.0`;
+    parts.push(`Overall Assessment: ${summary.proxy_band} (${score}${partialNote(summary.proxy_unrated_components)})`);
   }
   if (summary.capital_category !== undefined) {
     parts.push(`Capital Classification: ${summary.capital_category}`);
@@ -155,7 +159,7 @@ function collectRiskSignals(
   }
 
   for (const comp of components) {
-    if (comp.rating >= 4) {
+    if (comp.rating !== null && comp.rating >= 4) {
       const name = COMPONENT_NAMES[comp.component] ?? comp.component;
       signals.push(`${name} component rated ${comp.rating} (${comp.label})`);
     }
@@ -311,7 +315,7 @@ NOTE: Management (M) is omitted from component scoring — cannot be assessed fr
 
             await sendProgressNotification(ctx.mcpReq, progressToken, 0.8, "Analyzing trends");
 
-            const allQuarters = [currentFinancials, ...priorQuarters];
+            const allQuarters = [currentFinancials, ...priorQuarters].map(withoutPlaceholderRatios);
             const trends: TrendAnalysis[] = [];
             for (const tm of TREND_METRICS) {
               const timeseries = allQuarters.map((q) => ({
@@ -322,7 +326,8 @@ NOTE: Management (M) is omitted from component scoring — cannot be assessed fr
                     : typeof q[tm.fdic_field] === "number" ? (q[tm.fdic_field] as number) : null,
               }));
               timeseries.reverse();
-              trends.push(analyzeTrend(String(tm.key), timeseries, tm.higher_is_better));
+              const trend = analyzeTrend(String(tm.key), timeseries, tm.higher_is_better);
+              if (trend.quarters_analyzed > 0) trends.push(trend);
             }
 
             const riskSignals = collectRiskSignals(metrics, components, trends);
@@ -347,13 +352,18 @@ NOTE: Management (M) is omitted from component scoring — cannot be assessed fr
                 report_date: params.repdte,
                 data_staleness: staleness,
               },
-              composite: { rating: composite.rating, label: composite.label },
+              composite: {
+                rating: composite.rating,
+                label: composite.label,
+                unrated_components: composite.unrated_components,
+              },
               components,
               trends,
               outliers: [],
               risk_signals: riskSignals,
               proxy_band: proxyAssessment.overall.band,
               proxy_score: proxyAssessment.overall.score,
+              proxy_unrated_components: proxyAssessment.overall.unrated_components,
               capital_category: proxyAssessment.capital_classification.category,
             };
 

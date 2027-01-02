@@ -1,3 +1,4 @@
+import { reportedRatio } from "./capitalRatios.js";
 import { asNumber } from "./queryUtils.js";
 
 type RawFinancials = Record<string, unknown>;
@@ -35,6 +36,27 @@ function safeRatioPositiveDenom(
   return numerator / denominator;
 }
 
+const PLACEHOLDER_RATIOS = [
+  "ROA", "ROAPTX", "NIMY", "EEFFR", "NTLNLSR", "NPERFV", "LNATRESR", "LNRESNCR",
+  "NTRER", "NTCIR", "NTCONR", "NTCRCDR", "NTAGR",
+  "P3RER", "P3CIR", "P3CONR", "P3CRCDR", "P3AGR",
+];
+
+/**
+ * U.S. branches of foreign banks do not report income, loan loss reserves, or past-due loans by type.
+ * BankFind leaves their amounts empty but returns 0 for the ratios built on them.
+ * It also returns 0 for loans to deposits when one of them has no deposits.
+ * This removes those zeros so that they are not read as results.
+ */
+export function withoutPlaceholderRatios(raw: RawFinancials): RawFinancials {
+  if (raw.NETINC !== null) return raw;
+  return {
+    ...raw,
+    ...Object.fromEntries(PLACEHOLDER_RATIOS.map((field) => [field, null])),
+    ...(asNumber(raw.DEP) === 0 && { LNLSDEPR: null }),
+  };
+}
+
 /**
  * Brokered deposits as a percentage of total deposits. BankFind's BROR field is
  * not this: it is brokered deposits divided by assets.
@@ -45,7 +67,8 @@ export function brokeredDepositShare(raw: RawFinancials): number | null {
   return ratio === null ? null : Math.round(ratio * 10_000) / 100;
 }
 
-export function deriveMetrics(raw: RawFinancials): DerivedMetrics {
+export function deriveMetrics(rawFinancials: RawFinancials): DerivedMetrics {
+  const raw = withoutPlaceholderRatios(rawFinancials);
   const asset = asNumber(raw.ASSET);
   const dep = asNumber(raw.DEP);
   const eqtot = asNumber(raw.EQTOT);
@@ -62,7 +85,7 @@ export function deriveMetrics(raw: RawFinancials): DerivedMetrics {
       ? netInterestIncome + nonii
       : null;
 
-  const equityRatioRaw = safeRatio(eqtot, asset);
+  const equityRatioRaw = reportedRatio(safeRatio(eqtot, asset));
   const efficiencyRatioRaw = safeRatioPositiveDenom(nonix, revenueDenominator);
 
   return {

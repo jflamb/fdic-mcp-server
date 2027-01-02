@@ -94,7 +94,7 @@ export function classifyRiskSignals(
     C: "Capital", A: "Asset Quality", E: "Earnings", L: "Liquidity", S: "Sensitivity",
   };
   for (const comp of components) {
-    if (comp.rating >= 4) {
+    if (comp.rating !== null && comp.rating >= 4) {
       signals.push({
         severity: "warning",
         category: componentCategoryMap[comp.component],
@@ -134,14 +134,16 @@ interface InstitutionRiskResult {
   city: string | null;
   state: string | null;
   total_assets: number | null;
-  composite_rating: number;
+  composite_rating: number | null;
   composite_label: string;
+  /** Components missing from the composite. Non-empty means it is partial. */
+  composite_unrated_components: string[];
   signals: RiskSignalV2[];
   critical_count: number;
   warning_count: number;
   legacy_signals: RiskSignal[];
   proxy_summary?: {
-    overall: { score: number; band: string };
+    overall: { score: number | null; band: string; unrated_components: string[] };
     capital_classification: { category: string; label: string };
     data_quality: { report_date: string; staleness: string; gaps_count: number };
   };
@@ -370,6 +372,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
 
             const minSeverityOrder = SEVERITY_ORDER[params.min_severity];
             const results: InstitutionRiskResult[] = [];
+            const partiallyRated = new Set<number>();
 
             for (const fin of allCurrentFinancials) {
               const cert = asNumber(fin.CERT);
@@ -386,6 +389,8 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
                 repdte: params.repdte,
                 historyEvents: historyByCert.get(cert),
               });
+
+              if (proxyAssessment.overall.unrated_components.length > 0) partiallyRated.add(cert);
 
               // V2 signals are the primary screening path
               const v2Signals = proxyAssessment.risk_signals;
@@ -411,6 +416,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
                 total_assets: asNumber(fin.ASSET),
                 composite_rating: comp.rating,
                 composite_label: comp.label,
+                composite_unrated_components: comp.unrated_components,
                 signals: filteredSignals,
                 critical_count: filteredSignals.filter((s) => s.severity === "critical").length,
                 warning_count: filteredSignals.filter((s) => s.severity === "warning").length,
@@ -426,11 +432,15 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
               });
             }
 
-            // Sort by severity: most critical first, then warning count, then composite rating
+            // Sort by severity: most critical first, then warning count, then composite rating.
+            // A partial composite is not comparable, so those institutions follow in a tie.
             results.sort((a, b) => {
               if (a.critical_count !== b.critical_count) return b.critical_count - a.critical_count;
               if (a.warning_count !== b.warning_count) return b.warning_count - a.warning_count;
-              return b.composite_rating - a.composite_rating;
+              const aPartial = a.composite_unrated_components.length > 0;
+              const bPartial = b.composite_unrated_components.length > 0;
+              if (aPartial !== bPartial) return aPartial ? 1 : -1;
+              return aPartial ? a.cert - b.cert : (b.composite_rating ?? 0) - (a.composite_rating ?? 0);
             });
 
             const returned = results.slice(0, params.limit);
@@ -441,6 +451,11 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
             parts.push(`Risk Signal Scan — ${results.length} flagged of ${allCurrentFinancials.length} institutions scanned`);
             parts.push(`Report Date: ${params.repdte} | Min Severity: ${params.min_severity}`);
             parts.push("NOTE: Public off-site analytical proxy — not official supervisory ratings.");
+            if (partiallyRated.size > 0) {
+              const certs = [...partiallyRated].slice(0, 25).join(", ");
+              const more = partiallyRated.size > 25 ? ` and ${partiallyRated.size - 25} more` : "";
+              parts.push(`NOTE: Some signals could not be checked for institutions that did not report enough data to rate every category (CERT ${certs}${more}). No flag does not mean no concern.`);
+            }
             parts.push("");
 
             if (returned.length === 0) {
@@ -452,7 +467,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
               const location = [r.city, r.state].filter(Boolean).join(", ");
               const assetStr = r.total_assets !== null ? `$${Math.round(r.total_assets).toLocaleString()}k` : "n/a";
               parts.push(`${i + 1}. ${r.name} (${location}) CERT ${r.cert} | Assets: ${assetStr}`);
-              parts.push(`   Composite: ${formatRating(r.composite_rating as Rating)} | Critical: ${r.critical_count} | Warnings: ${r.warning_count}`);
+              parts.push(`   Composite: ${formatRating(r.composite_rating as Rating | null)}${r.composite_unrated_components.length > 0 ? " (partial)" : ""} | Critical: ${r.critical_count} | Warnings: ${r.warning_count}`);
               for (const s of r.signals) {
                 const icon = s.severity === "critical" ? "🔴" : s.severity === "warning" ? "🟡" : "🔵";
                 parts.push(`   ${icon} [${s.severity}] ${s.message}`);
@@ -461,7 +476,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
             }
 
             if (results.length > returned.length) {
-              parts.push(`Showing ${returned.length} of ${results.length} flagged institutions. Increase limit to see more.`);
+              parts.push(`Showing ${returned.length} of ${results.length} flagged institutions. ${params.limit < 100 ? "Increase limit" : "Narrow the scan"} to see more.`);
             }
 
             const text = truncateIfNeeded(parts.join("\n"), CHARACTER_LIMIT);
@@ -476,6 +491,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
                 min_severity: params.min_severity,
                 institutions_scanned: allCurrentFinancials.length,
                 institutions_flagged: results.length,
+                partially_rated_certs: [...partiallyRated],
                 returned_count: returned.length,
                 institutions: returned,
               },

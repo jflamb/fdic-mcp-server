@@ -77,11 +77,13 @@ A fixed-section report:
 
 ### Watchlist Tiers
 
+Each bank goes in the first tier it fits, from top to bottom.
+
 | Tier | Criteria |
 |------|----------|
 | **Escalate** | Critical risk signals, weak health scores, persistent adverse trends |
-| **Monitor** | Warning-level signals without critical issues, deteriorating but not yet critical |
-| **No Immediate Concern** | Strong health, no signals, stable or improving trends |
+| **Monitor** | Warning-level signals without critical issues, deteriorating but not yet critical, or too little data to rate a category |
+| **No Immediate Concern** | Strong or satisfactory health with every category rated, no signals, stable or improving trends |
 
 Each placement includes explicit reason codes — never opaque scores.
 
@@ -111,4 +113,4 @@ The workflow orchestrates these MCP tools:
 | `fdic_ubpr_analysis` | UBPR-equivalent ratios for escalated institutions |
 | `fdic_regional_context` | Macro/regional economic backdrop |
 
-Hard-dependency tools (institution search, risk signals, peer health, snapshots) must succeed or the workflow stops. Soft-dependency tools (regional context) degrade gracefully. Context tools (funding, credit, UBPR) are invoked only for escalated institutions when signals implicate those domains.
+Hard-dependency tools (institution search, risk signals, peer health, snapshots) must succeed or the workflow stops. One exception: if the peer comparison matches no institutions but the risk scan does, the workflow runs the peer comparison again for the flagged and partially rated institutions. Soft-dependency tools (regional context) degrade gracefully. Context tools (funding, credit, UBPR) are invoked only for escalated institutions when signals implicate those domains.

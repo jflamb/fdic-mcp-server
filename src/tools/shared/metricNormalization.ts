@@ -6,7 +6,7 @@ import {
   qualifiesUnderCblr,
   type CapitalRatioValue,
 } from "./capitalRatios.js";
-import { brokeredDepositShare } from "./financialMetrics.js";
+import { brokeredDepositShare, withoutPlaceholderRatios } from "./financialMetrics.js";
 import { reserveCoverage, type CamelsMetrics } from "./camelsScoring.js";
 
 // ---------------------------------------------------------------------------
@@ -144,8 +144,9 @@ function safeDivPct(
 // ---------------------------------------------------------------------------
 
 export function extractCanonicalMetrics(
-  raw: Record<string, unknown>,
+  rawFinancials: Record<string, unknown>,
 ): MetricExtractionResult {
+  const raw = withoutPlaceholderRatios(rawFinancials);
   const provenance: MetricProvenance = {};
   const dataGaps: DataGap[] = [];
 
@@ -321,7 +322,7 @@ export function extractCanonicalMetrics(
   }
   if (!cet1MeasureExists(repdte)) notApplicable.add("cet1RatioPct");
   // No noncurrent loans for reserves to cover.
-  if (raw.LNRESNCR === 0 && raw.NCLNLSR === 0) notApplicable.add("reserveCoveragePct");
+  if (raw.NCLNLSR === 0) notApplicable.add("reserveCoveragePct");
   for (const [key, value] of Object.entries(metrics)) {
     if (notApplicable.has(key)) continue;
     if (value === null && !provenance[key as keyof CanonicalMetrics]) {
@@ -342,8 +343,10 @@ export function extractCanonicalMetrics(
 export function toLegacyCamelsMetrics(
   cm: CanonicalMetrics,
   nim4qChange: number | null,
+  capitalIndeterminate: boolean,
 ): CamelsMetrics {
   return {
+    capital_indeterminate: capitalIndeterminate,
     equity_ratio: cm.equityCapitalRatioPct,
     tier1_leverage: cm.tier1LeveragePct,
     tier1_rbc: cm.tier1RiskBasedPct,

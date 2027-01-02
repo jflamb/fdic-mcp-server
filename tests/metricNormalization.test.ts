@@ -112,7 +112,7 @@ describe("toLegacyCamelsMetrics", () => {
       securitiesToAssetsPct: 20.0, longTermAssetsPct: null,
       volatileLiabilitiesToAssetsPct: null, borrowedFundsToAssetsPct: null,
     };
-    const legacy = toLegacyCamelsMetrics(cm, -0.15);
+    const legacy = toLegacyCamelsMetrics(cm, -0.15, false);
     expect(legacy.tier1_leverage).toBe(9.5);
     expect(legacy.roa).toBe(1.0);
     expect(legacy.nim).toBe(3.5);
@@ -137,7 +137,7 @@ describe("toLegacyCamelsMetrics", () => {
       securitiesToAssetsPct: 20.0, longTermAssetsPct: null,
       volatileLiabilitiesToAssetsPct: null, borrowedFundsToAssetsPct: null,
     };
-    const legacy = toLegacyCamelsMetrics(cm, null);
+    const legacy = toLegacyCamelsMetrics(cm, null, false);
     expect(legacy.core_deposit_ratio).toBeCloseTo(87.5, 1);
   });
 });
@@ -167,5 +167,13 @@ describe("CANONICAL_FIELDS", () => {
     for (const field of ["RBC1AAJ", "IDT1CER", "RBCRWAJ", "ASSTLT", "VOLIAB", "DEPDOM", "OTHBRF"]) {
       expect(canonicalSet.has(field), `CANONICAL_FIELDS missing proxy field: ${field}`).toBe(true);
     }
+  });
+
+  it("does not count reserve coverage as missing when there are no noncurrent loans", () => {
+    const gaps = (noncurrent: number) => extractCanonicalMetrics({
+      NETINC: null, NCLNLSR: noncurrent, LNRESNCR: 0,
+    }).dataGaps.map((gap) => gap.metric);
+    expect(gaps(0)).not.toContain("reserveCoveragePct");
+    expect(gaps(0.5)).toContain("reserveCoveragePct");
   });
 });

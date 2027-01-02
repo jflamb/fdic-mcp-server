@@ -52,10 +52,24 @@ All financial amounts are in **thousands of dollars** unless otherwise noted.
 |------|-------------|-------|
 | `fdic_analyze_bank_health` | You want a CAMELS-style health assessment for a single institution | `public_camels_proxy_v1` assessment with overall band, PCA capital categorization, management overlay, and trend analysis |
 | `fdic_show_bank_deep_dive` | You want a ChatGPT app dashboard for a single institution | Returns dashboard-ready structured content and links to the embedded Bank Deep Dive widget |
-| `fdic_compare_peer_health` | You want to rank a group of institutions by health scores | Ranks peers by proxy scores with percentiles and outlier flags for the subject institution |
+| `fdic_compare_peer_health` | You want to rank a group of institutions by health scores | Ranks peers by proxy score or by one component, with percentiles and outlier flags for the subject institution. See [Partial ratings](#partial-ratings) |
 | `fdic_detect_risk_signals` | You want to scan institutions for early warning indicators | Flags critical and warning-level issues with standardized signal codes |
 
 **Capital ratios:** Many community banks elect the community bank leverage ratio (CBLR) and report only a leverage ratio. Their risk-based ratios show as not reported, and they count as well capitalized while leverage stays above the floor of the rule's grace period: 7% now, and 7% to 8% in earlier periods ([12 CFR 324.12](https://www.ecfr.gov/current/title-12/section-324.12)). Public data doesn't show when a grace period started, so its time limit isn't applied. Report dates before 2015 use the thresholds in force then. The capital category is an estimate from public data, not a supervisory determination.
+
+### Partial ratings
+
+Some banks, such as U.S. branches of foreign banks, do not report enough data to rate every component. For those banks:
+
+- Unrated components are listed in `unrated_components`. Their ratings and scores are `null` wherever they appear:
+  - `fdic_compare_peer_health`: `institutions[].component_ratings`, and `score` and `legacy_rating` in `proxy_summary.components[]`
+  - `fdic_analyze_bank_health`: `components[].rating`
+  - both tools: `score` and `legacy_rating` in `proxy.component_assessment`
+- In `fdic_analyze_bank_health`, `components[].metrics[].rating` is `null` for each metric that was not reported. A component can be unrated even if some of its metrics are rated.
+- `fdic_detect_risk_signals` lists every partially rated bank it scanned in `partially_rated_certs`, including banks beyond `limit`.
+- The overall score is the weighted average of the components that were rated.
+- The overall band is never `strong`, whatever the score.
+- `fdic_compare_peer_health` lists partial ratings after complete ones when it ranks by `composite`. When it ranks by one component, only banks without that rating are left unranked.
 
 These tools produce analytical assessments based on public financial data. They are **not** official regulatory CAMELS ratings or confidential supervisory conclusions.
 

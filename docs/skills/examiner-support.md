@@ -109,11 +109,11 @@ Certain field responses produce a minimum adjustment floor that cannot be dilute
 
 ### Management Path
 
-Management does not produce a component score adjustment. Instead, it modifies the management overlay state (`normal` / `watch` / `elevated_concern`). At `elevated_concern`, the final overall band is demoted one level.
+Management does not produce a component score adjustment. Instead, it modifies the management overlay state (`normal` / `watch` / `elevated_concern`). At `elevated_concern`, the overall band is lowered one level. A partial rating that was already limited to `satisfactory` is not lowered again.
 
 ### Recomputation
 
-Adjusted component scores are weighted (Capital 0.30, Asset Quality 0.25, Earnings 0.20, Liquidity 0.15, Sensitivity 0.10) and mapped to bands using the same thresholds as the proxy.
+Adjusted component scores are weighted (Capital 0.30, Asset Quality 0.25, Earnings 0.20, Liquidity 0.15, Sensitivity 0.10) and mapped to bands using the same thresholds as the proxy. Components the proxy could not rate are left out, and the partial result is never "strong".
 
 ## Overlay Domains
 

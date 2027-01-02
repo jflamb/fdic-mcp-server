@@ -103,8 +103,8 @@ describe("scoreMetric", () => {
     expect(scoreMetric(75.0, SCORING_RULES.efficiency_ratio)).toBe(4);
   });
 
-  it("returns 3 (Fair) for null values", () => {
-    expect(scoreMetric(null, SCORING_RULES.tier1_leverage)).toBe(3);
+  it("does not rate missing values", () => {
+    expect(scoreMetric(null, SCORING_RULES.tier1_leverage)).toBeNull();
   });
 });
 

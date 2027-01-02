@@ -64,6 +64,10 @@ Warnings usually mean the comparison has limits you should read before drawing c
 
 The tool still returns data, but you should read the warnings before drawing conclusions.
 
+### Why is a health rating marked partial?
+
+The bank did not report enough data to rate every category. U.S. branches of foreign banks, for example, report no capital or earnings. The overall rating then covers only the categories that could be rated. It is never "strong", and peer rankings by overall rating list it after banks with complete ratings. In structured results, `unrated_components` names the missing categories, and their scores are `null`.
+
 ### Why does peer group ranking denominator change by metric?
 
 Rankings are metric-specific. If some peers do not have a valid value for ROA, efficiency ratio, or another metric, they are excluded from that metric's denominator.

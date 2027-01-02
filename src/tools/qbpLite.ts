@@ -8,6 +8,7 @@ import {
   queryEndpoint,
   truncateIfNeeded,
 } from "../services/fdicClient.js";
+import { withoutPlaceholderRatios } from "./shared/financialMetrics.js";
 import { FdicAnalysisOutputSchema } from "../schemas/output.js";
 import {
   ANALYSIS_TIMEOUT_MS,
@@ -180,7 +181,7 @@ function weightedAverage(
   let weightSum = 0;
 
   for (const record of records) {
-    const value = readValue(record[valueField], record);
+    const value = readValue(withoutPlaceholderRatios(record)[valueField], record);
     const weight = asNumber(record[weightField]);
     if (value !== null && weight !== null && weight > 0) {
       weightedSum += value * weight;

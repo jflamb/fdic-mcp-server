@@ -28,7 +28,7 @@ import {
 const INSTITUTION_FIELDS =
   "CERT,NAME,STALP,CITY,ASSET,DEP,NAMEHCR,HCTMULT,ACTIVE,SPECGRP,CHRTAGNT";
 
-const FINANCIAL_FIELDS = "CERT,ROA,EQV";
+const FINANCIAL_FIELDS = "CERT,NETINC,ROA,EQV";
 
 export interface HoldingCompanyProfileResult {
   holding_company: {

@@ -11,7 +11,7 @@ export interface ManagementOverlay {
 }
 
 export function assessManagementOverlay(params: {
-  component_ratings: Record<string, number>; // { C: 2, A: 3, E: 4, L: 3, S: 3 }
+  component_ratings: Record<string, number | null>; // { C: 2, A: 3, E: 4, L: 3, S: null }
   trends: Array<{
     direction: string;
     magnitude: string;
@@ -25,7 +25,8 @@ export function assessManagementOverlay(params: {
   // ---------------------------------------------------------------------------
   // Derived counts
   // ---------------------------------------------------------------------------
-  const ratings = Object.values(params.component_ratings);
+  // A component without data is unknown, not weak.
+  const ratings = Object.values(params.component_ratings).filter((r) => r !== null);
   const weakComponentCount = ratings.filter((r) => r >= 3).length;
   const severeComponentCount = ratings.filter((r) => r >= 4).length;
   const hasAnyWeakComponent = weakComponentCount > 0;

@@ -10,6 +10,7 @@ import {
   truncateIfNeeded,
 } from "../services/fdicClient.js";
 import { FdicAnalysisOutputSchema } from "../schemas/output.js";
+import { withoutPlaceholderRatios } from "./shared/financialMetrics.js";
 import {
   ANALYSIS_TIMEOUT_MS,
   MAX_CONCURRENCY,
@@ -291,9 +292,12 @@ function sortComparisons(
 
   // Tie-break by CERT/name so repeated runs keep the same ranked order.
   return [...comparisons].sort((left, right) => {
-    const leftValue = asNumber(left[sortBy]) ?? Number.NEGATIVE_INFINITY;
-    const rightValue = asNumber(right[sortBy]) ?? Number.NEGATIVE_INFINITY;
-    const primary = (leftValue - rightValue) * direction;
+    const leftValue = asNumber(left[sortBy]);
+    const rightValue = asNumber(right[sortBy]);
+    // Missing values go last in either direction.
+    const primary = leftValue === null || rightValue === null
+      ? Number(leftValue === null) - Number(rightValue === null)
+      : (leftValue - rightValue) * direction;
     return primary !== 0
       ? primary
       : compareComparisonTieBreakers(left, right);
@@ -334,8 +338,9 @@ function classifyInsights(comparison: ComparisonRecord): string[] {
   if (
     assetGrowthPct !== null &&
     assetGrowthPct >= 20 &&
-    (roaChange === null || roaChange <= 0) &&
-    (roeChange === null || roeChange <= 0)
+    (roaChange !== null || roeChange !== null) &&
+    (roaChange ?? 0) <= 0 &&
+    (roeChange ?? 0) <= 0
   ) {
     insights.push("balance_sheet_growth_without_profitability");
   }
@@ -422,6 +427,10 @@ function buildTopLevelInsights(comparisons: ComparisonRecord[]): Record<string, 
   };
 }
 
+function hasValue(values: Array<number | null>): boolean {
+  return values.some((value) => value !== null);
+}
+
 function longestMonotonicStreak(
   values: Array<number | null>,
   direction: "up" | "down",
@@ -456,7 +465,7 @@ function summarizeTimeSeries(
 ): ComparisonRecord | null {
   if (records.length < 2) return null;
 
-  const sorted = [...records].sort((left, right) =>
+  const sorted = records.map(withoutPlaceholderRatios).sort((left, right) =>
     String(left.REPDTE).localeCompare(String(right.REPDTE)) ||
     String(left.NAME ?? institution.NAME ?? "").localeCompare(
       String(right.NAME ?? institution.NAME ?? ""),
@@ -543,8 +552,8 @@ function summarizeTimeSeries(
     asset_peak: peakAsset,
     roa_trough: troughRoa,
     asset_growth_streak: longestMonotonicStreak(assetSeries, "up"),
-    roa_decline_streak: longestMonotonicStreak(roaSeries, "down"),
-    roe_decline_streak: longestMonotonicStreak(roeSeries, "down"),
+    roa_decline_streak: hasValue(roaSeries) ? longestMonotonicStreak(roaSeries, "down") : null,
+    roe_decline_streak: hasValue(roeSeries) ? longestMonotonicStreak(roeSeries, "down") : null,
     time_series: sorted.map((record) => {
       const repdte = String(record.REPDTE);
       const demo = demographicsByDate.get(repdte);
@@ -581,10 +590,13 @@ function formatComparisonText(output: {
   comparisons: ComparisonRecord[];
   insights?: Record<string, string[]>;
 }): string {
+  const ranking = output.comparisons.some((c) => asNumber(c[output.sort_by]) !== null)
+    ? `ranked by ${output.sort_by}`
+    : `not ranked (no ${output.sort_by} values)`;
   const header =
     `Compared ${output.analyzed_count} institutions from ${output.start_repdte} ` +
     `to ${output.end_repdte} (from ${output.total_candidates} candidates), ` +
-    `ranked by ${output.sort_by} using ${output.analysis_mode} analysis.`;
+    `${ranking} using ${output.analysis_mode} analysis.`;
 
   if (output.comparisons.length === 0) {
     return header;
@@ -594,7 +606,7 @@ function formatComparisonText(output: {
     const name = String(comparison.name ?? comparison.cert);
     const city = comparison.city ? `, ${comparison.city}` : "";
     const base =
-      `${index + 1}. ${name}${city} | ` +
+      `${asNumber(comparison[output.sort_by]) === null ? "–" : index + 1}. ${name}${city} | ` +
       `Asset growth: ${formatInteger(asNumber(comparison.asset_growth))} ` +
       `(${formatPercent(asNumber(comparison.asset_growth_pct))}) | ` +
       `Deposit growth: ${formatPercent(asNumber(comparison.dep_growth_pct))} | ` +
@@ -814,8 +826,8 @@ function buildSnapshotComparison(
   const depEnd = asNumber(endFinancial.DEP);
   const netIncStart = asNumber(startFinancial.NETINC);
   const netIncEnd = asNumber(endFinancial.NETINC);
-  const roaStart = asNumber(startFinancial.ROA);
-  const roaEnd = asNumber(endFinancial.ROA);
+  const roaStart = asNumber(withoutPlaceholderRatios(startFinancial).ROA);
+  const roaEnd = asNumber(withoutPlaceholderRatios(endFinancial).ROA);
   const roeStart = asNumber(startFinancial.ROE);
   const roeEnd = asNumber(endFinancial.ROE);
   const officesStart = asNumber(startDemo?.OFFTOT);
@@ -1164,6 +1176,14 @@ Returns concise comparison text plus structured deltas, derived metrics, and ins
               sort_order,
             );
             const ranked = sortedComparisons.slice(0, limit);
+            const unrankedCount = comparisons.filter(
+              (comparison) => asNumber(comparison[sort_by]) === null,
+            ).length;
+            if (unrankedCount > 0) {
+              warnings.push(
+                `${unrankedCount} of ${comparisons.length} institutions have no ${sort_by} value, so they come last and are not ranked.`,
+              );
+            }
             const output = buildAnalysisOutput({
               totalCandidates: candidateCerts.length,
               analyzedCount: comparisons.length,
