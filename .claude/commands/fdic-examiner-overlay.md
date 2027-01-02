@@ -1,9 +1,14 @@
 ---
 name: fdic-examiner-overlay
 description: Guided examiner workflow that layers qualitative analyst knowledge onto a public_camels_proxy_v1 baseline. Produces a blended assessment with explicit provenance separating public-data findings from examiner overlay inputs. Use when the analyst wants to enrich a bank health assessment with examination-grade qualitative context.
-# NOTE: The MCP tool ID prefix (UUID) is session-specific and must be verified at runtime.
-# The fdic_analyze_bank_health tool follows the pattern: mcp__<server-uuid>__fdic_analyze_bank_health
-allowed_tools: ["Bash", "Read", "Write", "Grep", "Glob", "mcp__5eab1597-730a-4070-ac1b-563968b18d28__fdic_analyze_bank_health"]
+allowed-tools:
+  - Bash
+  - Read
+  - Write
+  - Grep
+  - Glob
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_analyze_bank_health
+  - mcp__fdic__fdic_analyze_bank_health
 ---
 
 # /fdic-examiner-overlay

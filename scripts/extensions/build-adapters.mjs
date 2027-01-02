@@ -14,6 +14,7 @@
  *               Gemini integration guide
  *
  *   workflow  → Claude/Codex SKILL.md (multi-step task guide)
+ *               Claude Code slash command (.claude/commands/<id>.md, self-contained)
  *               OpenAI prompt pack (with inlined shared context)
  *               Gemini agent guide (with inlined shared context)
  *               Gemini gem.yaml (Gemini Gem, YAML format)
@@ -34,6 +35,7 @@ import { stringify as yamlStringify } from 'yaml';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const ADAPTERS_DIR = join(ROOT, 'adapters');
+const CLAUDE_COMMANDS_DIR = join(ROOT, '.claude', 'commands');
 
 // ── File discovery helper ────────────────────────────────────────────────
 
@@ -515,6 +517,72 @@ function buildLegacyClaudeSkill(manifest, capDir) {
   return { path: join(ADAPTERS_DIR, 'claude', 'skills', skillName, 'SKILL.md'), content };
 }
 
+function loadClaudePluginMcpNamespace() {
+  const pluginPath = join(ROOT, '.claude-plugin', 'plugin.json');
+  if (!existsSync(pluginPath)) {
+    return { pluginName: 'fdic-mcp-server', serverName: 'fdic' };
+  }
+  const plugin = loadJson(pluginPath);
+  const pluginName = plugin.name || 'fdic-mcp-server';
+  const serverName = Object.keys(plugin.mcpServers || {})[0] || 'fdic';
+  return { pluginName, serverName };
+}
+
+function buildWorkflowClaudeCommand(manifest, dir, mcpNamespace) {
+  const id = manifest.id;
+  const commandName = manifest.adapters?.claude?.skill_name;
+  if (!commandName) return null;
+
+  const instructions = loadInstructionsText(manifest, dir).trim();
+  const inlinedContext = loadInlineRefs(manifest.instructions?.shared_context, dir).trim();
+  const inlinedPolicies = loadInlineRefs(manifest.instructions?.policies, dir).trim();
+
+  const seenTools = new Set();
+  const workflowTools = [];
+  for (const step of manifest.workflow?.steps || []) {
+    for (const tool of step.tools || []) {
+      if (!seenTools.has(tool)) {
+        seenTools.add(tool);
+        workflowTools.push(tool);
+      }
+    }
+  }
+
+  const allowedToolLines = [];
+  for (const tool of workflowTools) {
+    allowedToolLines.push(
+      `  - mcp__plugin_${mcpNamespace.pluginName}_${mcpNamespace.serverName}__${tool}`,
+    );
+    allowedToolLines.push(`  - mcp__${mcpNamespace.serverName}__${tool}`);
+  }
+
+  const summary = manifest.summary.replace(/\s+/g, ' ').trim();
+  const frontmatter = [
+    '---',
+    `name: ${commandName}`,
+    'description: >',
+    `  ${summary}`,
+    ...(allowedToolLines.length ? ['allowed-tools:', ...allowedToolLines] : []),
+    '---',
+    '',
+    '',
+  ].join('\n');
+
+  const bodyParts = [instructions];
+  if (inlinedContext) bodyParts.push(`## FDIC Data Context\n\n${inlinedContext}`);
+  if (inlinedPolicies) bodyParts.push(`## Operating Policies\n\n${inlinedPolicies}`);
+  bodyParts.push('$ARGUMENTS');
+
+  const content = [
+    frontmatter,
+    generatedBanner('workflow', id),
+    bodyParts.join('\n\n'),
+    '\n',
+  ].join('');
+
+  return { path: join(CLAUDE_COMMANDS_DIR, `${commandName}.md`), content };
+}
+
 // ── Write output helper ───────────────────────────────────────────────────
 
 function writeOutput(result, description) {
@@ -613,6 +681,7 @@ function main() {
   }
 
   // ── 4. Workflows (run last so canonical wins over legacy for same skill names)
+  const mcpNamespace = loadClaudePluginMcpNamespace();
   const workflowFiles = listSubdirFiles(join(ROOT, 'extensions', 'workflows'), 'workflow.json');
   if (workflowFiles.length > 0) {
     console.log('\nWorkflows (canonical):');
@@ -621,6 +690,7 @@ function main() {
       const dir = dirname(mf);
       console.log(`  ${manifest.id}`);
       total += writeOutput(buildWorkflowClaudeSkill(manifest, dir), 'Claude skill');
+      total += writeOutput(buildWorkflowClaudeCommand(manifest, dir, mcpNamespace), 'Claude command');
       total += writeOutput(buildWorkflowCodexSkill(manifest, dir), 'Codex skill');
       total += writeOutput(buildWorkflowOpenAIPromptPack(manifest, dir), 'OpenAI prompt pack');
       total += writeOutput(buildWorkflowGeminiAgentGuide(manifest, dir), 'Gemini agent guide');

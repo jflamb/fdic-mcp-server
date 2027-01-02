@@ -77,7 +77,7 @@ describe("docs site review v2 follow-up", () => {
     expect(tryItPage).toContain("/getting-started/");
   });
 
-  it("distributes local MCP configuration without a retired public remote", () => {
+  it("distributes local MCP configuration and portable Claude Code plugin commands without a retired public remote", () => {
     const registry = JSON.parse(readRepoFile("server.json"));
     const plugin = JSON.parse(readRepoFile(".claude-plugin/plugin.json"));
 
@@ -85,11 +85,33 @@ describe("docs site review v2 follow-up", () => {
     expect(registry.packages).toEqual(expect.arrayContaining([
       expect.objectContaining({ identifier: "fdic-mcp-server", transport: { type: "stdio" } }),
     ]));
+    expect(plugin.author).toEqual({ name: "jflamb" });
     expect(plugin.mcpServers.fdic).toEqual({
       command: "npx",
       args: ["-y", "fdic-mcp-server"],
       env: { FDIC_MCP_PROFILE: "core,analysis,chatgpt-aliases,prompts,resources" },
     });
+
+    expect(plugin.skills).toBeUndefined();
+    expect(readRepoFile("skills/fdic-mcp-server/SKILL.md")).toContain("---");
+
+    expect(plugin.commands).toEqual([
+      "./.claude/commands/fdic-bank-deep-dive.md",
+      "./.claude/commands/fdic-failure-forensics.md",
+      "./.claude/commands/fdic-portfolio-surveillance.md",
+      "./.claude/commands/fdic-examiner-overlay.md",
+    ]);
+
+    for (const commandPath of plugin.commands as string[]) {
+      const content = readRepoFile(commandPath);
+      expect(content.startsWith("---\n")).toBe(true);
+      expect(content).toContain("allowed-tools:");
+      expect(content).not.toContain("allowed_tools:");
+      expect(content).toContain("mcp__plugin_fdic-mcp-server_fdic__");
+      expect(content).toContain("mcp__fdic__");
+      expect(content).not.toMatch(/mcp__[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}__/i);
+      expect(content).not.toContain(".agents/skills/");
+    }
   });
 
   it("avoids unprefixed root-relative links in published docs markdown", () => {
