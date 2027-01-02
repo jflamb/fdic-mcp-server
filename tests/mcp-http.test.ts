@@ -1355,6 +1355,34 @@ describe("HTTP MCP server", () => {
     expect(payload.results.map((result: { id: string }) => result.id)).toEqual(["branch:9"]);
   });
 
+  it("stops fallback lookups that a slow institution match made unnecessary", async () => {
+    const fallbackSignals: AbortSignal[] = [];
+    getMock.mockImplementation((url: string, { signal }: { signal: AbortSignal }) => {
+      if (url === "/institutions") {
+        return vi.waitFor(() => {
+          expect(fallbackSignals).toHaveLength(2);
+          return { data: { data: [{ data: { CERT: 3511, NAME: "Wells Fargo Bank" } }], meta: { total: 1 } } };
+        }, { timeout: 4_000 });
+      }
+      fallbackSignals.push(signal);
+      return new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("canceled")));
+      });
+    });
+    const client = new Client({ name: "search-test", version: "1.0.0" });
+    const server = createServer();
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    try {
+      const result = await client.callTool({ name: "search", arguments: { query: "Wells Fargo" } });
+      expect(result.structuredContent).toMatchObject({ results: [{ id: "institution:3511" }] });
+      expect(fallbackSignals.map((signal) => signal.aborted)).toEqual([true, true]);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it("does not start the fallback when an institution matches", async () => {
     getMock.mockResolvedValue({
       data: { data: [{ data: { CERT: 3511, NAME: "Wells Fargo Bank" } }], meta: { total: 1 } },

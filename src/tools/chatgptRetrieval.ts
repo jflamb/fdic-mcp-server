@@ -16,6 +16,8 @@ import {
   getInstitutionUrl,
   getSchemaDocsUrl,
 } from "./shared/chatgptUrls.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
+import { ANALYSIS_TIMEOUT_MS } from "./shared/queryUtils.js";
 import {
   ChatGptSearchResultSchema,
   ChatGptFetchResultSchema,
@@ -592,7 +594,15 @@ function registerSearchTool(server: McpServer, name: string): void {
     },
     async ({ query }, ctx) => {
       try {
-        const payload = await runSearch(query, ctx.mcpReq.signal);
+        // Also stops fallback lookups that turned out not to be needed.
+        const payload = await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Search",
+          },
+          ({ signal }) => runSearch(query, signal),
+        );
         return {
           content: [{ type: "text", text: jsonText(payload) }],
           structuredContent: payload,
