@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -1064,12 +1065,13 @@ describe("HTTP MCP server", () => {
 
     expect(response.status).toBe(200);
     const text = response.body.result.messages[0].content.text as string;
-    expect(text).toContain(
-      "Escalate: any critical risk signal, proxy band 'high_risk' or 'weak', composite rating of 3 or worse, three or more warning signals,",
-    );
-    expect(text).toContain("any component rating of 3 or worse");
-    expect(text).toContain("No Immediate Concern: none of the above");
-    expect(text).not.toMatch(/'unsatisfactory'|'fair'/);
+    // The prompt and the packaged workflow must tier banks by the same rules.
+    const tiers = readFileSync("extensions/workflows/fdic-portfolio-surveillance/instructions.md", "utf8")
+      .split("\n")
+      .filter((line) => /^\*\*(Escalate|Monitor|No Immediate Concern):\*\*/.test(line))
+      .map((line) => line.replaceAll("**", ""));
+    expect(tiers).toHaveLength(3);
+    for (const tier of tiers) expect(text).toContain(tier);
   });
 
   it("renders the bank_deep_dive prompt with the bank argument", async () => {
