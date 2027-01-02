@@ -243,7 +243,7 @@ async function searchFailures(
     ENDPOINTS.FAILURES,
     {
       filters,
-      fields: "CERT,NAME,FAILDATE",
+      fields: "CERT,NAME,CITY,STALP,FAILDATE,RESTYPE",
       limit: 2,
       sort_by: "FAILDATE",
       sort_order: "DESC",
@@ -382,7 +382,8 @@ async function fetchFailure(
     text: recordText(record, [
       "CERT",
       "NAME",
-      "CITYST",
+      "CITY",
+      "STALP",
       "FAILDATE",
       "RESTYPE",
       "QBFASSET",
@@ -528,24 +529,32 @@ async function runSearch(
   const shouldIncludeBranches = shouldSearchBranches(normalized);
   const shouldIncludeSchemas = shouldSearchSchemas(normalized);
 
-  const lookUp = (lookup: typeof searchInstitutions) =>
-    safeSearch(() => lookup(normalized, signal), signal);
-
-  let [institutions, failures, branches] = await Promise.all([
-    lookUp(searchInstitutions),
-    shouldIncludeFailures ? lookUp(searchFailures) : [],
-    shouldIncludeBranches ? lookUp(searchBranches) : [],
+  const [institutions, failures, branches] = await Promise.all([
+    safeSearch(() => searchInstitutions(normalized, signal), signal),
+    shouldIncludeFailures
+      ? safeSearch(() => searchFailures(normalized, signal), signal)
+      : Promise.resolve([]),
+    shouldIncludeBranches
+      ? safeSearch(() => searchBranches(normalized, signal), signal)
+      : Promise.resolve([]),
   ]);
-  if (institutions.length + failures.length + branches.length === 0) {
-    // An empty result may hide a failed lookup, so this also repeats any that already ran.
-    [failures, branches] = await Promise.all([lookUp(searchFailures), lookUp(searchBranches)]);
-  }
+
+  const fallbackFailures =
+    failures.length === 0 && institutions.length === 0
+      ? await safeSearch(() => searchFailures(normalized, signal), signal)
+      : [];
+  const fallbackBranches =
+    branches.length === 0 && institutions.length === 0
+      ? await safeSearch(() => searchBranches(normalized, signal), signal)
+      : [];
   const schemas = shouldIncludeSchemas ? schemaSearchResults(normalized) : [];
 
   const results = dedupeResults([
     ...institutions,
     ...failures,
     ...branches,
+    ...fallbackFailures,
+    ...fallbackBranches,
     ...schemas,
   ]);
 

@@ -1,3 +1,4 @@
+import https from "node:https";
 import axios, { AxiosError, type AxiosRequestConfig } from "axios";
 import {
   DEFAULT_FDIC_MAX_RESPONSE_BYTES,
@@ -172,18 +173,12 @@ function parseRetryAfterMs(header: unknown): number {
   return ms > 0 ? ms : 0;
 }
 
-/** FDIC answers over TLS, so an error that arrived on a plain socket is a proxy refusing to connect. */
-function isProxyRefusal(err: AxiosError): boolean {
-  const socket = err.response?.request?.socket;
-  return Boolean(socket && !socket.encrypted);
-}
-
 /** Delay before retrying a failed request, or null if it should not be retried. */
 function getRetryDelayMs(err: unknown, attempt: number): number | null {
   const base = RETRY_DELAYS_MS[attempt];
   if (base === undefined || !(err instanceof AxiosError)) return null;
   if (isTimeout(err) || isNetworkFailure(err)) return base;
-  if (!RETRYABLE_STATUSES.has(err.response?.status ?? 0) || isProxyRefusal(err)) return null;
+  if (!RETRYABLE_STATUSES.has(err.response?.status ?? 0)) return null;
   const retryAfterMs = parseRetryAfterMs(err.response?.headers?.["retry-after"]);
   return retryAfterMs <= MAX_RETRY_AFTER_MS ? Math.max(base, retryAfterMs) : null;
 }
@@ -234,8 +229,13 @@ async function getWithRetry(url: string, config: AxiosRequestConfig, signal?: Ab
     const retryScope = attempt > 0
       ? createRequestAbortScope(signal, deadline - Date.now())
       : undefined;
+    // Axios cannot close a connection that a proxy has not answered yet, but an agent
+    // with the same signal can, so a retry that is cut off leaves nothing open.
+    const httpsAgent = retryScope
+      ? new https.Agent({ signal: retryScope.signal } as https.AgentOptions)
+      : undefined;
     try {
-      return await apiClient.get(url, { ...config, signal: retryScope?.signal ?? signal });
+      return await apiClient.get(url, { ...config, httpsAgent, signal: retryScope?.signal ?? signal });
     } catch (err) {
       if (retryScope?.timedOut()) throw new AxiosError("Retry ran out of time", "ECONNABORTED");
       const delay = signal?.aborted ? null : getRetryDelayMs(err, attempt);

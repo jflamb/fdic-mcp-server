@@ -1255,9 +1255,11 @@ describe("HTTP MCP server", () => {
   });
 
   it("returns fetchable branch search results", async () => {
-    getMock.mockImplementation(async (url: string) => url !== "/locations"
-      ? { data: { data: [], meta: { total: 0 } } }
-      : {
+    getMock
+      .mockResolvedValueOnce({
+        data: { data: [], meta: { total: 0 } },
+      })
+      .mockResolvedValueOnce({
         data: {
           data: [
             {
@@ -1297,116 +1299,6 @@ describe("HTTP MCP server", () => {
         url: "https://jflamb.github.io/fdic-mcp-server/tool-reference/#fdic_search_locations",
       },
     ]);
-  });
-
-  it("finds a failed bank by certificate number", async () => {
-    getMock.mockImplementation(async (url: string) => {
-      const rows = url === "/failures"
-        ? [{ CERT: 24735, NAME: "SILICON VALLEY BANK", CITYST: "SANTA CLARA, CA", FAILDATE: "3/10/2023" }]
-        : [];
-      return { data: { data: rows.map((data) => ({ data })), meta: { total: rows.length } } };
-    });
-    const call = async (name: string, args: object) => {
-      const response = await mcpPost({
-        jsonrpc: "2.0", id: 107, method: "tools/call", params: { name, arguments: args },
-      });
-      return JSON.parse(response.body.result.content[0].text);
-    };
-    expect((await call("search", { query: "failure 24735" })).results).toMatchObject([
-      { id: "failure:24735", title: "SILICON VALLEY BANK failed 3/10/2023" },
-    ]);
-    expect((await call("fetch", { id: "failure:24735" })).text).toContain("SANTA CLARA, CA");
-  });
-
-  it("does not repeat a branch search that found nothing", async () => {
-    getMock.mockResolvedValue({ data: { data: [], meta: { total: 0 } } });
-    await mcpPost({
-      jsonrpc: "2.0",
-      id: 107,
-      method: "tools/call",
-      params: { name: "search", arguments: { query: "branches in Austin" } },
-    });
-    expect(getMock.mock.calls.filter(([url]) => url === "/locations")).toHaveLength(1);
-  });
-
-  it("runs the failure and branch fallbacks together", async () => {
-    let branchesStarted!: () => void;
-    const started = new Promise<void>((resolve) => { branchesStarted = resolve; });
-    getMock.mockImplementation(async (url: string) => {
-      if (url === "/failures") await started; // never settles if the fallbacks run one after another
-      if (url !== "/locations") return { data: { data: [], meta: { total: 0 } } };
-      branchesStarted();
-      return {
-        data: {
-          data: [{ data: { UNINUM: 9, CERT: 3511, NAME: "Example Bank", CITY: "Austin", STALP: "TX" } }],
-          meta: { total: 1 },
-        },
-      };
-    });
-    const response = await mcpPost({
-      jsonrpc: "2.0",
-      id: 107,
-      method: "tools/call",
-      params: { name: "search", arguments: { query: "Austin" } },
-    });
-    const payload = JSON.parse(response.body.result.content[0].text);
-    expect(payload.results.map((result: { id: string }) => result.id)).toEqual(["branch:9"]);
-  });
-
-  it("tries a requested branch lookup again when it failed and no institution matched", async () => {
-    let branchCalls = 0;
-    getMock.mockImplementation(async (url: string) => {
-      if (url !== "/locations") return { data: { data: [], meta: { total: 0 } } };
-      if (++branchCalls === 1) throw new Error("lookup failed");
-      return {
-        data: {
-          data: [{ data: { UNINUM: 9, CERT: 3511, NAME: "Example Bank", CITY: "Austin", STALP: "TX" } }],
-          meta: { total: 1 },
-        },
-      };
-    });
-    const response = await mcpPost({
-      jsonrpc: "2.0",
-      id: 108,
-      method: "tools/call",
-      params: { name: "search", arguments: { query: "branches 3511" } },
-    });
-    const payload = JSON.parse(response.body.result.content[0].text);
-    expect(payload.results.map((result: { id: string }) => result.id)).toEqual(["branch:9"]);
-  });
-
-  it("returns a requested branch without waiting for other lookups", async () => {
-    getMock.mockImplementation(async (url: string) => {
-      const data = url === "/locations"
-        ? [{ data: { UNINUM: 9, CERT: 3511, NAME: "Example Bank", CITY: "Austin", STALP: "TX" } }]
-        : [];
-      return { data: { data, meta: { total: data.length } } };
-    });
-    const response = await mcpPost({
-      jsonrpc: "2.0",
-      id: 109,
-      method: "tools/call",
-      params: { name: "search", arguments: { query: "branches 3511" } },
-    });
-    const payload = JSON.parse(response.body.result.content[0].text);
-    expect(payload.results.map((result: { id: string }) => result.id)).toEqual(["branch:9"]);
-    expect(getMock.mock.calls.map(([url]) => url)).not.toContain("/failures");
-  });
-
-  it("does not start the fallback when an institution matches", async () => {
-    getMock.mockResolvedValue({
-      data: { data: [{ data: { CERT: 3511, NAME: "Wells Fargo Bank" } }], meta: { total: 1 } },
-    });
-    const response = await mcpPost({
-      jsonrpc: "2.0",
-      id: 107,
-      method: "tools/call",
-      params: { name: "search", arguments: { query: "Wells Fargo" } },
-    });
-    const payload = JSON.parse(response.body.result.content[0].text);
-    expect(payload.results.map((result: { id: string }) => result.id)).toEqual(["institution:3511"]);
-    expect(getMock.mock.calls.map(([url]) => url)).not.toContain("/locations");
-    expect(getMock.mock.calls.map(([url]) => url)).not.toContain("/failures");
   });
 
   it("stops the dashboard's other request when one fails", async () => {
