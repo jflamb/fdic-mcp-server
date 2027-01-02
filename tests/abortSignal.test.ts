@@ -67,7 +67,7 @@ describe("createRequestAbortScope", () => {
     }
   });
 
-  it("detaches the listener and clears the timeout on cleanup()", () => {
+  it("clears the timeout and stops leftover work on cleanup()", () => {
     vi.useFakeTimers();
     const requestController = new AbortController();
     const scope = createRequestAbortScope(requestController.signal, 5_000);
@@ -76,7 +76,7 @@ describe("createRequestAbortScope", () => {
     vi.advanceTimersByTime(10_000);
     requestController.abort();
 
-    expect(scope.signal.aborted).toBe(false);
+    expect(scope.signal.aborted).toBe(true);
     expect(scope.timedOut()).toBe(false);
   });
 });
@@ -120,6 +120,20 @@ describe("withRequestAbortScope", () => {
     );
     await vi.advanceTimersByTimeAsync(5_000);
     await assertion;
+  });
+
+  it("keeps the original error and stops parallel requests when one fails", async () => {
+    let signal!: AbortSignal;
+    await expect(
+      withRequestAbortScope(
+        { requestSignal: undefined, timeoutMs: 5_000, timeoutLabel: "Test" },
+        async (scope) => {
+          signal = scope.signal;
+          await Promise.all([Promise.reject(new Error("bad filter")), new Promise(() => {})]);
+        },
+      ),
+    ).rejects.toThrow("bad filter");
+    expect(signal.aborted).toBe(true);
   });
 
   it("preserves client-initiated cancellation errors without converting them to timeout errors", async () => {

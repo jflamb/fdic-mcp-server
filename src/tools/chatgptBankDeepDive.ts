@@ -10,7 +10,12 @@ import {
   truncateIfNeeded,
 } from "../services/fdicClient.js";
 import { BANK_DEEP_DIVE_WIDGET_URI } from "../resources/chatgptAppResources.js";
-import { getDefaultReportDate, validateQuarterEndDate } from "./shared/queryUtils.js";
+import {
+  ANALYSIS_TIMEOUT_MS,
+  getDefaultReportDate,
+  validateQuarterEndDate,
+} from "./shared/queryUtils.js";
+import { withRequestAbortScope } from "./shared/abortSignal.js";
 import { getInstitutionUrl } from "./shared/chatgptUrls.js";
 import { FdicBankDeepDiveOutputSchema } from "../schemas/output.js";
 
@@ -220,28 +225,36 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
       }
 
       try {
-        const [institutionResponse, financialsResponse] = await Promise.all([
-          queryEndpoint(
-            ENDPOINTS.INSTITUTIONS,
-            {
-              filters: `CERT:${rawParams.cert}`,
-              fields:
-                "CERT,NAME,CITY,STALP,STNAME,ACTIVE,ASSET,DEP,OFFICES,BKCLASS,REGAGNT,ESTYMD",
-              limit: 1,
-            },
-            { signal: ctx.mcpReq.signal },
-          ),
-          queryEndpoint(
-            ENDPOINTS.FINANCIALS,
-            {
-              filters: `CERT:${rawParams.cert} AND REPDTE:${repdte}`,
-              fields:
-                "CERT,REPDTE,ASSET,DEP,BRO,NETINC,ROA,ROE,RBC1AAJ,RWAJ,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
-              limit: 1,
-            },
-            { signal: ctx.mcpReq.signal },
-          ),
-        ]);
+        const [institutionResponse, financialsResponse] = await withRequestAbortScope(
+          {
+            requestSignal: ctx.mcpReq.signal,
+            timeoutMs: ANALYSIS_TIMEOUT_MS,
+            timeoutLabel: "Bank dashboard",
+          },
+          ({ signal }) =>
+            Promise.all([
+              queryEndpoint(
+                ENDPOINTS.INSTITUTIONS,
+                {
+                  filters: `CERT:${rawParams.cert}`,
+                  fields:
+                    "CERT,NAME,CITY,STALP,STNAME,ACTIVE,ASSET,DEP,OFFICES,BKCLASS,REGAGNT,ESTYMD",
+                  limit: 1,
+                },
+                { signal },
+              ),
+              queryEndpoint(
+                ENDPOINTS.FINANCIALS,
+                {
+                  filters: `CERT:${rawParams.cert} AND REPDTE:${repdte}`,
+                  fields:
+                    "CERT,REPDTE,ASSET,DEP,BRO,NETINC,ROA,ROE,RBC1AAJ,RWAJ,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
+                  limit: 1,
+                },
+                { signal },
+              ),
+            ]),
+        );
 
         const institution = extractRecords(institutionResponse)[0];
         if (!institution) {
