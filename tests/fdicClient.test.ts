@@ -514,6 +514,8 @@ describe("fdicClient", () => {
     { text: "HTTP/1.1 429 Rate Limit Exceeded", statusCode: 429, code: "FDIC_UPSTREAM_ERROR" },
     { text: "Connection to establish proxy tunnel ended unexpectedly", code: "FDIC_UPSTREAM_ERROR" },
     { text: "HTTP/1.1 407 Proxy Authentication Required (timed out)", statusCode: 407, code: "FDIC_UNKNOWN" },
+    { text: "HTTP/1.1 407 Session ended unexpectedly", statusCode: 407, code: "FDIC_UNKNOWN" },
+    { text: "HTTP/1.1 500 maxContentLength size of 1", statusCode: 500, code: "FDIC_UPSTREAM_ERROR" },
     { text: "Proxy response headers exceeded 16384 bytes", code: "FDIC_UNKNOWN" },
   ])("labels a proxy refusal by its status: $text", async ({ text, statusCode, code }) => {
     getMock.mockRejectedValue(
