@@ -1329,21 +1329,19 @@ describe("HTTP MCP server", () => {
     expect(getMock.mock.calls.filter(([url]) => url === "/locations")).toHaveLength(1);
   });
 
-  it("starts the branch fallback while a slow institution lookup is still running", async () => {
+  it("runs the failure and branch fallbacks together", async () => {
     let branchesStarted!: () => void;
     const started = new Promise<void>((resolve) => { branchesStarted = resolve; });
     getMock.mockImplementation(async (url: string) => {
-      if (url === "/locations") {
-        branchesStarted();
-        return {
-          data: {
-            data: [{ data: { UNINUM: 9, CERT: 3511, NAME: "Example Bank", CITY: "Austin", STALP: "TX" } }],
-            meta: { total: 1 },
-          },
-        };
-      }
-      await started; // never settles if the fallback waits for this lookup
-      return { data: { data: [], meta: { total: 0 } } };
+      if (url === "/failures") await started; // never settles if the fallbacks run one after another
+      if (url !== "/locations") return { data: { data: [], meta: { total: 0 } } };
+      branchesStarted();
+      return {
+        data: {
+          data: [{ data: { UNINUM: 9, CERT: 3511, NAME: "Example Bank", CITY: "Austin", STALP: "TX" } }],
+          meta: { total: 1 },
+        },
+      };
     });
     const response = await mcpPost({
       jsonrpc: "2.0",
@@ -1353,34 +1351,6 @@ describe("HTTP MCP server", () => {
     });
     const payload = JSON.parse(response.body.result.content[0].text);
     expect(payload.results.map((result: { id: string }) => result.id)).toEqual(["branch:9"]);
-  });
-
-  it("stops fallback lookups that a slow institution match made unnecessary", async () => {
-    const fallbackSignals: AbortSignal[] = [];
-    getMock.mockImplementation((url: string, { signal }: { signal: AbortSignal }) => {
-      if (url === "/institutions") {
-        return vi.waitFor(() => {
-          expect(fallbackSignals).toHaveLength(2);
-          return { data: { data: [{ data: { CERT: 3511, NAME: "Wells Fargo Bank" } }], meta: { total: 1 } } };
-        }, { timeout: 4_000 });
-      }
-      fallbackSignals.push(signal);
-      return new Promise((_, reject) => {
-        signal.addEventListener("abort", () => reject(new Error("canceled")));
-      });
-    });
-    const client = new Client({ name: "search-test", version: "1.0.0" });
-    const server = createServer();
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
-    try {
-      const result = await client.callTool({ name: "search", arguments: { query: "Wells Fargo" } });
-      expect(result.structuredContent).toMatchObject({ results: [{ id: "institution:3511" }] });
-      expect(fallbackSignals.map((signal) => signal.aborted)).toEqual([true, true]);
-    } finally {
-      await client.close();
-      await server.close();
-    }
   });
 
   it("does not start the fallback when an institution matches", async () => {
