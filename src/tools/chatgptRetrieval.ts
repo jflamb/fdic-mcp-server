@@ -205,6 +205,7 @@ function schemaSearchResults(query: string): SearchResult[] {
     }));
 }
 
+// These lookups are not retried: `search` already repeats failed ones as fallbacks, one after another.
 async function searchInstitutions(
   query: string,
   signal?: AbortSignal,
@@ -223,7 +224,7 @@ async function searchInstitutions(
       sort_by: "ACTIVE",
       sort_order: "DESC",
     },
-    { signal },
+    { signal, retry: false },
   );
   return extractRecords(response)
     .map(institutionSearchResult)
@@ -248,7 +249,7 @@ async function searchFailures(
       sort_by: "FAILDATE",
       sort_order: "DESC",
     },
-    { signal },
+    { signal, retry: false },
   );
   return extractRecords(response)
     .map(failureSearchResult)
@@ -278,7 +279,7 @@ async function searchBranches(
       sort_by: "UNINUM",
       sort_order: "ASC",
     },
-    { signal },
+    { signal, retry: false },
   );
   return extractRecords(response)
     .map(branchSearchResult)

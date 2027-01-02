@@ -10,6 +10,7 @@ import {
   getRequestIp,
   isBlockedIp,
   parseBlockedIpRules,
+  parseTrustedProxyHops,
   type IpBlockRule,
 } from "./requestIdentity.js";
 import { registerInstitutionTools } from "./tools/institutions.js";
@@ -256,6 +257,7 @@ interface HttpAppOptions {
   allowedHosts?: string[];
   mcpRateLimiter?: RateLimiter;
   mcpBlockedIpRules?: IpBlockRule[];
+  trustedProxyHops?: number;
   serverFactory?: () => McpServer;
 }
 
@@ -329,6 +331,16 @@ export function createApp(options: HttpAppOptions = {}): Express {
     windowMs: DEFAULT_MCP_RATE_LIMIT_WINDOW_MS,
   });
   const mcpBlockedIpRules = options.mcpBlockedIpRules ?? parseBlockedIpRules(process.env.MCP_BLOCKED_IPS);
+  const trustedProxyHops =
+    options.trustedProxyHops ?? parseTrustedProxyHops(process.env.MCP_TRUST_PROXY_HOPS);
+  if (
+    trustedProxyHops !== undefined &&
+    (!Number.isInteger(trustedProxyHops) || trustedProxyHops < 0)
+  ) {
+    throw new Error(
+      `Invalid MCP_TRUST_PROXY_HOPS value: ${trustedProxyHops}. Expected a non-negative integer.`,
+    );
+  }
   const handler = toNodeHandler(
     createMcpHandler(serverFactory, { maxRequestBodySize: MAX_MCP_HTTP_BODY_BYTES }),
     { onerror: (error) => console.error("MCP request error:", error) },
@@ -347,7 +359,7 @@ export function createApp(options: HttpAppOptions = {}): Express {
       });
       return;
     }
-    const requestIp = getRequestIp(req);
+    const requestIp = getRequestIp(req, trustedProxyHops);
     if (isBlockedIp(requestIp, mcpBlockedIpRules)) {
       sendMcpBlockedIpResponse(res);
       return;

@@ -40,6 +40,46 @@ describe("RateLimiter", () => {
 
     vi.useRealTimers();
   });
+
+  it("prunes expired keys after the window elapses", () => {
+    const limiter = new RateLimiter({ maxRequests: 2, windowMs: 60_000 });
+
+    expect(limiter.check("1.2.3.4", 1_000)).toBe(true);
+    expect(limiter.check("5.6.7.8", 2_000)).toBe(true);
+    expect(limiter.size).toBe(2);
+
+    // After the window passes for earlier keys, a new check sweeps them.
+    expect(limiter.check("9.10.11.12", 65_000)).toBe(true);
+    expect(limiter.size).toBe(1);
+  });
+
+  it("caps tracked keys at maxKeys and keeps actively throttled keys", () => {
+    const limiter = new RateLimiter({
+      maxRequests: 1,
+      windowMs: 60_000,
+      maxKeys: 2,
+    });
+
+    expect(limiter.check("1.1.1.1", 10)).toBe(true);
+    expect(limiter.check("2.2.2.2", 20)).toBe(true);
+    // Actively throttled key gets refreshed so the idle older key is evicted first.
+    expect(limiter.check("1.1.1.1", 30)).toBe(false);
+    expect(limiter.check("3.3.3.3", 40)).toBe(true);
+
+    expect(limiter.size).toBe(2);
+    expect(limiter.check("1.1.1.1", 50)).toBe(false);
+    expect(limiter.check("2.2.2.2", 60)).toBe(true);
+    expect(limiter.size).toBe(2);
+  });
+
+  it("rejects non-positive maxKeys values", () => {
+    expect(
+      () => new RateLimiter({ maxRequests: 1, windowMs: 60_000, maxKeys: 0 }),
+    ).toThrow("maxKeys must be a positive integer");
+    expect(
+      () => new RateLimiter({ maxRequests: 1, windowMs: 60_000, maxKeys: -5 }),
+    ).toThrow("maxKeys must be a positive integer");
+  });
 });
 
 describe("ConcurrentLimiter", () => {

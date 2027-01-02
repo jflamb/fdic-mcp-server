@@ -69,6 +69,8 @@ export function createRequestAbortScope(
     cleanup: () => {
       clearTimeout(timeoutId);
       requestSignal?.removeEventListener("abort", onRequestAbort);
+      // Stop requests and retries still running after one of them failed.
+      controller.abort();
     },
   };
 }
