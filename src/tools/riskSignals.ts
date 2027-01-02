@@ -25,108 +25,41 @@ import {
   scoreComponent,
   compositeScore,
   formatRating,
-  type CamelsMetrics,
   type ComponentScore,
-  type TrendAnalysis,
   type Rating,
 } from "./shared/camelsScoring.js";
 import { CANONICAL_FIELDS } from "./shared/metricNormalization.js";
 import { assembleProxyAssessment } from "./shared/publicCamelsProxy.js";
-import type { RiskSignalV2 } from "./shared/riskSignalEngine.js";
+import { WARNING_LOOKBACK_QUARTERS, type RiskSignalV2 } from "./shared/riskSignalEngine.js";
 import { fetchHistoryEvents } from "./shared/historyFetch.js";
 
-export type RiskSeverity = "critical" | "warning" | "info";
-export type RiskCategory = "capital" | "asset_quality" | "earnings" | "liquidity" | "sensitivity" | "trend";
-
-export interface RiskSignal {
-  severity: RiskSeverity;
-  category: RiskCategory;
+/**
+ * Older, smaller signal shape. Holds every signal, whatever min_severity was asked for,
+ * and the worsening trends, which the scan shows nowhere else.
+ */
+interface LegacyRiskSignal {
+  severity: RiskSignalV2["severity"];
+  category: string;
   message: string;
 }
 
-export function classifyRiskSignals(
-  metrics: CamelsMetrics,
-  trends: Pick<TrendAnalysis, "metric" | "label" | "direction" | "magnitude" | "quarters_analyzed">[],
-): RiskSignal[] {
-  const signals: RiskSignal[] = [];
+const TREND_CATEGORIES: Record<string, string> = {
+  tier1_leverage: "capital",
+  roa: "earnings",
+  nim: "earnings",
+  efficiency_ratio: "earnings",
+  loan_to_deposit: "liquidity",
+};
 
-  // Critical: capital below well-capitalized
-  if (metrics.tier1_leverage !== null && metrics.tier1_leverage < 5) {
-    signals.push({ severity: "critical", category: "capital", message: `Tier 1 leverage at ${metrics.tier1_leverage.toFixed(2)}% — below well-capitalized threshold (5%)` });
-  }
-  if (metrics.tier1_rbc !== null && metrics.tier1_rbc < 6) {
-    signals.push({ severity: "critical", category: "capital", message: `Tier 1 risk-based capital at ${metrics.tier1_rbc.toFixed(2)}% — below 6%` });
-  }
+const LEGACY_COMPONENTS: Record<ComponentScore["component"], { name: string; category: string }> = {
+  C: { name: "Capital", category: "capital" },
+  A: { name: "Asset Quality", category: "asset_quality" },
+  E: { name: "Earnings", category: "earnings" },
+  L: { name: "Liquidity", category: "liquidity" },
+  S: { name: "Sensitivity", category: "sensitivity" },
+};
 
-  // Critical: operating losses
-  if (metrics.roa !== null && metrics.roa < 0) {
-    signals.push({ severity: "critical", category: "earnings", message: `Operating losses: ROA at ${metrics.roa.toFixed(2)}%` });
-  }
-
-  // Critical: reserve coverage
-  if (metrics.reserve_coverage !== null && metrics.reserve_coverage < 50) {
-    signals.push({ severity: "critical", category: "asset_quality", message: `Reserve coverage critically low at ${metrics.reserve_coverage.toFixed(1)}%` });
-  }
-
-  // Warning: elevated problem loans
-  if (metrics.noncurrent_loans_ratio !== null && metrics.noncurrent_loans_ratio > 3) {
-    signals.push({ severity: "warning", category: "asset_quality", message: `Noncurrent loans elevated at ${metrics.noncurrent_loans_ratio.toFixed(2)}%` });
-  }
-
-  // Warning: brokered deposit reliance
-  if (metrics.brokered_deposit_ratio !== null && metrics.brokered_deposit_ratio > 15) {
-    signals.push({ severity: "warning", category: "liquidity", message: `High brokered deposit reliance: ${metrics.brokered_deposit_ratio.toFixed(2)}%` });
-  }
-
-  // Warning: NIM compression
-  if (metrics.nim_4q_change !== null && metrics.nim_4q_change < -0.30) {
-    signals.push({ severity: "warning", category: "sensitivity", message: `NIM compressed ${Math.abs(metrics.nim_4q_change).toFixed(2)}pp over 4 quarters` });
-  }
-
-  // Warning: CAMELS component scores
-  const components: ComponentScore[] = (["C", "A", "E", "L", "S"] as const).map(
-    (c) => scoreComponent(c, metrics),
-  );
-  const componentCategoryMap: Record<string, RiskCategory> = {
-    C: "capital", A: "asset_quality", E: "earnings", L: "liquidity", S: "sensitivity",
-  };
-  const componentNames: Record<string, string> = {
-    C: "Capital", A: "Asset Quality", E: "Earnings", L: "Liquidity", S: "Sensitivity",
-  };
-  for (const comp of components) {
-    if (comp.rating !== null && comp.rating >= 4) {
-      signals.push({
-        severity: "warning",
-        category: componentCategoryMap[comp.component],
-        message: `${componentNames[comp.component]} component rated ${formatRating(comp.rating)}`,
-      });
-    }
-  }
-
-  // Warning/Info: deteriorating trends
-  const trendCategoryMap: Record<string, RiskCategory> = {
-    tier1_leverage: "capital",
-    noncurrent_loans_ratio: "asset_quality",
-    roa: "earnings",
-    nim: "earnings",
-    efficiency_ratio: "earnings",
-    loan_to_deposit: "liquidity",
-  };
-  for (const t of trends) {
-    if (t.direction === "deteriorating") {
-      const cat = trendCategoryMap[t.metric] ?? "trend";
-      if (t.magnitude === "significant") {
-        signals.push({ severity: "warning", category: cat, message: `${t.label} deteriorating significantly over ${t.quarters_analyzed} quarters` });
-      } else if (t.magnitude === "moderate") {
-        signals.push({ severity: "info", category: cat, message: `${t.label} deteriorating moderately over ${t.quarters_analyzed} quarters` });
-      }
-    }
-  }
-
-  return signals;
-}
-
-const SEVERITY_ORDER: Record<RiskSeverity, number> = { critical: 0, warning: 1, info: 2 };
+const SEVERITY_ORDER: Record<RiskSignalV2["severity"], number> = { critical: 0, warning: 1, info: 2 };
 
 interface InstitutionRiskResult {
   cert: number;
@@ -141,12 +74,21 @@ interface InstitutionRiskResult {
   signals: RiskSignalV2[];
   critical_count: number;
   warning_count: number;
-  legacy_signals: RiskSignal[];
+  legacy_signals: LegacyRiskSignal[];
   proxy_summary?: {
     overall: { score: number | null; band: string; unrated_components: string[] };
     capital_classification: { category: string; label: string };
     data_quality: { report_date: string; staleness: string; gaps_count: number };
   };
+}
+
+/** A longer list would leave too little room for the results. structuredContent has every CERT. */
+const MAX_LISTED_CERTS = 200;
+
+function listCerts(certs: number[]): string {
+  const shown = certs.slice(0, MAX_LISTED_CERTS).join(", ");
+  return `${certs.length} institution${certs.length === 1 ? "" : "s"}: CERT ${shown}` +
+    (certs.length > MAX_LISTED_CERTS ? ` and ${certs.length - MAX_LISTED_CERTS} more (structured output lists all)` : "");
 }
 
 const RiskSignalsInputSchema = z.object({
@@ -185,7 +127,7 @@ const RiskSignalsInputSchema = z.object({
     .min(1)
     .max(12)
     .default(4)
-    .describe("Prior quarters for trend checks."),
+    .describe("Prior quarters for trend checks. Warnings always use the 4 quarters before repdte."),
   limit: z
     .number()
     .int()
@@ -291,7 +233,8 @@ export function registerRiskSignalTools(server: McpServer): void {
             const allCurrentFinancials = currentResponses.flatMap(extractRecords);
 
             // Fetch prior quarters for trend analysis
-            const priorDates = getPriorQuarterDates(params.repdte, params.quarters);
+            const priorDates = getPriorQuarterDates(params.repdte, Math.max(params.quarters, WARNING_LOOKBACK_QUARTERS));
+            const requestedDates = priorDates.slice(0, params.quarters);
             let priorByInstitution = new Map<number, Record<string, unknown>[]>();
 
             if (priorDates.length > 0) {
@@ -360,12 +303,14 @@ export function registerRiskSignalTools(server: McpServer): void {
             const minSeverityOrder = SEVERITY_ORDER[params.min_severity];
             const results: InstitutionRiskResult[] = [];
             const partiallyRated = new Set<number>();
+            const unchecked = new Map<number, string[]>();
 
             for (const fin of allCurrentFinancials) {
               const cert = asNumber(fin.CERT);
               if (cert === null) continue;
 
-              const priorQuarters = priorByInstitution.get(cert) ?? [];
+              const loadedQuarters = priorByInstitution.get(cert) ?? [];
+              const priorQuarters = loadedQuarters.filter((q) => requestedDates.includes(String(q.REPDTE)));
 
               // Use the shared proxy assessment as the primary analysis path.
               // This runs the enhanced trend engine (real consecutive_worsening, yoy_change)
@@ -373,11 +318,13 @@ export function registerRiskSignalTools(server: McpServer): void {
               const proxyAssessment = assembleProxyAssessment({
                 rawFinancials: fin,
                 priorQuarters,
+                loadedQuarters,
                 repdte: params.repdte,
                 historyEvents: historyByCert.get(cert),
               });
 
               if (proxyAssessment.overall.unrated_components.length > 0) partiallyRated.add(cert);
+              if (proxyAssessment.unchecked_signals.length > 0) unchecked.set(cert, proxyAssessment.unchecked_signals);
 
               // V2 signals are the primary screening path
               const v2Signals = proxyAssessment.risk_signals;
@@ -387,9 +334,7 @@ export function registerRiskSignalTools(server: McpServer): void {
 
               if (filteredSignals.length === 0) continue;
 
-              // Also compute legacy signals for backward-compat text rendering
               const metrics = computeCamelsMetrics(fin, priorQuarters);
-              const legacySignals = classifyRiskSignals(metrics, proxyAssessment.trend_insights);
 
               const components: ComponentScore[] = (["C", "A", "E", "L", "S"] as const).map((c) => scoreComponent(c, metrics));
               const comp = compositeScore(components);
@@ -407,7 +352,25 @@ export function registerRiskSignalTools(server: McpServer): void {
                 signals: filteredSignals,
                 critical_count: filteredSignals.filter((s) => s.severity === "critical").length,
                 warning_count: filteredSignals.filter((s) => s.severity === "warning").length,
-                legacy_signals: legacySignals,
+                legacy_signals: [
+                  ...v2Signals
+                    .filter((s) => s.category !== "data_quality") // not a category in this older field
+                    .map(({ severity, category, message }) => ({ severity, category, message })),
+                  ...components
+                    .filter((c) => c.rating !== null && c.rating >= 4)
+                    .map((c) => ({
+                      severity: "warning" as const,
+                      category: LEGACY_COMPONENTS[c.component].category,
+                      message: `${LEGACY_COMPONENTS[c.component].name} component rated ${formatRating(c.rating)}`,
+                    })),
+                  ...proxyAssessment.trend_insights
+                    .filter((t) => t.direction === "deteriorating" && t.magnitude !== "minimal")
+                    .map((t) => ({
+                      severity: t.magnitude === "significant" ? "warning" as const : "info" as const,
+                      category: TREND_CATEGORIES[t.metric] ?? "trend",
+                      message: `${t.label} deteriorating ${t.magnitude === "significant" ? "significantly" : "moderately"} over ${t.quarters_analyzed} quarters`,
+                    })),
+                ],
                 proxy_summary: {
                   overall: proxyAssessment.overall,
                   capital_classification: {
@@ -439,9 +402,14 @@ export function registerRiskSignalTools(server: McpServer): void {
             parts.push(`Report Date: ${params.repdte} | Min Severity: ${params.min_severity}`);
             parts.push("NOTE: Public off-site analytical proxy — not official supervisory ratings.");
             if (partiallyRated.size > 0) {
-              const certs = [...partiallyRated].slice(0, 25).join(", ");
-              const more = partiallyRated.size > 25 ? ` and ${partiallyRated.size - 25} more` : "";
-              parts.push(`NOTE: Some signals could not be checked for institutions that did not report enough data to rate every category (CERT ${certs}${more}). No flag does not mean no concern.`);
+              parts.push(`NOTE: Not enough data to rate every category for ${listCerts([...partiallyRated])}.`);
+            }
+            // With one institution there is room to say which checks are missing.
+            const singleUnchecked = allCurrentFinancials.length === 1 ? [...unchecked.values()].flat() : [];
+            if (unchecked.size > 0) {
+              parts.push(`NOTE: Some signals could not be checked for ${listCerts([...unchecked.keys()])}, because a figure they need is missing. No flag does not mean no concern.`);
+              parts.push(...singleUnchecked.map((note) => `  - ${note}`));
+              if (singleUnchecked.length === 0) parts.push("  fdic_analyze_bank_health names the missing figures for one institution.");
             }
             parts.push("");
 
@@ -479,6 +447,8 @@ export function registerRiskSignalTools(server: McpServer): void {
                 institutions_scanned: allCurrentFinancials.length,
                 institutions_flagged: results.length,
                 partially_rated_certs: [...partiallyRated],
+                unchecked_signal_certs: [...unchecked.keys()],
+                ...(singleUnchecked.length > 0 ? { unchecked_signals: singleUnchecked } : {}),
                 returned_count: returned.length,
                 institutions: returned,
               },

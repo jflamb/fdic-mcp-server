@@ -69,18 +69,19 @@ Extract: FAILDATE, RESTYPE, COST, QBFASSET, QBFDEP, BIDNAME, CHCLASS.
 ## Phase 2 — Data Collection
 
 ### Step 4: Financial timeline (Hard)
-`fdic_search_financials` — cert, fields: CERT,REPDTE,ASSET,DEP,NETINC,ROA,ROE,NETNIM,EQ,LNLSNET, sort_by: REPDTE DESC, limit: lookback+2. Zero records = **hard-stop**.
+`fdic_search_financials` — cert, filters: `REPDTE:[<lookback_start> TO <last_repdte>]`, fields: CERT,REPDTE,ASSET,DEP,NETINC,ROA,ROE,NETNIM,EQ,LNLSNET, sort_by: REPDTE DESC, limit: lookback+2. Zero records = **hard-stop**. Record the latest quarter returned as `last_filed`. It can be earlier than `last_repdte`, because a failing bank may miss its last filing.
 
-### Step 5: Risk signals (Hard)
-`fdic_detect_risk_signals` — certs: [cert], repdte: last_repdte, quarters: lookback, min_severity: warning. Zero signals = analytically significant finding.
+### Step 5: Risk signals (Soft)
+`fdic_detect_risk_signals` — certs: [cert], repdte: <quarter-end>, min_severity: warning. Each call judges one report date, so make one call per quarter-end from `lookback_start` to `last_repdte`, and record the date with each signal. `institutions_scanned: 0` means the scan found no data for that quarter: list it as not assessed. Say that nothing was filed only if the financial timeline has no filing for it either. If a call fails, retry it once and use the result if the retry succeeds. If the retry also fails, list the quarter as not assessed because the scan failed, and continue. Never stop the report because of this step. If the bank is in `unchecked_signal_certs`, some checks could not run: list that quarter as partly assessed, and name the missing checks from `unchecked_signals`. If no quarter was assessed, say that warning signals could not be checked, and why for each quarter. Zero signals = analytically significant finding only if every quarter with a filing was fully assessed. Otherwise, say that the checks that could run found nothing, list the quarters with missing checks, and draw no conclusion about the cause. Always report the signals that were found.
 
 ### Step 6: Health assessment (Soft)
-`fdic_analyze_bank_health` — cert, repdte, quarters. Failure → note and continue.
+`fdic_analyze_bank_health` — cert, repdte: `last_filed`, quarters. Failure → note and continue.
 
 ### Step 7: Structural history (Soft)
 `fdic_search_history` — cert, limit 20, sort PROCDATE DESC. Failure → note and continue.
 
 ### Step 8: Domain follow-up (Conditional)
+For `repdte`, use `last_filed`.
 - Funding stress OR deposits down >15% → `fdic_analyze_funding_profile`
 - Credit signals OR net loans up >20% with declining earnings → `fdic_analyze_credit_concentration`
 
@@ -92,13 +93,13 @@ Extract: FAILDATE, RESTYPE, COST, QBFASSET, QBFDEP, BIDNAME, CHCLASS.
 Fixed 8-section order. Core sections (1-5, 8) always present. Sections 6-7 only if data collected.
 
 1. **Institution Identification** — name, CERT, location, assets/deposits at failure
-2. **Failure Event Summary** — FAILDATE, RESTYPE, acquirer, DIF cost, date range
+2. **Failure Event Summary** — FAILDATE, RESTYPE, acquirer, DIF cost, last reported quarter (`last_filed`), date range
 3. **Pre-Failure Financial Timeline** — quarterly table + trend narrative, inflection point
-4. **Earliest Warning Signals** — signals by severity, proxy summary if available; absence = key finding
+4. **Earliest Warning Signals** — signals by severity, proxy summary if available; no signals with every filed quarter fully assessed = key finding; no signals with any filed quarter not or only partly assessed = no conclusion
 5. **Likely Failure Drivers** — every statement tagged [Observed], [Inferred], or [Unknown from public data]
 6. **Domain Analysis** (conditional) — funding and/or credit concentration
 7. **Regional Context** (if available)
-8. **Caveats and Limitations** — data source, temporal gap, proxy disclaimer, retrospective framing
+8. **Caveats and Limitations** — data source, temporal gap from `last_filed` to FAILDATE (note it explicitly if over 120 days), proxy disclaimer, retrospective framing
 
 ## Output Rules
 

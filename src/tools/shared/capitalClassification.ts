@@ -44,6 +44,29 @@ const CATEGORY_LABELS: Record<CapitalCategory, string> = {
   indeterminate: "Indeterminate",
 };
 
+const RATIO_LABELS: Record<keyof CapitalClassification["ratios_used"], string> = {
+  totalRiskBased: "total risk-based",
+  tier1RiskBased: "tier 1 risk-based",
+  cet1: "common equity tier 1",
+  leverage: "tier 1 leverage",
+};
+
+/** Reported ratios under their well-capitalized minimum, e.g. "tier 1 leverage 4.50% (minimum 5%)". */
+export function ratiosBelowWellCapitalized(
+  ratios: CapitalClassification["ratios_used"],
+  repdte: string,
+): string[] {
+  const hasCet1Measure = cet1MeasureExists(repdte);
+  const minimums = (hasCet1Measure ? PCA_THRESHOLDS : PCA_THRESHOLDS_PRE_2015).well_capitalized;
+  return (Object.keys(RATIO_LABELS) as Array<keyof typeof RATIO_LABELS>).flatMap((key) => {
+    const value = key === "cet1" && !hasCet1Measure ? null : ratios[key];
+    if (value === null || value >= minimums[key]) return [];
+    // Show full precision when rounding would make the ratio look high enough.
+    const shown = Number(value.toFixed(2)) < minimums[key] ? value.toFixed(2) : String(value);
+    return [`${RATIO_LABELS[key]} ${shown}% (minimum ${minimums[key]}%)`];
+  });
+}
+
 interface RatioInput {
   totalRiskBasedPct: number | null;
   tier1RiskBasedPct: number | null;

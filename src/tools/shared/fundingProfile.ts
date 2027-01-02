@@ -1,5 +1,6 @@
 import { brokeredDepositShare } from "./financialMetrics.js";
 import { asNumber } from "./queryUtils.js";
+import { BROKERED_DEPOSIT_WARNING_PCT } from "./riskSignalEngine.js";
 
 export const FUNDING_FIELDS =
   "CERT,REPDTE,ASSET,DEP,DEPDOM,DEPFOR,COREDEP,BRO,FREPP,EFREPP,EINTEXP,DEPDASTR,CHBALR,LNLSDEPR";
@@ -60,11 +61,11 @@ export function computeFundingMetrics(raw: Record<string, unknown>): FundingMetr
 export function scoreFundingRisks(m: FundingMetrics): FundingSignal[] {
   const signals: FundingSignal[] = [];
 
-  if (m.brokered_deposit_ratio !== null && m.brokered_deposit_ratio > 15) {
+  if (m.brokered_deposit_ratio !== null && m.brokered_deposit_ratio > BROKERED_DEPOSIT_WARNING_PCT) {
     signals.push({
       severity: "warning",
       category: "funding_risk",
-      message: `Brokered deposits at ${m.brokered_deposit_ratio.toFixed(2)}% of total deposits exceed 15% threshold, indicating potential funding volatility`,
+      message: `Brokered deposits at ${m.brokered_deposit_ratio.toFixed(2)}% of total deposits exceed ${BROKERED_DEPOSIT_WARNING_PCT}% threshold, indicating potential funding volatility`,
     });
   }
 

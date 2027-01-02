@@ -66,7 +66,7 @@ Some banks, such as U.S. branches of foreign banks, do not report enough data to
   - `fdic_analyze_bank_health`: `components[].rating`
   - both tools: `score` and `legacy_rating` in `proxy.component_assessment`
 - In `fdic_analyze_bank_health`, `components[].metrics[].rating` is `null` for each metric that was not reported. A component can be unrated even if some of its metrics are rated.
-- `fdic_detect_risk_signals` lists every partially rated bank it scanned in `partially_rated_certs`, including banks beyond `limit`.
+- `fdic_detect_risk_signals` lists every partially rated bank it scanned in `partially_rated_certs`, and every bank with checks that could not run in `unchecked_signal_certs`, including banks beyond `limit`.
 - The overall score is the weighted average of the components that were rated.
 - The overall band is never `strong`, whatever the score.
 - `fdic_compare_peer_health` lists partial ratings after complete ones when it ranks by `composite`. When it ranks by one component, only banks without that rating are left unranked.

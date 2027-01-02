@@ -71,7 +71,7 @@ A structured report with core sections that are always present and enrichment se
 | 1. Institution Identification | Yes | Name, CERT, location, charter class, regulator |
 | 2. Failure Event Summary | Yes | Failure date, resolution type, estimated DIF cost, acquiring institution |
 | 3. Pre-Failure Financial Timeline | Yes | Quarter-by-quarter Call Report data over the lookback window |
-| 4. Earliest Warning Signals | Yes | Risk signals from the last reported quarter, with first-appearance timing |
+| 4. Earliest Warning Signals | Yes | Risk signals from each quarter in the lookback window, with first-appearance timing |
 | 5. Likely Failure Drivers | Yes | Analytical narrative with every statement tagged as **[Observed]**, **[Inferred]**, or **[Unknown]** |
 | 6. Domain Analysis | When relevant | Funding profile or credit concentration, invoked only when deterioration implicates that domain |
 | 7. Regional Context | When available | State unemployment, rate environment, economic backdrop during the pre-failure period |
@@ -103,11 +103,11 @@ The workflow orchestrates these MCP tools:
 | `fdic_search_institutions` | Resolve institution identity and confirm CERT |
 | `fdic_get_institution_failure` | Retrieve failure record (date, resolution type, cost, acquirer) |
 | `fdic_search_financials` | Build quarter-by-quarter pre-failure financial timeline |
-| `fdic_detect_risk_signals` | Surface risk signals visible at the last reported quarter |
+| `fdic_detect_risk_signals` | Surface risk signals in each quarter of the lookback window |
 | `fdic_analyze_bank_health` | CAMELS-proxy assessment for the last reported quarter |
 | `fdic_search_history` | Structural events (mergers, charter changes) in the lookback window |
 | `fdic_analyze_funding_profile` | Funding composition when deterioration implicates funding stress |
 | `fdic_analyze_credit_concentration` | Credit concentration when deterioration implicates credit risk |
 | `fdic_regional_context` | Macro/regional economic backdrop during the pre-failure period |
 
-Hard-dependency tools (institution search, failure record, financials, risk signals) must succeed or the workflow stops. Soft-dependency tools (health assessment, structural history, regional context) degrade gracefully. Context tools (funding profile, credit concentration) are invoked only when the deterioration pattern implicates those domains.
+Hard-dependency tools (institution search, failure record, financials) must succeed or the workflow stops. The risk signal scan runs for each quarter. A failed quarter is retried once, and listed as not assessed if it fails again. A quarter with missing figures is listed as partly assessed, and a lack of warnings only counts as a finding if every quarter with a filing was fully assessed. Soft-dependency tools (health assessment, structural history, regional context) degrade gracefully. Context tools (funding profile, credit concentration) are invoked only when the deterioration pattern implicates those domains.

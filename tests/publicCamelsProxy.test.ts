@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { computeCamelsMetrics } from "../src/tools/shared/camelsScoring.js";
 import { assembleProxyAssessment } from "../src/tools/shared/publicCamelsProxy.js";
 
 describe("assembleProxyAssessment", () => {
@@ -202,6 +203,45 @@ describe("assembleProxyAssessment", () => {
     expect(erosion!.message.toLowerCase()).toContain("equity capital ratio");
   });
 
+  it("does not call a decline consecutive across a quarter with no value", () => {
+    const warnings = (september: Record<string, unknown>[], latest: number | null = 0.7) => assembleProxyAssessment({
+      rawFinancials: { REPDTE: "20241231", ROA: latest },
+      priorQuarters: [...september, { REPDTE: "20240630", ROA: 0.9 }, { REPDTE: "20240331", ROA: 1.0 }],
+      repdte: "20241231",
+    }).risk_signals.filter((s) => s.code === "earnings_pressure").map((s) => s.message);
+    expect(warnings([])).toEqual([]);
+    expect(warnings([{ REPDTE: "20240930", ROA: null }])).toEqual([]);
+    expect(warnings([{ REPDTE: "20240930", ROA: 0.8 }], null)).toEqual([]);
+    expect(warnings([{ REPDTE: "20240930", ROA: 0.8 }])).toEqual([
+      expect.stringContaining("3 consecutive quarters"),
+    ]);
+  });
+
+  it("returns the same streak as the warnings, while concern still counts across the gap", () => {
+    const result = assembleProxyAssessment({
+      rawFinancials: { REPDTE: "20241231", ROA: 0.7, NIMY: 2.7, EEFFR: 75 },
+      priorQuarters: [
+        { REPDTE: "20240630", ROA: 0.9, NIMY: 2.9, EEFFR: 65 },
+        { REPDTE: "20240331", ROA: 1.0, NIMY: 3.0, EEFFR: 60 },
+      ],
+      repdte: "20241231",
+    });
+    expect(result.trend_insights.map((t) => t.consecutive_worsening)).toEqual([0, 0, 0]);
+    expect(result.management_overlay.level).not.toBe("normal");
+    expect(result.management_overlay.reason_codes.join()).toContain("2+ times in a row, counting only quarters with data");
+  });
+
+  it("does not emit merger_distorted_trend when no trend could be computed", () => {
+    const codes = (prior: Record<string, unknown>) => assembleProxyAssessment({
+      rawFinancials: { REPDTE: "20241231", ROA: 1 },
+      priorQuarters: [{ REPDTE: "20240630", ...prior }],
+      repdte: "20241231",
+      historyEvents: [{ repdte: "20240930", event_type: "merger", description: "Merger" }],
+    }).risk_signals.map((s) => s.code);
+    expect(codes({})).not.toContain("merger_distorted_trend");
+    expect(codes({ ROA: 1.1 })).toContain("merger_distorted_trend");
+  });
+
   it("does not emit merger_distorted_trend for events outside the trend window", () => {
     const prior = [
       { ...healthyBank, REPDTE: "20240930" },
@@ -214,6 +254,58 @@ describe("assembleProxyAssessment", () => {
       historyEvents: [{ repdte: "20200315", event_type: "merger", description: "Old merger" }],
     });
     expect(result.risk_signals.some(s => s.code === "merger_distorted_trend")).toBe(false);
+  });
+
+  it("does not emit merger_distorted_trend for an event that falls between two separate trends", () => {
+    const result = assembleProxyAssessment({
+      rawFinancials: { REPDTE: "20241231", ROA: 1.0 },
+      priorQuarters: [{ REPDTE: "20240930", ROA: 1.1 }],
+      loadedQuarters: [
+        { REPDTE: "20240930", ROA: 1.1 },
+        { REPDTE: "20240331", NCLNLSR: 1.0 },
+        { REPDTE: "20231231", NCLNLSR: 1.1 },
+      ],
+      repdte: "20241231",
+      historyEvents: [{ repdte: "20240615", event_type: "merger", description: "Merger" }],
+    });
+    expect(result.risk_signals.map((s) => s.code)).not.toContain("merger_distorted_trend");
+  });
+
+  it("does not emit merger_distorted_trend for events after the last value in any trend", () => {
+    const codes = (eventDate: string) => assembleProxyAssessment({
+      rawFinancials: { REPDTE: "20241231" },
+      priorQuarters: [{ REPDTE: "20240630", ROA: 0.9 }, { REPDTE: "20240331", ROA: 1.0 }],
+      repdte: "20241231",
+      historyEvents: [{ repdte: eventDate, event_type: "merger", description: "Merger" }],
+    }).risk_signals.map((s) => s.code);
+    expect(codes("20240715")).not.toContain("merger_distorted_trend");
+    expect(codes("20240515")).toContain("merger_distorted_trend");
+  });
+
+  it("does not read a placeholder zero as last year's margin", () => {
+    // No income was reported a year ago, so FDIC's 0 for the margin is not a result.
+    const prior = ["20240930", "20240630", "20240331", "20231231"].map((REPDTE) => ({ ...healthyBank, REPDTE }));
+    const yearAgo = (extra: object) => [...prior.slice(0, 3), { ...prior[3], ...extra }];
+    const assess = (priorQuarters: Record<string, unknown>[]) =>
+      assembleProxyAssessment({ rawFinancials: healthyBank, priorQuarters, repdte: "20241231" }).component_assessment;
+    expect(assess(yearAgo({ NETINC: null, NIMY: 0 }))).toEqual(assess(yearAgo({ NETINC: null, NIMY: null })));
+    expect(computeCamelsMetrics(healthyBank, yearAgo({ NETINC: null, NIMY: 0 })).nim_4q_change).toBeNull();
+  });
+
+  it("ignores a merger in a quarter that no requested trend or warning uses", () => {
+    const codes = (metric: string) => {
+      const march = { REPDTE: "20260331", [metric]: 50 };
+      const june = { REPDTE: "20260630", ROA: 0.9 };
+      return assembleProxyAssessment({
+        rawFinancials: { REPDTE: "20260930", ROA: 0.8, [metric]: 51 },
+        priorQuarters: [june],
+        loadedQuarters: [june, march],
+        repdte: "20260930",
+        historyEvents: [{ repdte: "20260515", event_type: "merger", description: "Merger" }],
+      }).risk_signals.map((s) => s.code);
+    };
+    expect(codes("EEFFR")).not.toContain("merger_distorted_trend");
+    expect(codes("NCLNLSR")).toContain("merger_distorted_trend");
   });
 
   it("annotates history events in trend insights", () => {

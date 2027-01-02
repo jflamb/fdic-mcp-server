@@ -72,7 +72,7 @@ export function assessManagementOverlay(params: {
   if (severeWorseningTrends.length >= 3) {
     elevated = true;
     reason_codes.push(
-      `${severeWorseningTrends.length} trends with 3+ consecutive quarters of worsening`,
+      `${severeWorseningTrends.length} trends that worsened 3+ times in a row, counting only quarters with data`,
     );
   }
 
@@ -97,7 +97,7 @@ export function assessManagementOverlay(params: {
   if (consecutiveWorseningTrends.length >= 2) {
     watch = true;
     reason_codes.push(
-      `${consecutiveWorseningTrends.length} trends with 2+ consecutive quarters of worsening`,
+      `${consecutiveWorseningTrends.length} trends that worsened 2+ times in a row, counting only quarters with data`,
     );
   }
 

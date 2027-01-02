@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import type { CanonicalMetrics } from "./metricNormalization.js";
-import type { CapitalClassification } from "./capitalClassification.js";
+import { ratiosBelowWellCapitalized, type CapitalClassification } from "./capitalClassification.js";
 import { isStale } from "./camelsScoring.js";
 
 export interface RiskSignalV2 {
@@ -19,6 +19,203 @@ export interface RiskSignalV2 {
   message: string; // neutral, supervisory-safe phrasing
   metric_name?: string;
   metric_value?: number;
+}
+
+/** Brokered deposits above this share of total deposits draw a warning. */
+export const BROKERED_DEPOSIT_WARNING_PCT = 15;
+
+/** Prior quarters that warnings look back over, whatever history a tool shows. */
+export const WARNING_LOOKBACK_QUARTERS = 4;
+
+/** The small margin is for floating-point error: 3.9 - 4.2 is -0.3000000000000003, not past a limit of 0.3. */
+function fellMoreThan(change: number | null, limit: number): change is number {
+  return change !== null && -change > limit + 1e-9;
+}
+
+/** The current figures that the rules below check, each with a value bad enough for any rule. */
+const CHECKED_METRICS = {
+  tier1LeveragePct: { label: "Tier 1 leverage", worst: -1000 },
+  cet1RatioPct: { label: "CET1 ratio", worst: -1000 },
+  tier1RiskBasedPct: { label: "Tier 1 risk-based capital", worst: -1000 },
+  totalRiskBasedPct: { label: "total risk-based capital", worst: -1000 },
+  equityCapitalRatioPct: { label: "equity to assets", worst: -1000 },
+  roaPct: { label: "return on assets", worst: -1000 },
+  netInterestMarginPct: { label: "net interest margin", worst: -1000 },
+  noncurrentLoansPct: { label: "noncurrent loans", worst: 1000 },
+  netChargeOffsPct: { label: "net charge-offs", worst: 1000 },
+  reserveCoveragePct: { label: "reserve coverage", worst: -1000 },
+  loanToDepositPct: { label: "loan-to-deposit", worst: 1000 },
+  brokeredDepositsSharePct: { label: "brokered deposits", worst: 1000 },
+  borrowedFundsToAssetsPct: { label: "borrowed funds", worst: 1000 },
+  longTermAssetsPct: { label: "long-term assets", worst: 1000 },
+  volatileLiabilitiesToAssetsPct: { label: "volatile liabilities", worst: 1000 },
+};
+type CheckedMetric = keyof typeof CHECKED_METRICS;
+
+/**
+ * The trends that the rules below check, with the prior quarters each one needs:
+ * 4 is the year-ago quarter, and 1 and 2 are the last two quarters.
+ */
+const TREND_CHECKS: { trend: string; metric: CheckedMetric; priorQuarters: number[] }[] = [
+  { trend: "tier1_leverage", metric: "tier1LeveragePct", priorQuarters: [4] },
+  { trend: "equity_ratio", metric: "equityCapitalRatioPct", priorQuarters: [4] },
+  { trend: "noncurrent_loans", metric: "noncurrentLoansPct", priorQuarters: [1, 2] },
+  { trend: "roa", metric: "roaPct", priorQuarters: [1, 2] },
+  { trend: "nim", metric: "netInterestMarginPct", priorQuarters: [4] },
+];
+
+/** Whether any warning looks at this trend. */
+export function isWarningTrend(trend: string): boolean {
+  return TREND_CHECKS.some((check) => check.trend === trend);
+}
+
+export const NO_HISTORY_NOTE = "Trends were not checked, because this tool does not load earlier quarters.";
+
+/** A missing figure. `quarter` counts back from the report date, which is 0. */
+interface Gap {
+  metric: CheckedMetric;
+  quarter: number;
+  /**
+   * The value to assume, if not the worst possible one. "best" draws no warning at all.
+   * "worsening" is only just worse than earlier quarters, so that its level draws none if possible.
+   */
+  assume?: "best" | "worsening";
+}
+
+/**
+ * Notes on the warnings that could not be checked, because a figure they need is missing.
+ * To decide whether a figure matters, this runs the rules with the worst possible value in
+ * its place. It is noted only if that adds a warning, alone or with other missing figures,
+ * or if the best possible value would remove one.
+ *
+ * `quarters` lists quarter-ends from the report date back, or is null if the tool did not
+ * load earlier quarters. `trendFigure` looks up a trend's figure for a quarter, and
+ * `warningCodes` runs the rules.
+ */
+export function uncheckedSignalNotes(params: {
+  metrics: CanonicalMetrics;
+  missingMetrics: Set<string>;
+  /** Reserve coverage was reported as 0, which only counts if there are noncurrent loans. */
+  zeroCoverage?: boolean;
+  quarters: string[] | null;
+  trendFigure: (trend: string, date: string) => number | null;
+  warningCodes: (metrics: CanonicalMetrics, trends: TrendInput[]) => string[];
+}): string[] {
+  const { metrics, missingMetrics, quarters, trendFigure, warningCodes } = params;
+  const checks = quarters
+    ? TREND_CHECKS.map((check) => ({
+        ...check,
+        figures: [0, ...check.priorQuarters].map((quarter) => ({
+          quarter,
+          value: trendFigure(check.trend, quarters[quarter]),
+        })),
+      }))
+    : [];
+
+  const codesWith = (filled: Gap[]): Set<string> => {
+    const filledMetrics = { ...metrics };
+    for (const { metric, quarter, assume } of filled) {
+      const { worst } = CHECKED_METRICS[metric];
+      if (quarter !== 0) continue;
+      filledMetrics[metric] = assume ? -worst : worst;
+      if (assume === "worsening" && worst < 0) {
+        const earlier = checks.find((check) => check.metric === metric)?.figures ?? [];
+        filledMetrics[metric] = Math.min(-worst, ...earlier.flatMap(({ value }) => (value === null ? [] : [value > 0 ? value / 2 : value - 1])));
+      }
+    }
+    // CET1 is part of Tier 1, which is part of total capital, so a missing ratio is at least the one before it.
+    const nested = ["cet1RatioPct", "tier1RiskBasedPct", "totalRiskBasedPct"] as const;
+    nested.forEach((metric, i) => {
+      const value = filledMetrics[metric];
+      if (metrics[metric] !== null || value === null) return;
+      filledMetrics[metric] = Math.max(value, ...nested.slice(0, i).map((smaller) => metrics[smaller] ?? value));
+    });
+    const trends = checks.map(({ trend, metric, figures }): TrendInput => {
+      const isFilled = (quarter: number) => filled.some((g) => g.metric === metric && g.quarter === quarter);
+      const known = figures.flatMap(({ value }) => (value === null ? [] : [value]));
+      const complete = figures.every(({ quarter, value }) => value !== null || isFilled(quarter)) &&
+        !filled.some((g) => g.metric === metric && g.assume === "best");
+      const assumed = complete && known.length < figures.length;
+      const isStreak = figures.length > 2;
+      // Every known figure must be worse than the one before it for a streak to be possible.
+      const lowIsWorse = CHECKED_METRICS[metric].worst < 0;
+      // Noncurrent loans are 0% to 100% of loans, so they cannot have risen to 0% or from 100%.
+      const impossible = !lowIsWorse && (
+        figures.slice(0, -1).some(({ value }) => value === 0) ||
+        figures.slice(1).some(({ value }) => value !== null && value >= 100));
+      const worsens = !impossible &&
+        known.every((v, i) => i === 0 || (lowIsWorse ? known[i - 1] < v : known[i - 1] > v));
+      return {
+        metric: trend,
+        direction: "stable",
+        magnitude: "minimal",
+        consecutive_worsening: isStreak && complete && worsens ? 2 : 0,
+        yoy_change: isStreak || !complete ? null : assumed ? -1000 : known[0] - known[1],
+      };
+    });
+    return new Set(warningCodes(filledMetrics, trends));
+  };
+
+  // Every missing figure, grouped by metric.
+  const missing = (Object.keys(CHECKED_METRICS) as CheckedMetric[])
+    .map((metric): Gap[] => {
+      const figures = checks.find((check) => check.metric === metric)?.figures ?? [];
+      return [
+        ...(missingMetrics.has(metric) ? [{ metric, quarter: 0 }] : []),
+        ...figures.filter(({ quarter, value }) => quarter > 0 && value === null).map(({ quarter }) => ({ metric, quarter })),
+      ];
+    })
+    .filter((figures) => figures.length > 0);
+  const reported = codesWith([]);
+  // One warning can need several quarters of a metric, and depend on another metric.
+  const couldAdd = (gap: Gap) => {
+    const own = missing.flat().filter((g) => g.metric === gap.metric && g.quarter !== gap.quarter);
+    const others = missing.filter(([first]) => first.metric !== gap.metric);
+    const assume = (figures: Gap[], value: Gap["assume"]) => figures.map((g) => ({ ...g, assume: value }));
+    return [[], ...others, ...others.map((other) => assume(other, "best"))]
+      .flatMap((other) => [other, [...own, ...other], [...assume(own, "worsening"), ...other]])
+      .some((filled) => {
+        const without = codesWith(filled);
+        return [...codesWith([...filled, gap])].some((code) => !without.has(code) && !reported.has(code));
+      });
+  };
+  // A high enough leverage ratio can stand in for a bank's other capital ratios.
+  const couldClear = (gap: Gap) => {
+    const best = codesWith([{ ...gap, assume: "best" }]);
+    return [...reported].some((code) => !best.has(code));
+  };
+  const matters = missing.flat().filter((gap) => couldAdd(gap) || couldClear(gap));
+  // Whether reserve coverage applies depends on noncurrent loans.
+  const needsLoans = matters.some(({ metric }) => metric === "reserveCoveragePct");
+  const noted = missing.flat().filter((gap) =>
+    gap.metric === "reserveCoveragePct"
+      ? matters.includes(gap) && !(params.zeroCoverage && missingMetrics.has("noncurrentLoansPct"))
+      : matters.includes(gap) || (needsLoans && gap.metric === "noncurrentLoansPct" && gap.quarter === 0));
+
+  const notes: string[] = [];
+  const current = noted.filter(({ quarter }) => quarter === 0).map(({ metric }) => CHECKED_METRICS[metric].label);
+  if (current.length > 0) {
+    notes.push(`Not checked for risk signals, because a figure is missing: ${current.join(", ")}.`);
+  }
+  if (!quarters) return [...notes, NO_HISTORY_NOTE];
+  const trends = TREND_CHECKS.flatMap(({ metric }) => {
+    const dates = noted.filter((g) => g.metric === metric && g.quarter > 0).map((g) => quarters[g.quarter]);
+    return dates.length > 0 ? [`${CHECKED_METRICS[metric].label} (${dates.join(", ")})`] : [];
+  });
+  if (trends.length > 0) {
+    notes.push(`Trends not checked, because an earlier figure is missing: ${trends.join("; ")}.`);
+  }
+  return notes;
+}
+
+/** A streak is only measured over the look-back period, so at the limit it may be longer. */
+function streakText(quarters: number): string {
+  return `${quarters}${quarters >= WARNING_LOOKBACK_QUARTERS ? " or more" : ""} consecutive quarters`;
+}
+
+/** The signals that report a problem, leaving out notes about the data itself. */
+export function warningSignals(signals: RiskSignalV2[]): RiskSignalV2[] {
+  return signals.filter((s) => s.severity !== "info");
 }
 
 interface TrendInput {
@@ -65,6 +262,18 @@ export function classifyRiskSignalsV2(params: {
     });
   }
 
+  // capital_below_well_capitalized: warning when a reported ratio is under the
+  // well-capitalized minimum and the bank is adequately capitalized or cannot be classified
+  const belowMinimum = ratiosBelowWellCapitalized(capitalClassification.ratios_used, repdte);
+  if (belowMinimum.length > 0 && ["adequately_capitalized", "indeterminate"].includes(capitalClassification.category)) {
+    signals.push({
+      code: "capital_below_well_capitalized",
+      severity: "warning",
+      category: "capital",
+      message: `Reported capital is below the well-capitalized level: ${belowMinimum.join(", ")}.`,
+    });
+  }
+
   // capital_buffer_erosion: warning when capital above PCA minimums but
   // tier1LeveragePct fell by >1pp over 4Q OR equityCapitalRatioPct fell by >1.5pp
   if (!undercapitalizedCategories.includes(capitalClassification.category)) {
@@ -75,13 +284,9 @@ export function classifyRiskSignalsV2(params: {
     );
 
     const leverageEroded =
-      leverageTrend &&
-      leverageTrend.yoy_change !== null &&
-      leverageTrend.yoy_change < -1.0;
+      leverageTrend && fellMoreThan(leverageTrend.yoy_change, 1);
     const equityEroded =
-      equityTrend &&
-      equityTrend.yoy_change !== null &&
-      equityTrend.yoy_change < -1.5;
+      equityTrend && fellMoreThan(equityTrend.yoy_change, 1.5);
 
     if (leverageEroded || equityEroded) {
       const detail = leverageEroded
@@ -145,7 +350,7 @@ export function classifyRiskSignalsV2(params: {
       code: "credit_deterioration_trending",
       severity: "warning",
       category: "asset_quality",
-      message: `Reported noncurrent loan levels have worsened for ${nclTrend.consecutive_worsening} consecutive quarters.`,
+      message: `Reported noncurrent loan levels have worsened for ${streakText(nclTrend.consecutive_worsening)}.`,
       metric_name: "noncurrentLoansPct",
       metric_value: metrics.noncurrentLoansPct ?? undefined,
     });
@@ -195,7 +400,7 @@ export function classifyRiskSignalsV2(params: {
       code: "earnings_pressure",
       severity: "warning",
       category: "earnings",
-      message: `Reported return on assets has declined for ${roaTrend.consecutive_worsening} consecutive quarters, suggesting emerging earnings pressure.`,
+      message: `Reported return on assets has declined for ${streakText(roaTrend.consecutive_worsening)}, suggesting emerging earnings pressure.`,
       metric_name: "roaPct",
       metric_value: metrics.roaPct ?? undefined,
     });
@@ -242,7 +447,7 @@ export function classifyRiskSignalsV2(params: {
   const nimTrend = trends.find(
     (t) => t.metric === "nim" || t.metric === "netInterestMarginPct",
   );
-  if (nimTrend && nimTrend.yoy_change !== null && nimTrend.yoy_change < -0.3) {
+  if (nimTrend && fellMoreThan(nimTrend.yoy_change, 0.3)) {
     signals.push({
       code: "margin_compression",
       severity: "warning",
@@ -257,10 +462,10 @@ export function classifyRiskSignalsV2(params: {
   // Liquidity signals
   // -------------------------------------------------------------------------
 
-  // funding_stress: warning when brokeredDepositsSharePct > 15%
+  // funding_stress: warning when brokeredDepositsSharePct is above the threshold
   if (
     metrics.brokeredDepositsSharePct !== null &&
-    metrics.brokeredDepositsSharePct > 15
+    metrics.brokeredDepositsSharePct > BROKERED_DEPOSIT_WARNING_PCT
   ) {
     signals.push({
       code: "funding_stress",

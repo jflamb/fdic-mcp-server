@@ -15,8 +15,16 @@ import { extractCapitalRatios } from "./capitalRatios.js";
 import { withoutPlaceholderRatios } from "./financialMetrics.js";
 import { classifyCapital, type CapitalClassification } from "./capitalClassification.js";
 import { analyzeTrendEnhanced, type EnhancedTrendResult } from "./trendEngine.js";
+import { getPriorQuarterDates } from "./queryUtils.js";
 import { assessManagementOverlay, type ManagementOverlay } from "./managementOverlay.js";
-import { classifyRiskSignalsV2, type RiskSignalV2 } from "./riskSignalEngine.js";
+import {
+  classifyRiskSignalsV2,
+  isWarningTrend,
+  uncheckedSignalNotes,
+  warningSignals,
+  WARNING_LOOKBACK_QUARTERS,
+  type RiskSignalV2,
+} from "./riskSignalEngine.js";
 import {
   partialAverage,
   scoreComponent,
@@ -64,6 +72,7 @@ export interface ProxyAssessment {
   key_metrics: CanonicalMetrics;
   risk_signals: RiskSignalV2[];
   trend_insights: EnhancedTrendResult[];
+  unchecked_signals: string[]; // notes on warnings that a missing figure left unchecked
 
   data_quality: {
     report_date: string;
@@ -214,13 +223,28 @@ function buildCapitalAssessment(
 // Main assembly function
 // ---------------------------------------------------------------------------
 
+/**
+ * The worsening streak up to the report date, in truly consecutive quarters.
+ * The trend engine counts across quarters with no value, so this ends the streak there.
+ */
+function consecutiveStreak(trend: EnhancedTrendResult, repdte: string): number {
+  const reported = new Set(trend.values.map((v) => v.repdte));
+  const gap = [repdte, ...getPriorQuarterDates(repdte, reported.size)]
+    .findIndex((date) => !reported.has(date));
+  return Math.min(trend.consecutive_worsening, Math.max(0, gap - 1));
+}
+
 export function assembleProxyAssessment(params: {
   rawFinancials: Record<string, unknown>;
+  /** The quarters asked for. Scores and displayed trends use only these. */
   priorQuarters?: Record<string, unknown>[];
+  /** Every quarter loaded, when that is more than was asked for. Warnings use these. */
+  loadedQuarters?: Record<string, unknown>[];
   repdte: string;
   historyEvents?: Array<{ repdte: string; event_type: string; description: string }>;
 }): ProxyAssessment {
-  const { rawFinancials, priorQuarters, repdte, historyEvents } = params;
+  const { rawFinancials, priorQuarters = [], repdte, historyEvents } = params;
+  const loadedQuarters = params.loadedQuarters ?? priorQuarters;
 
   // 1. Extract canonical metrics
   const extractionResult: MetricExtractionResult = extractCanonicalMetrics({
@@ -231,22 +255,24 @@ export function assembleProxyAssessment(params: {
 
   // 2. NIM 4Q change for legacy bridge
   const nimNow = canonicalMetrics.netInterestMarginPct;
-  const nim4qAgo = priorQuarters && priorQuarters.length >= 4
-    ? safe(priorQuarters[3]?.NIMY)
+  const nim4qAgo = priorQuarters.length >= 4
+    ? trendValue(priorQuarters[3], "NIMY")
     : null;
   const nim4qChange = nimNow !== null && nim4qAgo !== null ? nimNow - nim4qAgo : null;
 
   // 3. Classify capital using PCA thresholds
   // Note: tangible equity to assets is not available from BankFind public data,
   // so critically_undercapitalized cannot be determined from this path.
-  const capitalClassification = classifyCapital({
-    totalRiskBasedPct: canonicalMetrics.totalRiskBasedPct,
-    tier1RiskBasedPct: canonicalMetrics.tier1RiskBasedPct,
-    cet1RatioPct: canonicalMetrics.cet1RatioPct,
-    tier1LeveragePct: canonicalMetrics.tier1LeveragePct,
-    usesCblr: extractCapitalRatios(rawFinancials).usesCblr,
+  const { usesCblr } = extractCapitalRatios(rawFinancials);
+  const classify = (metrics: CanonicalMetrics) => classifyCapital({
+    totalRiskBasedPct: metrics.totalRiskBasedPct,
+    tier1RiskBasedPct: metrics.tier1RiskBasedPct,
+    cet1RatioPct: metrics.cet1RatioPct,
+    tier1LeveragePct: metrics.tier1LeveragePct,
+    usesCblr,
     repdte,
   });
+  const capitalClassification = classify(canonicalMetrics);
   if (!capitalClassification.dataGaps.some((g) => g.includes("tangibleEquity"))) {
     capitalClassification.dataGaps.push(
       "tangibleEquityToAssets: not available from public data — critically_undercapitalized classification is not possible",
@@ -267,48 +293,53 @@ export function assembleProxyAssessment(params: {
   const liquidityScore = scoreComponent("L", legacyMetrics);
   const sensitivityScore = scoreComponent("S", legacyMetrics);
 
-  // 6. Compute trends using enhanced engine
-  const trendInsights: EnhancedTrendResult[] = [];
-  if (priorQuarters && priorQuarters.length > 0) {
-    for (const trendDef of PROXY_TREND_METRICS) {
-      // Build timeseries: prior quarters (oldest first) + current
-      const timeseries: { repdte: string; value: number | null }[] = [];
+  // 6. Compute trends using enhanced engine, oldest quarter first
+  const computeTrends = (priors: Record<string, unknown>[]): EnhancedTrendResult[] =>
+    priors.length === 0
+      ? []
+      : PROXY_TREND_METRICS.map((trendDef) =>
+          analyzeTrendEnhanced(
+            trendDef.key,
+            [
+              ...priors.map((q) => ({
+                repdte: String(q.REPDTE ?? ""),
+                value: trendValue(q, trendDef.fdicField),
+              })).reverse(),
+              { repdte, value: trendValue(rawFinancials, trendDef.fdicField) },
+            ],
+            trendDef.higherIsBetter,
+            { historyEvents },
+          ),
+        ).filter((t) => t.quarters_analyzed > 0);
+  const trendInsights = computeTrends(priorQuarters);
 
-      // Add prior quarters in reverse order (oldest first)
-      for (let i = priorQuarters.length - 1; i >= 0; i--) {
-        const q = priorQuarters[i];
-        const qRepdte = (q.REPDTE as string) ?? "";
-        timeseries.push({ repdte: qRepdte, value: trendValue(q, trendDef.fdicField) });
-      }
-
-      // Add current quarter
-      timeseries.push({ repdte, value: trendValue(rawFinancials, trendDef.fdicField) });
-
-      const result = analyzeTrendEnhanced(trendDef.key, timeseries, trendDef.higherIsBetter, {
-        historyEvents,
-      });
-      if (result.quarters_analyzed > 0) trendInsights.push(result);
-    }
-  }
-
-  // 7. Compute the actual trend window from prior quarter dates
-  let trendWindow: { earliest: string; latest: string } | undefined;
-  if (priorQuarters && priorQuarters.length > 0) {
-    const allRepdtes = [
-      ...priorQuarters.map((q) => String(q.REPDTE ?? "")),
-      repdte,
-    ].filter(Boolean).sort();
-    if (allRepdtes.length >= 2) {
-      trendWindow = { earliest: allRepdtes[0], latest: allRepdtes[allRepdtes.length - 1] };
-    }
-  }
+  // 7. Warnings look back one year, however much history a tool loads, so that
+  // every tool gives the same warnings for a bank.
+  const lastFourQuarters = getPriorQuarterDates(repdte, WARNING_LOOKBACK_QUARTERS);
+  const signalQuarters = loadedQuarters.filter((q) =>
+    lastFourQuarters.includes(String(q.REPDTE ?? "")),
+  );
+  const signalTrends = computeTrends(signalQuarters);
+  // The note about mergers covers every quarter used for a trend or a warning.
+  // An event only matters if it falls within the dates of a single trend.
+  const comparedTrends = [...trendInsights, ...signalTrends.filter((t) => isWarningTrend(t.metric))]
+    .filter((t) => t.quarters_analyzed > 1);
+  const eventsInTrends = historyEvents?.filter((event) =>
+    comparedTrends.some(({ values }) =>
+      event.repdte >= values[0].repdte && event.repdte <= values[values.length - 1].repdte,
+    ),
+  );
+  const trendDates = comparedTrends.flatMap((t) => t.values.map((v) => v.repdte)).sort();
+  const trendWindow = trendDates.length > 0
+    ? { earliest: trendDates[0], latest: trendDates[trendDates.length - 1] }
+    : undefined;
 
   // 8. Classify risk signals
-  const trendInputs = trendInsights.map((t) => ({
+  const trendInputs = signalTrends.map((t) => ({
     metric: t.metric,
     direction: t.direction,
     magnitude: t.magnitude,
-    consecutive_worsening: t.consecutive_worsening,
+    consecutive_worsening: consecutiveStreak(t, repdte),
     yoy_change: t.yoy_change,
   }));
 
@@ -317,8 +348,27 @@ export function assembleProxyAssessment(params: {
     capitalClassification,
     trends: trendInputs,
     repdte,
-    historyEvents,
+    historyEvents: eventsInTrends,
     trendWindow,
+  });
+
+  const historyLoaded = params.loadedQuarters !== undefined || params.priorQuarters !== undefined;
+  const uncheckedSignals = uncheckedSignalNotes({
+    metrics: canonicalMetrics,
+    missingMetrics: new Set(extractionResult.dataGaps.map((gap) => gap.metric)),
+    zeroCoverage: withoutPlaceholderRatios(rawFinancials).LNRESNCR === 0,
+    quarters: historyLoaded ? [repdte, ...lastFourQuarters] : null,
+    trendFigure: (metric, date) => {
+      const record = date === repdte
+        ? rawFinancials
+        : signalQuarters.find((q) => String(q.REPDTE) === date);
+      const field = PROXY_TREND_METRICS.find((trend) => trend.key === metric)?.fdicField;
+      return record && field ? trendValue(record, field) : null;
+    },
+    warningCodes: (metrics, trends) =>
+      warningSignals(
+        classifyRiskSignalsV2({ metrics, capitalClassification: classify(metrics), trends, repdte }),
+      ).map((signal) => signal.code),
   });
 
   // 9. Assess management overlay
@@ -333,6 +383,7 @@ export function assembleProxyAssessment(params: {
 
   const managementOverlay = assessManagementOverlay({
     component_ratings: componentRatings,
+    // Counted across missing quarters, so that not filing never lowers concern.
     trends: trendInsights.map((t) => ({
       direction: t.direction,
       magnitude: t.magnitude,
@@ -400,7 +451,11 @@ export function assembleProxyAssessment(params: {
     capital_classification: capitalClassification,
     key_metrics: canonicalMetrics,
     risk_signals: riskSignals,
-    trend_insights: trendInsights,
+    trend_insights: trendInsights.map((t) => ({
+      ...t,
+      consecutive_worsening: consecutiveStreak(t, repdte),
+    })),
+    unchecked_signals: uncheckedSignals,
 
     data_quality: dataQuality,
     provenance: extractionResult.provenance,

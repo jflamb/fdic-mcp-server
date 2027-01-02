@@ -22,6 +22,7 @@ import { withRequestAbortScope } from "./shared/abortSignal.js";
 import { extractCanonicalMetrics, CANONICAL_FIELDS } from "./shared/metricNormalization.js";
 import { computeMedian, computePeerStats, computeWeightedAggregate, type PeerStats } from "./shared/peerEngine.js";
 import { assembleProxyAssessment, partialNote, type OverallBand, type ProxyAssessment } from "./shared/publicCamelsProxy.js";
+import { NO_HISTORY_NOTE } from "./shared/riskSignalEngine.js";
 import { fetchHistoryEvents } from "./shared/historyFetch.js";
 import {
   computeCamelsMetrics,
@@ -721,6 +722,7 @@ export function registerPeerHealthTools(server: McpServer): void {
             }
             parts.push(`Report Date: ${params.repdte}`);
             parts.push("NOTE: Public off-site analytical proxy — not official supervisory ratings.");
+            parts.push(`NOTE: ${NO_HISTORY_NOTE}`);
             parts.push("");
 
             if (broadeningSteps.length > 0) {

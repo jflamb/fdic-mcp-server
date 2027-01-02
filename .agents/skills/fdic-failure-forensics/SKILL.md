@@ -50,7 +50,7 @@ Do **not** activate for:
 | `fdic_search_institutions` | **Hard** | Resolve institution identity and confirm CERT | **Hard-stop.** Cannot identify the institution. |
 | `fdic_get_institution_failure` | **Hard** | Retrieve failure record (date, resolution type, cost, acquirer) | **Hard-stop.** Cannot confirm this is a failed institution. |
 | `fdic_search_financials` | **Hard** | Build the quarter-by-quarter pre-failure financial timeline | **Hard-stop.** Cannot reconstruct the deterioration path. |
-| `fdic_detect_risk_signals` | **Hard** | Surface risk signals visible in the last reported quarter | **Hard-stop.** Cannot identify public-data warning signals. |
+| `fdic_detect_risk_signals` | **Soft** | Surface risk signals in each quarter of the lookback window | Retry a failed quarter once. List quarters that still fail as not assessed; continue. |
 | `fdic_analyze_bank_health` | **Soft** | CAMELS-proxy assessment for the last reported quarter | Note "Detailed health assessment unavailable"; continue with raw financial and risk-signal evidence. |
 | `fdic_search_history` | **Soft** | Structural events (mergers, charter changes) in the lookback window | Omit structural context; note the omission. |
 | `fdic_analyze_funding_profile` | **Context** | Funding composition when deterioration implicates funding stress | Note "Funding follow-up unavailable"; preserve narrative. |
@@ -130,11 +130,14 @@ Do NOT proceed to Phase 2 without:
 
 Call `fdic_search_financials` with:
 - `cert: <cert>`
+- `filters: "REPDTE:[<lookback_start> TO <last_repdte>]"`
 - `fields: "CERT,REPDTE,ASSET,DEP,NETINC,ROA,ROE,NETNIM,EQ,LNLSNET"`
 - `sort_by: "REPDTE"`, `sort_order: "DESC"`
 - `limit: <lookback_quarters + 2>` (buffer for edge cases)
 
 Filter results to quarters between `lookback_start` and `last_repdte` inclusive. Record the quarter-by-quarter time series.
+
+Record the latest quarter in the results as `last_filed`. It can be earlier than `last_repdte`, because a failing bank may miss its last filing.
 
 If zero financial records are returned, **hard-stop:**
 
@@ -144,21 +147,28 @@ If zero financial records are returned, **hard-stop:**
 
 Call `fdic_detect_risk_signals` with:
 - `certs: [<cert>]`
-- `repdte: <last_repdte>`
-- `quarters: <lookback_quarters>`
+- `repdte: <quarter-end>`
 - `min_severity: "warning"`
 
-Record all flagged signals (code, severity, category, message).
+Each call judges one report date. Make one call per quarter-end from `lookback_start` to `last_repdte` to find the earliest warnings.
 
-If the tool returns zero flagged signals, record this as a finding — it means the public-data proxy did not detect warning-level signals at the last reported quarter. This is analytically significant (the failure may have been driven by factors not visible in quarterly Call Report data).
+Record all flagged signals (report date, code, severity, category, message).
 
-If the tool errors, **hard-stop.**
+If a call returns `institutions_scanned: 0`, it found no data for that quarter: list it as not assessed. If the financial timeline has a filing for that quarter, say that the scan found no data, not that nothing was filed. If a call fails, retry it once and use the result if the retry succeeds. If the retry also fails, list the quarter as not assessed because the scan failed. Continue with the other quarters either way.
+
+If the bank is in `unchecked_signal_certs`, some checks could not run because a figure was missing. List that quarter as partly assessed, and name the missing checks from `unchecked_signals`.
+
+If no quarter was assessed, record that warning signals could not be checked. Do not treat this as a finding.
+
+If no quarter has a flagged signal, and every quarter in the lookback window with a filing was fully assessed, record this as a finding: the public-data proxy did not detect warning-level signals in the lookback window. This is analytically significant (the failure may have been driven by factors not visible in quarterly Call Report data).
+
+If no quarter has a flagged signal, but any quarter with a filing was not assessed or only partly assessed, record that the checks that could run found nothing. Do not treat this as a finding: the missing checks could have shown a warning.
 
 ### Step 6: Detailed health assessment (soft)
 
 Call `fdic_analyze_bank_health` with:
 - `cert: <cert>`
-- `repdte: <last_repdte>`
+- `repdte: <last_filed>`
 - `quarters: <lookback_quarters>`
 
 If the call succeeds, record:
@@ -182,10 +192,10 @@ If the call fails, note: "Structural event history unavailable." Omit this conte
 
 ### Step 8: Domain-specific follow-up (conditional, context-tier)
 
-Invoke domain tools **only when the risk signals or financial timeline implicate that domain:**
+Invoke domain tools **only when the risk signals or financial timeline implicate that domain.** Use `last_filed` as `repdte`:
 
-- **Funding stress signals present** OR deposits declined > 15% in the lookback window → call `fdic_analyze_funding_profile` with `cert`, `repdte: <last_repdte>`
-- **Credit signals present** (e.g., `credit_deterioration`, `credit_deterioration_trending`, or `reserve_coverage_low` from `fdic_detect_risk_signals`) OR net loans (`LNLSNET`) grew > 20% while earnings declined in the lookback window → call `fdic_analyze_credit_concentration` with `cert`, `repdte: <last_repdte>`
+- **Funding stress signals present** OR deposits declined > 15% in the lookback window → call `fdic_analyze_funding_profile` with `cert`, `repdte: <last_filed>`
+- **Credit signals present** (e.g., `credit_deterioration`, `credit_deterioration_trending`, or `reserve_coverage_low` from `fdic_detect_risk_signals`) OR net loans (`LNLSNET`) grew > 20% while earnings declined in the lookback window → call `fdic_analyze_credit_concentration` with `cert`, `repdte: <last_filed>`
 
 If neither domain is implicated, skip these calls.
 
@@ -253,7 +263,7 @@ Present in this fixed format:
 | Acquirer | [BIDNAME or "None — depositor payoff"] |
 | Estimated DIF Cost | $[COST]K |
 | Assets at Failure | $[QBFASSET]K |
-| Last Reported Quarter | [last_repdte in YYYY-MM-DD format] |
+| Last Reported Quarter | [last_filed in YYYY-MM-DD format] |
 | Lookback Window | [lookback_start] to [last_repdte] ([N] quarters) |
 
 **Resolution type narrative:** Briefly explain the resolution mechanism (purchase and assumption vs. payoff) and identify the acquirer if applicable.
@@ -289,16 +299,16 @@ Identify the **inflection point** — the quarter where deterioration became vis
 
 ```
 ## 4. Earliest Warning Signals
-*Risk signals detected at [last_repdte]*
+*Risk signals detected from [lookback_start] to [last_repdte]*
 ```
 
 **If signals were detected:**
 
-List each signal with its severity, category, and message. Group by severity (critical first, then warning, then info).
+List each signal once, at the first report date it appeared, with its severity, category, and message. Group by severity (critical first, then warning, then info).
 
-| Signal | Severity | Category | Description |
-|---|---|---|---|
-| [code] | [severity] | [category] | [message] |
+| First seen | Signal | Severity | Category | Description |
+|---|---|---|---|---|
+| [report date] | [code] | [severity] | [category] | [message] |
 
 **If the health assessment is available**, add the proxy summary:
 
@@ -306,11 +316,19 @@ List each signal with its severity, category, and message. Group by severity (cr
 - Weakest components: [list components rated 3 or worse]
 - Trend flags: [summarize trend insights]
 
-**If no warning signals were detected:**
+**If no quarter was assessed:**
+
+State that warning signals could not be checked, and give the reason for each quarter: nothing was filed (only if the financial timeline has no filing either), the scan found no data, or the scan failed. Do not draw a conclusion from it.
+
+**If no warning signals were detected, but any quarter with a filing was not assessed or only partly assessed:**
+
+State that the checks that could run found nothing, and list the quarters that were not assessed or only partly assessed, with the reason. Do not draw a conclusion about the cause of the failure from it.
+
+**If no warning signals were detected, and every quarter with a filing was fully assessed:**
 
 State this explicitly:
 
-> "The public_camels_proxy_v1 model did not detect warning-level risk signals at the last reported quarter ([last_repdte]). This suggests that the factors driving this failure were either (a) not captured in quarterly Call Report data, (b) emerged between the last report date and the failure date, or (c) manifested in dimensions (liquidity runs, market confidence, off-balance-sheet exposures) that public financial ratios cannot observe."
+> "The public_camels_proxy_v1 model did not detect warning-level risk signals in any quarter from [lookback_start] to [last_repdte]. This suggests that the factors driving this failure were either (a) not captured in quarterly Call Report data, (b) emerged between the last report date and the failure date, or (c) manifested in dimensions (liquidity runs, market confidence, off-balance-sheet exposures) that public financial ratios cannot observe."
 
 This is a key forensic finding, not a gap to apologize for.
 
@@ -392,13 +410,13 @@ Always include all of the following:
 
 1. **Data source:** "This analysis uses publicly available FDIC Call Report data, FDIC failure records, and the `public_camels_proxy_v1` analytical engine. No confidential supervisory information was used."
 
-2. **Temporal gap:** "The last reported quarter was [last_repdte]. The failure occurred on [FAILDATE]. Events between these dates — including deposit outflows, market reactions, and supervisory actions — are not captured in this analysis."
+2. **Temporal gap:** "The last reported quarter was [last_filed]. The failure occurred on [FAILDATE]. The financial timeline cannot show what happened between these dates, such as deposit outflows or market reactions."
 
 3. **Proxy disclaimer:** "All health scores and component ratings are derived from public FDIC data. These are not official CAMELS ratings and do not reflect confidential supervisory findings."
 
 4. **Retrospective framing:** "This report is a retrospective reconstruction, not a predictive claim. Identifying signals in hindsight does not imply that failure was foreseeable at the time from public data alone."
 
-5. **Data staleness** (if applicable): If `last_repdte` is more than 120 days before the failure date, note the gap explicitly.
+5. **Data staleness** (if applicable): If `last_filed` is more than 120 days before the failure date, note the gap explicitly.
 
 6. **Domain gaps** (if applicable): Note any domain tools that were unavailable or not invoked.
 
@@ -437,6 +455,7 @@ Always include all of the following:
 | Institution not found | Report "No institution matched" and stop. |
 | No failure record | Report "No failure record found for CERT [N]" and stop. Suggest the deep-dive skill. |
 | No financial data in lookback window | Hard-stop. Report the data gap. |
-| No risk signals detected | Report as a finding (analytically significant). Continue. |
+| No risk signals, and every quarter with a filing fully assessed | Report as a finding (analytically significant). Continue. |
+| No risk signals, but a quarter with a filing not assessed or only partly assessed | Say what could not be checked. Draw no conclusion. Continue. |
 | Temporal gap > 120 days between last report and failure | Add explicit staleness caveat. |
 | Mixed date bases | State each date basis explicitly in Section headers and Caveats. |
