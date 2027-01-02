@@ -40,7 +40,36 @@ const FOREIGN_BRANCH = {
 const assess = (raw: Record<string, unknown>) =>
   assembleProxyAssessment({ rawFinancials: raw, repdte: String(raw.REPDTE) });
 
+// Rock River Bank shortly before it failed: every ratio really was 0.
+const ZERO_CAPITAL_BANK = {
+  CERT: 15302, REPDTE: "20090630", ASSET: 74808, RBC1AAJ: 0, IDT1CER: 0, RBCT1CER: null,
+  IDT1RWAJR: 0, RBC1RWAJ: 0, RBCRWAJ: 0, RWAJ: 78166,
+};
+
 describe("capital ratios", () => {
+  it("keeps a real 0% apart from a ratio the bank did not report", () => {
+    const result = assess(ZERO_CAPITAL_BANK);
+    expect(result.capital_classification.ratios_used).toMatchObject({
+      leverage: 0, tier1RiskBased: 0, totalRiskBased: 0, cet1: null,
+    });
+    expect(result.capital_classification.category).toMatch(/undercapitalized/);
+    expect(result.risk_signals.some((s) => s.category === "capital" && s.severity === "critical")).toBe(true);
+    expect(computeCamelsMetrics(ZERO_CAPITAL_BANK).tier1_leverage).toBe(0);
+    expect(computeUbprRatios(ZERO_CAPITAL_BANK).capital.tier1_leverage).toBe(0);
+    expect(assess(FOREIGN_BRANCH).capital_classification.ratios_used.leverage).toBeNull();
+  });
+
+  it("reads CET1 from RBCT1CER when IDT1CER is 0", () => {
+    const trust = { REPDTE: "20141231", IDT1CER: 0, RBCT1CER: 441.98, RBC1AAJ: 98.9, RWAJ: 1000 };
+    expect(assess(trust).capital_classification.ratios_used.cet1).toBe(441.98);
+  });
+
+  it("does not rate a metric that was not reported", () => {
+    const capital = scoreComponent("C", computeCamelsMetrics(CBLR_BANK));
+    const tier1 = capital.metrics.find((m) => m.name === "tier1_rbc");
+    expect(tier1).toMatchObject({ value: null, rating_label: "Not rated" });
+  });
+
   it("reads leverage and CET1 from their own fields", () => {
     const { capital_classification: c } = assess(JPMORGAN);
     expect(c.ratios_used.leverage).toBeCloseTo(7.24, 2);
@@ -171,7 +200,8 @@ describe("capital ratios", () => {
   it("leaves unreported values out of aggregate ratios", () => {
     const totals = aggregateFinancialRecords([
       { RBCT1: 100, RWAJ: 1000, ASSET: 2000, RBC1AAJ: 5 },
-      { RWAJ: 1000, ASSET: 2000, RBC1AAJ: 0 },
+      { RBCT1: 100, RWAJ: 0, ASSET: 2000, RBC1AAJ: 5 }, // CBLR bank
+      { RBCT1: null, RWAJ: null, ASSET: 2000, RBC1AAJ: 0 }, // foreign branch
     ]);
     expect(totals.tier1_risk_based_ratio_pct).toBeCloseTo(10, 5);
     expect(totals.leverage_ratio_pct).toBeCloseTo(5, 5);

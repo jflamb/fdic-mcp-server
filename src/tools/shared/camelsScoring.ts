@@ -83,7 +83,7 @@ const RATING_LABELS: Record<Rating, string> = {
 
 export const CAMELS_FIELDS = [
   "CERT", "REPDTE", "ASSET",
-  "EQTOT", "EQV", "RBC1AAJ", "IDT1RWAJR", "RBC1RWAJ",
+  "EQTOT", "EQV", "RBC1AAJ", "IDT1RWAJR", "RBC1RWAJ", "RWAJ",
   "NPERFV", "NCLNLSR", "NTLNLSR", "LNATRESR", "LNRESNCR", "ELNATRY",
   "ROA", "ROAPTX", "ROE", "NIMY", "EEFFR", "NETINC",
   "INTINC", "EINTEXP", "NONII", "NONIX",
@@ -207,7 +207,7 @@ export function scoreComponent(
       label: rule.label,
       value,
       rating,
-      rating_label: RATING_LABELS[rating],
+      rating_label: value !== null ? RATING_LABELS[rating] : "Not rated",
       unit: rule.unit,
     });
 

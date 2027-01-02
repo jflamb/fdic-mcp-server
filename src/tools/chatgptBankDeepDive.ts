@@ -50,7 +50,7 @@ function collectDashboardRiskSignals(
   }
 
   const signals: string[] = [];
-  const tier1Leverage = reportedRatio(financials.RBC1AAJ);
+  const tier1Leverage = reportedRatio(financials.RBC1AAJ, financials.RWAJ);
   const roa = asNumber(financials.ROA);
   const noncurrentLoans = asNumber(financials.NCLNLSR);
   const brokeredDeposits = asNumber(financials.BRO);
@@ -235,7 +235,7 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
             {
               filters: `CERT:${rawParams.cert} AND REPDTE:${repdte}`,
               fields:
-                "CERT,REPDTE,ASSET,DEP,ROA,ROE,RBC1AAJ,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
+                "CERT,REPDTE,ASSET,DEP,ROA,ROE,RBC1AAJ,RWAJ,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
               limit: 1,
             },
             { signal: ctx.mcpReq.signal },
@@ -283,7 +283,7 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
           metrics: {
             roa: formatRatio(financials?.ROA),
             roe: formatRatio(financials?.ROE),
-            tier1_leverage: formatRatio(reportedRatio(financials?.RBC1AAJ)),
+            tier1_leverage: formatRatio(reportedRatio(financials?.RBC1AAJ, financials?.RWAJ)),
             noncurrent_loans: formatRatio(financials?.NCLNLSR),
             loan_to_deposit: formatRatio(financials?.LNLSDEPR),
             net_interest_margin: formatRatio(financials?.NIMY),

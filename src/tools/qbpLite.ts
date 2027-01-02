@@ -174,13 +174,13 @@ function weightedAverage(
   records: FinancialRecord[],
   valueField: string,
   weightField: string,
-  readValue: (value: unknown) => number | null = asNumber,
+  readValue: (value: unknown, record: FinancialRecord) => number | null = asNumber,
 ): number | null {
   let weightedSum = 0;
   let weightSum = 0;
 
   for (const record of records) {
-    const value = readValue(record[valueField]);
+    const value = readValue(record[valueField], record);
     const weight = asNumber(record[weightField]);
     if (value !== null && weight !== null && weight > 0) {
       weightedSum += value * weight;
@@ -219,6 +219,9 @@ function sumRatioPct(
   return dividePct(sumField(reporting, numeratorField), sumField(reporting, denominatorField));
 }
 
+// Fallback averages only: a 0 here can mean the bank reports a sibling field.
+const nonzeroRatio = (value: unknown) => reportedRatio(value);
+
 export function aggregateFinancialRecords(records: FinancialRecord[]): AggregateMetrics {
   const totalAssets = sumField(records, "ASSET");
   const totalLoans = sumField(records, "LNLSNET");
@@ -239,16 +242,16 @@ export function aggregateFinancialRecords(records: FinancialRecord[]): Aggregate
     net_interest_margin_pct: weightedAverage(records, "NIMY", "ERNAST"),
     noncurrent_loans_pct: weightedAverage(records, "NCLNLSR", "LNLSNET"),
     net_chargeoffs_pct: weightedAverage(records, "NTLNLSR", "LNLSNET"),
-    leverage_ratio_pct: weightedAverage(records, "RBC1AAJ", "ASSET", reportedRatio),
+    leverage_ratio_pct: weightedAverage(records, "RBC1AAJ", "ASSET", (v, r) => reportedRatio(v, r.RWAJ)),
     common_equity_tier1_ratio_pct:
       sumRatioPct(cet1Records, "RBCT1C", "RWAJ") ??
-      weightedAverage(cet1Records, "RBCT1CER", "RWAJ", reportedRatio),
+      weightedAverage(cet1Records, "RBCT1CER", "RWAJ", nonzeroRatio),
     tier1_risk_based_ratio_pct:
       sumRatioPct(records, "RBCT1", "RWAJ") ??
-      weightedAverage(records, "IDT1RWAJR", "RWAJ", reportedRatio),
+      weightedAverage(records, "IDT1RWAJR", "RWAJ", nonzeroRatio),
     total_risk_based_ratio_pct:
       sumRatioPct(records, "RBC", "RWAJT") ??
-      weightedAverage(records, "RBCRWAJ", "RWAJT", reportedRatio),
+      weightedAverage(records, "RBCRWAJ", "RWAJT", nonzeroRatio),
   };
 }
 

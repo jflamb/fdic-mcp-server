@@ -2,7 +2,8 @@ import { asNumber } from "./queryUtils.js";
 
 // BankFind capital fields, verified against live data:
 //   RBC1AAJ   leverage ratio (PCA)
-//   IDT1CER   common equity tier 1 ratio (not leverage)
+//   IDT1CER   common equity tier 1 ratio (not leverage; 0 for some trust banks)
+//   RBCT1CER  common equity tier 1 ratio, which those trust banks do have
 //   RBCT1C    common equity tier 1 capital in $ thousands
 //   IDT1RWAJR tier 1 risk-based ratio (0 for some trust banks)
 //   RBC1RWAJ  tier 1 risk-based ratio (PCA), which those trust banks do have
@@ -12,6 +13,7 @@ import { asNumber } from "./queryUtils.js";
 export const CAPITAL_RATIO_FIELDS = [
   "RBC1AAJ",
   "IDT1CER",
+  "RBCT1CER",
   "RBCT1C",
   "IDT1RWAJR",
   "RBC1RWAJ",
@@ -21,12 +23,17 @@ export const CAPITAL_RATIO_FIELDS = [
 ] as const;
 
 /**
- * BankFind returns exactly 0 for a capital ratio the bank did not report.
- * Banks that have exhausted their capital show small or negative values.
+ * BankFind returns exactly 0 for a capital ratio the bank did not report. A 0
+ * is real only when the bank also reports risk-weighted assets (RWAJ), which
+ * means it has exhausted its capital.
  */
-export function reportedRatio(value: unknown): number | null {
+export function reportedRatio(
+  value: unknown,
+  riskWeightedAssets?: unknown,
+): number | null {
   const n = asNumber(value);
-  return n === null || n === 0 || !Number.isFinite(n) ? null : n;
+  if (n === null || !Number.isFinite(n)) return null;
+  return n !== 0 || (asNumber(riskWeightedAssets) ?? 0) > 0 ? n : null;
 }
 
 /**
@@ -71,13 +78,17 @@ export interface CapitalRatios {
   usesCblr: boolean;
 }
 
+/** First nonzero field, else a 0 if it is real for this bank. */
 function firstReported(
   raw: Record<string, unknown>,
-  ...fields: string[]
+  fields: string[],
+  riskWeightedAssets?: unknown,
 ): CapitalRatioValue {
-  for (const fdicField of fields) {
-    const value = reportedRatio(raw[fdicField]);
-    if (value !== null) return { value, fdicField };
+  for (const rwa of [undefined, riskWeightedAssets]) {
+    for (const fdicField of fields) {
+      const value = reportedRatio(raw[fdicField], rwa);
+      if (value !== null) return { value, fdicField };
+    }
   }
   return { value: null };
 }
@@ -85,7 +96,7 @@ function firstReported(
 export function extractCapitalRatios(
   raw: Record<string, unknown>,
 ): CapitalRatios {
-  let cet1 = firstReported(raw, "IDT1CER");
+  let cet1 = firstReported(raw, ["IDT1CER", "RBCT1CER"]);
   const cet1Amount = asNumber(raw.RBCT1C);
   const riskWeightedAssets = asNumber(raw.RWAJ);
   if (
@@ -103,7 +114,7 @@ export function extractCapitalRatios(
     };
   }
 
-  let equityToAssets = firstReported(raw, "EQV");
+  let equityToAssets = firstReported(raw, ["EQV"]);
   if (equityToAssets.value === null) {
     // Insured branches of foreign banks have no equity of their own (0 in EQTOT).
     const equity = reportedRatio(raw.EQTOT);
@@ -117,10 +128,10 @@ export function extractCapitalRatios(
   }
 
   return {
-    leverage: firstReported(raw, "RBC1AAJ"),
+    leverage: firstReported(raw, ["RBC1AAJ"], raw.RWAJ),
     cet1,
-    tier1RiskBased: firstReported(raw, "IDT1RWAJR", "RBC1RWAJ"),
-    totalRiskBased: firstReported(raw, "RBCRWAJ"),
+    tier1RiskBased: firstReported(raw, ["IDT1RWAJR", "RBC1RWAJ"], raw.RWAJ),
+    totalRiskBased: firstReported(raw, ["RBCRWAJ"], raw.RWAJ),
     equityToAssets,
     usesCblr: asNumber(raw.CBLRIND) === 1,
   };

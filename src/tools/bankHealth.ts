@@ -100,7 +100,7 @@ export function formatHealthSummaryText(summary: HealthSummary): string {
     parts.push(`${name} (${comp.component}): ${formatRating(comp.rating)}`);
     for (const m of comp.metrics) {
       const val = m.value !== null ? `${m.value.toFixed(2)}${m.unit}` : "n/a";
-      parts.push(`  ${m.label.padEnd(30)} ${val.padStart(10)}  ${m.value !== null ? m.rating_label : "Not reported"}`);
+      parts.push(`  ${m.label.padEnd(30)} ${val.padStart(10)}  ${m.rating_label}`);
     }
     if (comp.flags.length > 0) {
       for (const flag of comp.flags) {
@@ -318,7 +318,7 @@ NOTE: Management (M) is omitted from component scoring — cannot be assessed fr
                 repdte: String(q.REPDTE ?? ""),
                 value:
                   tm.key === "tier1_leverage"
-                    ? reportedRatio(q[tm.fdic_field])
+                    ? reportedRatio(q[tm.fdic_field], q.RWAJ)
                     : typeof q[tm.fdic_field] === "number" ? (q[tm.fdic_field] as number) : null,
               }));
               timeseries.reverse();
