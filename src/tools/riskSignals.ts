@@ -154,45 +154,45 @@ const RiskSignalsInputSchema = z.object({
     .string()
     .regex(/^[A-Z]{2}$/)
     .optional()
-    .describe("Scan all active institutions in this state."),
+    .describe("Two-letter state code to scan active banks."),
   certs: z
     .array(z.number().int().positive())
     .max(50)
     .optional()
-    .describe("Specific CERTs to scan (max 50)."),
+    .describe("Explicit CERTs to scan (max 50)."),
   asset_min: z
     .number()
     .positive()
     .optional()
-    .describe("Minimum total assets ($thousands) filter."),
+    .describe("Min assets ($thousands)."),
   asset_max: z
     .number()
     .positive()
     .optional()
-    .describe("Maximum total assets ($thousands) filter."),
+    .describe("Max assets ($thousands)."),
   repdte: z
     .string()
     .regex(/^\d{8}$/)
     .optional()
-    .describe("Report Date (YYYYMMDD). Defaults to the most recent quarter."),
+    .describe("Quarter-end REPDTE (YYYYMMDD). Defaults to latest quarter."),
   min_severity: z
     .enum(["info", "warning", "critical"])
     .default("warning")
-    .describe("Minimum severity level to include in results (default: warning)."),
+    .describe("Min signal severity."),
   quarters: z
     .number()
     .int()
     .min(1)
     .max(12)
     .default(4)
-    .describe("Prior quarters to fetch for trend analysis (default 4)."),
+    .describe("Prior quarters for trend checks."),
   limit: z
     .number()
     .int()
     .min(1)
     .max(100)
     .default(25)
-    .describe("Max flagged institutions to return."),
+    .describe("Max flagged institutions."),
 });
 
 export function registerRiskSignalTools(server: McpServer): void {
@@ -201,21 +201,8 @@ export function registerRiskSignalTools(server: McpServer): void {
     "fdic_detect_risk_signals",
     {
       title: "Detect Risk Signals (Early Warning)",
-      description: `Scan FDIC-insured institutions for early warning risk signals using the public_camels_proxy_v1 analytical engine.
-
-Standardized signal codes with severity levels:
-  - Critical: capital_undercapitalized (PCA breach), earnings_loss (ROA < 0), reserve_coverage_low (< 50%)
-  - Warning: capital_buffer_erosion, credit_deterioration, credit_deterioration_trending, earnings_pressure, margin_compression, funding_stress, funding_ltd_stretched, rate_risk_proxy_elevated, wholesale_funding_elevated
-  - Info: merger_distorted_trend, stale_reporting_period
-
-Three scan modes:
-  - State-wide: provide state to scan all active institutions
-  - Explicit list: provide certs (up to 50)
-  - Asset-based: provide asset_min/asset_max
-
-Output: Per-institution risk signals ranked by severity count. The proxy engine drives signal generation internally; the output is signal-shaped, not assessment-shaped.
-
-NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
+      description:
+        "Scan FDIC-insured institutions (by state, certs up to 50, or asset_min/asset_max) for standardized critical/warning/info early-warning risk signals (capital, credit, earnings, funding, rate risk, trends) ranked by severity. Public off-site proxy, not official supervisory ratings.",
       inputSchema: RiskSignalsInputSchema.meta({ additionalProperties: false }),
       outputSchema: FdicAnalysisOutputSchema,
       annotations: {

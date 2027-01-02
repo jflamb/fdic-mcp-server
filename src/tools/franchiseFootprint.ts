@@ -100,16 +100,8 @@ export function registerFranchiseFootprintTools(server: McpServer): void {
     "fdic_franchise_footprint",
     {
       title: "Institution Franchise Footprint",
-      description: `Analyze the geographic franchise footprint of an FDIC-insured institution using Summary of Deposits (SOD) data.
-
-Shows how an institution's branches and deposits are distributed across metropolitan statistical areas (MSAs), providing a market-by-market breakdown of branch count, deposit totals, and percentage of the institution's total deposits.
-
-Output includes:
-  - Total branch count, deposits, and market count
-  - Market-by-market breakdown sorted by deposits
-  - Structured JSON for programmatic consumption
-
-Branches outside MSAs are grouped under "Non-MSA / Rural".`,
+      description:
+        'Analyze an institution\'s branch and deposit distribution across MSAs (and "Non-MSA / Rural") using FDIC Summary of Deposits (SOD) data.',
       inputSchema: FranchiseFootprintInputSchema.meta({ additionalProperties: false }),
       outputSchema: FdicAnalysisOutputSchema,
       annotations: {
