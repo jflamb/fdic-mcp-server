@@ -1,7 +1,8 @@
 #!/usr/bin/env tsx
 /**
  * Extracts MCP tool schemas from the TypeScript source and writes them to
- * extensions/shared/tool-schemas.json for use by build-adapters.mjs.
+ * extensions/shared/tool-schemas.json (or a custom path via --output <file>)
+ * for use by build-adapters.mjs.
  *
  * Uses the official MCP public API (InMemoryTransport + client.listTools())
  * rather than inspecting built artifacts or private server internals. The
@@ -9,6 +10,7 @@
  * listTools) and require no additional schema conversion step.
  *
  * Run: npm run extensions:extract-schemas
+ *      npm run extensions:extract-schemas -- --output /tmp/tool-schemas.json
  *
  * When to re-run:
  *   - After adding, removing, or changing any MCP tool's inputSchema
@@ -20,13 +22,41 @@ import { InMemoryTransport } from "@modelcontextprotocol/server";
 
 import { Client } from '@modelcontextprotocol/client';
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { resolve, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..', '..');
+const DEFAULT_OUTPUT = resolve(ROOT, 'extensions', 'shared', 'tool-schemas.json');
+
+function parseOutputPath(argv: string[]): string {
+  let outputPath = DEFAULT_OUTPUT;
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--output') {
+      const next = argv[i + 1];
+      if (!next || next.startsWith('--')) {
+        throw new Error('Missing value for --output');
+      }
+      outputPath = resolve(process.cwd(), next);
+      i++;
+    } else if (arg.startsWith('--output=')) {
+      const val = arg.slice('--output='.length);
+      if (!val) {
+        throw new Error('Missing value for --output');
+      }
+      outputPath = resolve(process.cwd(), val);
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
+    }
+  }
+
+  return outputPath;
+}
 
 async function main(): Promise<void> {
+  const outPath = parseOutputPath(process.argv.slice(2));
   const server = createServer();
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
@@ -66,10 +96,12 @@ async function main(): Promise<void> {
     tools: schemas,
   };
 
-  const outPath = resolve(ROOT, 'extensions', 'shared', 'tool-schemas.json');
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, JSON.stringify(output, null, 2) + '\n');
-  console.log(`\u2713 Extracted ${Object.keys(schemas).length} tool schema(s) \u2192 extensions/shared/tool-schemas.json`);
+  const displayPath = outPath.startsWith(ROOT + '/') || outPath.startsWith(ROOT + '\\')
+    ? relative(ROOT, outPath)
+    : outPath;
+  console.log(`\u2713 Extracted ${Object.keys(schemas).length} tool schema(s) \u2192 ${displayPath}`);
 }
 
 main().catch(err => {

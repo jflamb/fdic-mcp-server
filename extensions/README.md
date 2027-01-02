@@ -32,7 +32,6 @@ npm run extensions:build
 ```
 extensions/
   schema/
-    extension.schema.json     # Legacy base schema (backward compat)
     persona.schema.json       # Kind: persona
     tool.schema.json          # Kind: tool
     workflow.schema.json      # Kind: workflow
@@ -63,9 +62,7 @@ extensions/
     context/                  # FDIC data rules shared across all kinds
     policies/                 # Behavioral policies
     toolsets/                 # Named MCP tool groups
-
-  capabilities/               # LEGACY — transitional only; do not add new entries
-    <id>/extension.json
+    tool-schemas.json         # Extracted MCP tool JSON schemas
 ```
 
 ## Adding a New Extension
@@ -96,10 +93,9 @@ npm test                      # extension tests must pass
 
 ## Key Rules
 
-- **`extensions/` is the source of truth.** Do not hand-edit files under `adapters/`.
-- **`capabilities/` is transitional.** Do not add new entries there; use `personas/`, `tools/`, or `workflows/` instead.
-- **Canonical wins over legacy** during adapter generation — canonical outputs overwrite legacy outputs for the same adapter target.
+- **`extensions/` is the source of truth.** Do not hand-edit files under `adapters/` or workflow-generated `.claude/commands/` files.
+- **All extensions use canonical kind directories (`personas/`, `tools/`, `workflows/`).** The transitional `capabilities/` layout and `extension.schema.json` have been retired.
 - **Shared context and policies are not duplicated.** Reference them by relative path in manifests.
 - **Tool names must match real MCP tools.** The validator enforces this.
 
-See [reference/extension-system.md](../reference/extension-system.md) for the full design rationale and migration guide.
+See [reference/extension-system.md](../reference/extension-system.md) for the full design rationale and architecture.
