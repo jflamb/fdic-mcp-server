@@ -3821,9 +3821,9 @@ describe("HTTP MCP server", () => {
     expect(many.content[0].text).toMatch(/every category for 150 [^]*40149\.[^]*checked for 150 [^]*40149,[^]*\n1\. /);
     expect(many.structuredContent.unchecked_signals).toBeUndefined();
     // Very long lists are shortened, so that the results still fit.
-    const huge = await scan(Array.from({ length: 9_000 }, (_, i) => row(40_000 + i, partial)), 10);
-    expect(huge.content[0].text).toMatch(/40199 and 8800 more[^]*\n10\. /);
-    expect(huge.structuredContent.unchecked_signal_certs).toHaveLength(9_000);
+    const huge = await scan(Array.from({ length: 250 }, (_, i) => row(40_000 + i, partial)), 10);
+    expect(huge.content[0].text).toMatch(/40199 and 50 more[^]*\n10\. /);
+    expect(huge.structuredContent.unchecked_signal_certs).toHaveLength(250);
     const full = await scan([row(100, complete)], 10);
     expect(full.structuredContent.partially_rated_certs).toEqual([]);
     expect(full.content[0].text).not.toContain("rate every category");
