@@ -55,6 +55,8 @@ All financial amounts are in **thousands of dollars** unless otherwise noted.
 | `fdic_compare_peer_health` | You want to rank a group of institutions by health scores | Ranks peers by proxy scores with percentiles and outlier flags for the subject institution |
 | `fdic_detect_risk_signals` | You want to scan institutions for early warning indicators | Flags critical and warning-level issues with standardized signal codes |
 
+**Capital ratios:** Many community banks elect the community bank leverage ratio (CBLR) and report only a leverage ratio. Their risk-based ratios show as not reported, and they count as well capitalized when leverage is above 7%, the floor of the rule's grace period ([12 CFR 324.12](https://www.ecfr.gov/current/title-12/section-324.12)). The capital category is an estimate from public data, not a supervisory determination.
+
 These tools produce analytical assessments based on public financial data. They are **not** official regulatory CAMELS ratings or confidential supervisory conclusions.
 
 ## Credit, Funding, and Securities Detail Tools

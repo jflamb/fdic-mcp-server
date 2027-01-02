@@ -55,7 +55,7 @@ export function classifyRiskSignals(
     signals.push({ severity: "critical", category: "capital", message: `Tier 1 leverage at ${metrics.tier1_leverage.toFixed(2)}% — below well-capitalized threshold (5%)` });
   }
   if (metrics.tier1_rbc !== null && metrics.tier1_rbc < 6) {
-    signals.push({ severity: "critical", category: "capital", message: `Tier 1 risk-based capital at ${metrics.tier1_rbc.toFixed(2)}% — below well-capitalized threshold (6%)` });
+    signals.push({ severity: "critical", category: "capital", message: `Tier 1 risk-based capital at ${metrics.tier1_rbc.toFixed(2)}% — below adequately capitalized minimum (6%)` });
   }
 
   // Critical: operating losses

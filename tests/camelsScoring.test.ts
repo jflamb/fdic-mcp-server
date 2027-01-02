@@ -14,7 +14,7 @@ describe("computeCamelsMetrics", () => {
   it("extracts direct FDIC fields and computes derived metrics", () => {
     const raw: Record<string, unknown> = {
       EQV: 10.5,
-      IDT1CER: 9.2,
+      RBC1AAJ: 9.2,
       IDT1RWAJR: 14.1,
       NPERFV: 0.8,
       NCLNLSR: 1.3,

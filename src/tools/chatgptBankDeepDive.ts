@@ -1,3 +1,4 @@
+import { reportedRatio } from "./shared/capitalRatios.js";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/server";
 import { CHARACTER_LIMIT, ENDPOINTS } from "../constants.js";
@@ -49,12 +50,12 @@ function collectDashboardRiskSignals(
   }
 
   const signals: string[] = [];
-  const tier1Leverage = asNumber(financials.IDT1CER);
+  const tier1Leverage = reportedRatio(financials.RBC1AAJ);
   const roa = asNumber(financials.ROA);
   const noncurrentLoans = asNumber(financials.NCLNLSR);
   const brokeredDeposits = asNumber(financials.BRO);
 
-  if (tier1Leverage !== undefined && tier1Leverage < 5) {
+  if (tier1Leverage !== null && tier1Leverage < 5) {
     signals.push(
       `Tier 1 leverage ratio is ${tier1Leverage.toFixed(2)}%, below the 5% well-capitalized threshold.`,
     );
@@ -234,7 +235,7 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
             {
               filters: `CERT:${rawParams.cert} AND REPDTE:${repdte}`,
               fields:
-                "CERT,REPDTE,ASSET,DEP,ROA,ROE,IDT1CER,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
+                "CERT,REPDTE,ASSET,DEP,ROA,ROE,RBC1AAJ,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
               limit: 1,
             },
             { signal: ctx.mcpReq.signal },
@@ -282,7 +283,7 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
           metrics: {
             roa: formatRatio(financials?.ROA),
             roe: formatRatio(financials?.ROE),
-            tier1_leverage: formatRatio(financials?.IDT1CER),
+            tier1_leverage: formatRatio(reportedRatio(financials?.RBC1AAJ)),
             noncurrent_loans: formatRatio(financials?.NCLNLSR),
             loan_to_deposit: formatRatio(financials?.LNLSDEPR),
             net_interest_margin: formatRatio(financials?.NIMY),

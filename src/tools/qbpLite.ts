@@ -209,7 +209,10 @@ function sumRatioPct(
   numeratorField: string,
   denominatorField: string,
 ): number | null {
-  return dividePct(sumField(records, numeratorField), sumField(records, denominatorField));
+  // Banks that use the community bank leverage ratio report capital but no
+  // risk-weighted assets; counting their capital would inflate the ratio.
+  const reporting = records.filter((r) => (asNumber(r[denominatorField]) ?? 0) > 0);
+  return dividePct(sumField(reporting, numeratorField), sumField(reporting, denominatorField));
 }
 
 export function aggregateFinancialRecords(records: FinancialRecord[]): AggregateMetrics {

@@ -1,4 +1,9 @@
 import { asNumber } from "./queryUtils.js";
+import {
+  CAPITAL_RATIO_FIELDS,
+  extractCapitalRatios,
+  type CapitalRatioValue,
+} from "./capitalRatios.js";
 import type { CamelsMetrics } from "./camelsScoring.js";
 
 // ---------------------------------------------------------------------------
@@ -78,10 +83,7 @@ export const CANONICAL_FIELDS = [
   "EQTOT",
   "EQV",
   "NETINC",
-  "IDT1CER",
-  "IDT1RWAJR",
-  "RBCT1J",
-  "RBCRWAJ",
+  ...CAPITAL_RATIO_FIELDS,
   "ROA",
   "ROAPTX",
   "ROE",
@@ -115,10 +117,6 @@ export const CANONICAL_FIELDS = [
 // is missing from a record, the extractor tries aliases in order.
 
 export const FIELD_ALIASES: Record<string, string[]> = {
-  IDT1CER: ["REPTE9"],         // Tier 1 leverage ratio
-  IDT1RWAJR: ["REPTE4"],      // Tier 1 risk-based ratio
-  RBCT1J: ["T1CETEFAJR"],     // CET1 ratio
-  RBCRWAJ: ["REPTE3"],        // Total risk-based capital ratio
   ROA: ["ROAQ"],              // Return on assets (quarterly variant)
   NIMY: ["NIM"],              // Net interest margin
   EEFFR: ["EFFICR"],          // Efficiency ratio
@@ -194,6 +192,18 @@ export function extractCanonicalMetrics(
     return null;
   }
 
+  function capitalRatio(
+    metric: keyof CanonicalMetrics,
+    ratio: CapitalRatioValue,
+  ): number | null {
+    if (ratio.value !== null) {
+      provenance[metric] = ratio.formula
+        ? { source: "derived", formula: ratio.formula }
+        : { source: "direct", fdicField: ratio.fdicField };
+    }
+    return ratio.value;
+  }
+
   // Helper: derived-only metric
   function derived(
     metric: keyof CanonicalMetrics,
@@ -209,7 +219,6 @@ export function extractCanonicalMetrics(
 
   // Read raw amount fields for use in derivations
   const asset = asNumber(raw.ASSET);
-  const eqtot = asNumber(raw.EQTOT);
   const depdom = asNumber(raw.DEPDOM);
   const dep = asNumber(raw.DEP);
   const coredep = asNumber(raw.COREDEP);
@@ -217,6 +226,8 @@ export function extractCanonicalMetrics(
   const asstlt = asNumber(raw.ASSTLT);
   const voliab = asNumber(raw.VOLIAB);
   const othbrf = asNumber(raw.OTHBRF);
+
+  const capital = extractCapitalRatios(raw);
 
   const metrics: CanonicalMetrics = {
     // Amounts
@@ -227,16 +238,11 @@ export function extractCanonicalMetrics(
     netIncome: direct("netIncome", "NETINC"),
 
     // Capital
-    tier1LeveragePct: direct("tier1LeveragePct", "IDT1CER"),
-    cet1RatioPct: direct("cet1RatioPct", "RBCT1J"),
-    tier1RiskBasedPct: direct("tier1RiskBasedPct", "IDT1RWAJR"),
-    totalRiskBasedPct: direct("totalRiskBasedPct", "RBCRWAJ"),
-    equityCapitalRatioPct: directOrDerived(
-      "equityCapitalRatioPct",
-      "EQV",
-      () => safeDivPct(eqtot, asset),
-      "EQTOT / ASSET * 100",
-    ),
+    tier1LeveragePct: capitalRatio("tier1LeveragePct", capital.leverage),
+    cet1RatioPct: capitalRatio("cet1RatioPct", capital.cet1),
+    tier1RiskBasedPct: capitalRatio("tier1RiskBasedPct", capital.tier1RiskBased),
+    totalRiskBasedPct: capitalRatio("totalRiskBasedPct", capital.totalRiskBased),
+    equityCapitalRatioPct: capitalRatio("equityCapitalRatioPct", capital.equityToAssets),
 
     // Earnings
     roaPct: direct("roaPct", "ROA"),

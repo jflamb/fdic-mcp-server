@@ -320,7 +320,7 @@ describe("analysis tool timeout vs client cancellation handling", () => {
       ROE: 10.0,
       NIMY: 3.2,
       RBC1AAJ: 10.0,
-      RBCT1J: 12.0,
+      IDT1CER: 12.0,
       RBCRWAJ: 14.0,
       NCLNLSR: 0.5,
       NTLNLSR: 0.1,

@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { computeCamelsMetrics, scoreComponent } from "../src/tools/shared/camelsScoring.js";
+import { extractCapitalRatios } from "../src/tools/shared/capitalRatios.js";
+import { assembleProxyAssessment } from "../src/tools/shared/publicCamelsProxy.js";
+import { aggregateFinancialRecords } from "../src/tools/qbpLite.js";
+import { computeUbprRatios } from "../src/tools/shared/ubprRatios.js";
+
+// Capital fields as BankFind returned them for the dates shown.
+const JPMORGAN = {
+  CERT: 628, REPDTE: "20260930", CBLRIND: 0, RBC1AAJ: 7.240808284226899,
+  IDT1CER: 14.18537816629287, RBCT1CER: 14.19, IDT1RWAJR: 14.185521737666734,
+  RBCRWAJ: 15.367640572951528, RBCT1J: 296414000, RWAJ: 2089553035, EQV: 7.942809795644214,
+};
+const CBLR_BANK = {
+  CERT: 58396, REPDTE: "20260930", CBLRIND: 1, RBC1AAJ: 10.2018486809853,
+  IDT1CER: 0, RBCT1CER: null, IDT1RWAJR: 0, RBCRWAJ: 0, RBCT1J: 57436, RWAJ: 0,
+  EQV: 9.53916125285616,
+};
+const TRUST_BANK = {
+  CERT: 90544, REPDTE: "20260930", CBLRIND: 0, RBC1AAJ: 13.836788142605316,
+  IDT1CER: 0, RBCT1CER: 67.59, IDT1RWAJR: 0, RBCRWAJ: 80.07709962824288,
+  RBCT1J: 961553, RWAJ: 1200784, EQV: 17.982913539481302,
+};
+const WEAK_BANK = {
+  CERT: 25054, REPDTE: "20260930", CBLRIND: 0, RBC1AAJ: 2.2635012399500862,
+  IDT1CER: 4.307960557960558, IDT1RWAJR: 4.307960557960558,
+  RBCRWAJ: 5.5645743145743145, RBCT1J: 1433, RWAJ: 33264, EQV: 1.9978199937714107,
+};
+const INSOLVENT_BANK = {
+  CERT: 27573, REPDTE: "20100930", RBC1AAJ: -1.594415778438979, IDT1CER: 0,
+  IDT1RWAJR: -2.3835888966047936, RBCRWAJ: -2.3835888966047936, RBCT1J: -1270,
+  RWAJ: 53281, EQV: -1.7626687589621493,
+};
+const FOREIGN_BRANCH = {
+  CERT: 33648, REPDTE: "20260930", RBC1AAJ: 0, IDT1CER: 0, IDT1RWAJR: 0, RBCRWAJ: 0,
+  EQV: 0, EQTOT: 0, ASSET: 100000, RBCT1J: null, RWAJ: null,
+};
+
+const assess = (raw: Record<string, unknown>) =>
+  assembleProxyAssessment({ rawFinancials: raw, repdte: String(raw.REPDTE) });
+
+describe("capital ratios", () => {
+  it("reads leverage and CET1 from their own fields", () => {
+    const { capital_classification: c } = assess(JPMORGAN);
+    expect(c.ratios_used.leverage).toBeCloseTo(7.24, 2);
+    expect(c.ratios_used.cet1).toBeCloseTo(14.19, 2);
+    expect(c.category).toBe("well_capitalized");
+    expect(computeCamelsMetrics(JPMORGAN).tier1_leverage).toBeCloseTo(7.24, 2);
+    expect(computeUbprRatios(JPMORGAN).capital.tier1_leverage).toBeCloseTo(7.24, 2);
+  });
+
+  it("treats a CBLR bank as well capitalized, not as having no capital", () => {
+    const result = assess(CBLR_BANK);
+    expect(result.capital_classification.category).toBe("well_capitalized");
+    expect(result.capital_classification.ratios_used).toMatchObject({
+      totalRiskBased: null, tier1RiskBased: null, cet1: null,
+    });
+    expect(result.capital_classification.dataGaps.join()).toContain("community bank leverage ratio");
+    expect(result.risk_signals.filter((s) => s.category === "capital")).toEqual([]);
+    expect(scoreComponent("C", computeCamelsMetrics(CBLR_BANK)).flags).toEqual([]);
+  });
+
+  it("does not presume a CBLR bank at or below 7% is well capitalized", () => {
+    expect(assess({ ...CBLR_BANK, RBC1AAJ: 7.0 }).capital_classification.category)
+      .toBe("adequately_capitalized");
+    expect(assess({ ...CBLR_BANK, RBC1AAJ: 2.5 }).capital_classification.category)
+      .toBe("significantly_undercapitalized");
+  });
+
+  it("derives the ratios that trust banks leave at 0", () => {
+    const ratios = extractCapitalRatios(TRUST_BANK);
+    expect(ratios.cet1.value).toBe(67.59);
+    expect(ratios.tier1RiskBased.value).toBeCloseTo(80.08, 2);
+    expect(assess(TRUST_BANK).capital_classification.category).toBe("well_capitalized");
+  });
+
+  it("still flags weak and insolvent banks", () => {
+    expect(assess(WEAK_BANK).capital_classification.category).toBe("significantly_undercapitalized");
+    const insolvent = assess(INSOLVENT_BANK);
+    expect(insolvent.capital_classification.category).toBe("significantly_undercapitalized");
+    expect(insolvent.key_metrics.tier1LeveragePct).toBeCloseTo(-1.59, 2);
+  });
+
+  it("does not rate foreign-bank branches that report no capital", () => {
+    const result = assess(FOREIGN_BRANCH);
+    expect(result.capital_classification.category).toBe("indeterminate");
+    expect(result.key_metrics.equityCapitalRatioPct).toBeNull();
+    expect(result.component_assessment.capital.flags).toEqual([]);
+  });
+
+  it("does not require CET1 before the measure existed in 2015", () => {
+    const pre2015 = { RBC1AAJ: 9, IDT1CER: 0, IDT1RWAJR: 12, RBCRWAJ: 13, EQV: 9 };
+    expect(assess({ ...pre2015, REPDTE: "20141231" }).capital_classification.category).toBe("well_capitalized");
+    expect(assess({ ...pre2015, REPDTE: "20150331" }).capital_classification.category).toBe("adequately_capitalized");
+  });
+
+  it("leaves CBLR banks out of aggregate risk-based ratios", () => {
+    const totals = aggregateFinancialRecords([
+      { RBCT1: 100, RBCT1C: 90, RWAJ: 1000, ASSET: 2000, RBC1AAJ: 5 },
+      { RBCT1: 500, RBCT1C: 500, RWAJ: 0, ASSET: 5000, RBC1AAJ: 10 },
+    ]);
+    expect(totals.tier1_risk_based_ratio_pct).toBeCloseTo(10, 5);
+    expect(totals.common_equity_tier1_ratio_pct).toBeCloseTo(9, 5);
+  });
+});

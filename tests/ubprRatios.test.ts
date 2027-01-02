@@ -24,7 +24,7 @@ describe("computeUbprRatios", () => {
       COREDEP: 320000,
       BROR: 5.5,
       CHBALR: 8.2,
-      IDT1CER: 9.8,
+      RBC1AAJ: 9.8,
       IDT1RWAJR: 12.5,
       EQTOT: 50000,
     };

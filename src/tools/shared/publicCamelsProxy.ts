@@ -11,6 +11,7 @@ import {
   type MetricProvenance,
   type MetricExtractionResult,
 } from "./metricNormalization.js";
+import { extractCapitalRatios, reportedRatio } from "./capitalRatios.js";
 import { classifyCapital, type CapitalClassification } from "./capitalClassification.js";
 import { analyzeTrendEnhanced, type EnhancedTrendResult } from "./trendEngine.js";
 import { assessManagementOverlay, type ManagementOverlay } from "./managementOverlay.js";
@@ -131,8 +132,10 @@ const PCA_TO_LEGACY_EQUIVALENT: Record<string, number> = {
   indeterminate: 3,
 };
 
+const CAPITAL_TREND_FIELDS = new Set(["RBC1AAJ", "EQV"]);
+
 const PROXY_TREND_METRICS = [
-  { key: "tier1_leverage", fdicField: "IDT1CER", higherIsBetter: true },
+  { key: "tier1_leverage", fdicField: "RBC1AAJ", higherIsBetter: true },
   { key: "equity_ratio", fdicField: "EQV", higherIsBetter: true },
   { key: "noncurrent_loans", fdicField: "NCLNLSR", higherIsBetter: false },
   { key: "roa", fdicField: "ROA", higherIsBetter: true },
@@ -147,6 +150,10 @@ const PROXY_TREND_METRICS = [
 
 function safe(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+function trendValue(record: Record<string, unknown>, field: string): number | null {
+  return CAPITAL_TREND_FIELDS.has(field) ? reportedRatio(record[field]) : safe(record[field]);
 }
 
 function buildComponentAssessment(
@@ -227,6 +234,8 @@ export function assembleProxyAssessment(params: {
     tier1RiskBasedPct: canonicalMetrics.tier1RiskBasedPct,
     cet1RatioPct: canonicalMetrics.cet1RatioPct,
     tier1LeveragePct: canonicalMetrics.tier1LeveragePct,
+    usesCblr: extractCapitalRatios(rawFinancials).usesCblr,
+    cet1Required: repdte >= "20150101",
   });
   if (!capitalClassification.dataGaps.some((g) => g.includes("tangibleEquity"))) {
     capitalClassification.dataGaps.push(
@@ -245,11 +254,11 @@ export function assembleProxyAssessment(params: {
       for (let i = priorQuarters.length - 1; i >= 0; i--) {
         const q = priorQuarters[i];
         const qRepdte = (q.REPDTE as string) ?? "";
-        timeseries.push({ repdte: qRepdte, value: safe(q[trendDef.fdicField]) });
+        timeseries.push({ repdte: qRepdte, value: trendValue(q, trendDef.fdicField) });
       }
 
       // Add current quarter
-      timeseries.push({ repdte, value: safe(rawFinancials[trendDef.fdicField]) });
+      timeseries.push({ repdte, value: trendValue(rawFinancials, trendDef.fdicField) });
 
       const result = analyzeTrendEnhanced(trendDef.key, timeseries, trendDef.higherIsBetter, {
         historyEvents,

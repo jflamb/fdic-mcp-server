@@ -26,6 +26,15 @@ export const PCA_THRESHOLDS = {
   critically_undercapitalized_tangible_equity_pct: 2.0,
 } as const;
 
+/**
+ * 12 CFR 324.12: a bank that elected the community bank leverage ratio (CBLR)
+ * counts as well capitalized above 8% leverage, and keeps that status for a
+ * grace period down to (but not at) 7%. Public data does not show how long a
+ * bank has been in its grace period. The floor was 7-8% in earlier periods;
+ * 7% is used for all of them.
+ */
+export const CBLR_WELL_CAPITALIZED_FLOOR_PCT = 7.0;
+
 const CATEGORY_LABELS: Record<CapitalCategory, string> = {
   well_capitalized: "Well Capitalized",
   adequately_capitalized: "Adequately Capitalized",
@@ -41,6 +50,10 @@ interface RatioInput {
   cet1RatioPct: number | null;
   tier1LeveragePct: number | null;
   tangibleEquityToAssetsPct?: number | null;
+  /** Bank elected the community bank leverage ratio framework. */
+  usesCblr?: boolean;
+  /** False before 2015, when the CET1 measure did not exist. Defaults to true. */
+  cet1Required?: boolean;
 }
 
 interface RatioEntry {
@@ -67,7 +80,11 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
   const dataGaps: string[] = [];
   for (const entry of entries) {
     if (entry.value === null) {
-      dataGaps.push(`${entry.name}: not available`);
+      dataGaps.push(
+        ratios.usesCblr
+          ? `${entry.name}: not reported — bank uses the community bank leverage ratio framework`
+          : `${entry.name}: not available`,
+      );
     }
   }
 
@@ -86,6 +103,20 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
       label: CATEGORY_LABELS.critically_undercapitalized,
       ratios_used,
       binding_constraint: "tangibleEquityToAssets",
+      dataGaps,
+    };
+  }
+
+  // CBLR banks report only the leverage ratio, which stands in for all four.
+  if (
+    ratios.usesCblr &&
+    ratios.tier1LeveragePct !== null &&
+    ratios.tier1LeveragePct > CBLR_WELL_CAPITALIZED_FLOOR_PCT
+  ) {
+    return {
+      category: "well_capitalized",
+      label: CATEGORY_LABELS.well_capitalized,
+      ratios_used,
       dataGaps,
     };
   }
@@ -118,12 +149,14 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
     }
   }
 
-  // 4. Well capitalized: ALL FOUR ratios must be present and meet well-cap thresholds
+  // 4. Well capitalized: every required ratio must be present and meet well-cap thresholds
   const wellThresholds = PCA_THRESHOLDS.well_capitalized;
-  const allFourPresent = available.length === 4;
+  const allRequiredPresent = entries.every(
+    (e) => e.value !== null || (e.key === "cet1" && ratios.cet1Required === false),
+  );
   const allMeetWellCap = available.every((e) => e.value! >= wellThresholds[e.key]);
 
-  if (allFourPresent && allMeetWellCap) {
+  if (allRequiredPresent && allMeetWellCap) {
     return {
       category: "well_capitalized",
       label: CATEGORY_LABELS.well_capitalized,
