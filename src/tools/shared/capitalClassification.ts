@@ -180,8 +180,9 @@ export function classifyCapital(ratios: RatioInput): CapitalClassification {
     };
   }
 
-  // A CBLR bank at or below the floor owes the risk-based ratios; without them
-  // leverage alone cannot show that it is adequately capitalized.
+  // A CBLR bank at or below the floor owes the risk-based ratios. One ratio is
+  // enough to fail (steps 2 and 3), but leverage alone cannot show that the bank
+  // is adequately capitalized.
   if (ratios.usesCblr && !allRequiredPresent) {
     return { category: "indeterminate", label: CATEGORY_LABELS.indeterminate, ratios_used, dataGaps };
   }

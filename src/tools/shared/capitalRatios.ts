@@ -29,7 +29,10 @@ export function reportedRatio(value: unknown): number | null {
   return n === null || n === 0 || !Number.isFinite(n) ? null : n;
 }
 
-/** The CET1 measure and today's PCA thresholds took effect January 1, 2015. */
+/**
+ * CET1 became a PCA measure, with today's thresholds, on January 1, 2015.
+ * A few dozen large banks already reported it in 2014.
+ */
 export function cet1MeasureExists(repdte: unknown): boolean {
   return repdte === undefined || repdte === null || String(repdte) >= "20150101";
 }
@@ -64,18 +67,22 @@ function firstReported(
 export function extractCapitalRatios(
   raw: Record<string, unknown>,
 ): CapitalRatios {
-  let cet1: CapitalRatioValue = { value: null };
-  if (cet1MeasureExists(raw.REPDTE)) {
-    cet1 = firstReported(raw, "IDT1CER");
-    const amount = asNumber(raw.RBCT1C);
-    const riskWeightedAssets = asNumber(raw.RWAJ);
-    if (cet1.value === null && amount !== null && riskWeightedAssets !== null && riskWeightedAssets > 0) {
-      // With risk-weighted assets reported, an amount of 0 is a real 0.
-      cet1 = {
-        value: (amount / riskWeightedAssets) * 100,
-        formula: "RBCT1C / RWAJ * 100",
-      };
-    }
+  let cet1 = firstReported(raw, "IDT1CER");
+  const cet1Amount = asNumber(raw.RBCT1C);
+  const riskWeightedAssets = asNumber(raw.RWAJ);
+  if (
+    cet1.value === null &&
+    cet1MeasureExists(raw.REPDTE) &&
+    cet1Amount !== null &&
+    riskWeightedAssets !== null &&
+    riskWeightedAssets > 0
+  ) {
+    // With risk-weighted assets reported, an amount of 0 is a real 0. Before
+    // 2015 it only means the bank did not report CET1 yet.
+    cet1 = {
+      value: (cet1Amount / riskWeightedAssets) * 100,
+      formula: "RBCT1C / RWAJ * 100",
+    };
   }
 
   let equityToAssets = firstReported(raw, "EQV");

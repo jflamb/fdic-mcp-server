@@ -303,7 +303,12 @@ export function extractCanonicalMetrics(
   };
 
   // Record data gaps for any metric that ended up null
+  // CBLR banks are not required to report these, so they are not gaps.
+  const notApplicable = new Set<string>(
+    capital.usesCblr ? ["cet1RatioPct", "tier1RiskBasedPct", "totalRiskBasedPct"] : [],
+  );
   for (const [key, value] of Object.entries(metrics)) {
+    if (notApplicable.has(key)) continue;
     if (value === null && !provenance[key as keyof CanonicalMetrics]) {
       dataGaps.push({
         metric: key,

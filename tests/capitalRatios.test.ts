@@ -57,6 +57,7 @@ describe("capital ratios", () => {
     });
     expect(result.capital_classification.dataGaps.join()).toContain("community bank leverage ratio");
     expect(result.risk_signals.filter((s) => s.category === "capital")).toEqual([]);
+    expect(result.data_quality.gaps.join()).not.toMatch(/cet1|RiskBased/);
     expect(scoreComponent("C", computeCamelsMetrics(CBLR_BANK)).flags).toEqual([]);
   });
 
@@ -65,6 +66,18 @@ describe("capital ratios", () => {
       .toBe("indeterminate");
     expect(assess({ ...CBLR_BANK, RBC1AAJ: 2.5 }).capital_classification.category)
       .toBe("significantly_undercapitalized");
+  });
+
+  it("does not claim capital is above minimums when the category is indeterminate", () => {
+    const quarter = (REPDTE: string, RBC1AAJ: number) => ({ ...CBLR_BANK, REPDTE, RBC1AAJ });
+    const result = assembleProxyAssessment({
+      rawFinancials: quarter("20260930", 7),
+      priorQuarters: ["20260630", "20260331", "20251231", "20250930"].map((d) => quarter(d, 10)),
+      repdte: "20260930",
+    });
+    expect(result.capital_classification.category).toBe("indeterminate");
+    const erosion = result.risk_signals.find((s) => s.code === "capital_buffer_erosion");
+    expect(erosion?.message).toMatch(/^Tier 1 leverage ratio declined 3\.00pp/);
   });
 
   it("uses the CBLR floor in force at the report date", () => {
@@ -111,7 +124,8 @@ describe("capital ratios", () => {
     const raw = { RBC1AAJ: 6, IDT1CER: 2.5, IDT1RWAJR: 7, RBCRWAJ: 11, EQV: 6 };
     const before = assess({ ...raw, REPDTE: "20141231" }).capital_classification;
     expect(before.category).toBe("well_capitalized");
-    expect(before.ratios_used.cet1).toBeNull();
+    expect(before.ratios_used.cet1).toBe(2.5);
+    expect(extractCapitalRatios({ REPDTE: "20141231", IDT1CER: 0, RBCT1C: 0, RWAJ: 1000 }).cet1.value).toBeNull();
     expect(assess({ ...raw, REPDTE: "20150331" }).capital_classification.category)
       .toBe("significantly_undercapitalized");
   });
