@@ -13,7 +13,7 @@ describe("extractCanonicalMetrics", () => {
     const raw: Record<string, unknown> = {
       ASSET: 500000, DEP: 400000, DEPDOM: 380000,
       EQTOT: 50000, NETINC: 5000,
-      IDT1CER: 9.5, IDT1RWAJR: 14.2, EQV: 10.0,
+      RBC1AAJ: 9.5, IDT1RWAJR: 14.2, EQV: 10.0,
       ROA: 1.0, ROE: 10.0, NIMY: 3.5, EEFFR: 60.0, ROAPTX: 1.2,
       LNLSDEPR: 80.0, DEPDASTR: 76.0,
       COREDEP: 350000, BROR: 5.0, CHBALR: 8.0,
@@ -145,7 +145,6 @@ describe("toLegacyCamelsMetrics", () => {
 describe("FIELD_ALIASES", () => {
   it("defines aliases for key metrics", () => {
     expect(FIELD_ALIASES.NIMY).toContain("NIM");
-    expect(FIELD_ALIASES.IDT1CER).toBeDefined();
     expect(FIELD_ALIASES.ROA).toBeDefined();
   });
 });
@@ -165,7 +164,7 @@ describe("CANONICAL_FIELDS", () => {
       expect(canonicalSet.has(field), `CANONICAL_FIELDS missing CAMELS field: ${field}`).toBe(true);
     }
     // Proxy-specific fields required for capital classification, sensitivity, and liquidity
-    for (const field of ["RBCT1J", "RBCRWAJ", "ASSTLT", "VOLIAB", "DEPDOM", "OTHBRF"]) {
+    for (const field of ["RBC1AAJ", "IDT1CER", "RBCRWAJ", "ASSTLT", "VOLIAB", "DEPDOM", "OTHBRF"]) {
       expect(canonicalSet.has(field), `CANONICAL_FIELDS missing proxy field: ${field}`).toBe(true);
     }
   });

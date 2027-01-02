@@ -5,7 +5,7 @@ describe("assembleProxyAssessment", () => {
   const healthyBank: Record<string, unknown> = {
     ASSET: 500000, DEP: 400000, DEPDOM: 380000,
     EQTOT: 50000, NETINC: 5000,
-    IDT1CER: 9.5, IDT1RWAJR: 14.2, RBCT1J: 8.0, RBCRWAJ: 15.0, EQV: 10.0,
+    RBC1AAJ: 9.5, IDT1RWAJR: 14.2, IDT1CER: 8.0, RBCRWAJ: 15.0, EQV: 10.0,
     ROA: 1.0, ROAPTX: 1.2, ROE: 10.0, NIMY: 3.5, EEFFR: 58.0,
     LNLSDEPR: 78.0, DEPDASTR: 76.0,
     COREDEP: 350000, BROR: 3.0, CHBALR: 8.0,
@@ -46,7 +46,7 @@ describe("assembleProxyAssessment", () => {
     const stressed = {
       ...healthyBank,
       ROA: -0.5, ROE: -5.0, NIMY: 1.8, EEFFR: 90.0,
-      IDT1CER: 4.5, EQV: 5.0, IDT1RWAJR: 5.5,
+      RBC1AAJ: 4.5, EQV: 5.0, IDT1RWAJR: 5.5,
       LNRESNCR: 40.0, NCLNLSR: 4.0,
     };
     const result = assembleProxyAssessment({
@@ -64,7 +64,7 @@ describe("assembleProxyAssessment", () => {
       ...healthyBank,
       ROA: -0.2, ROE: -2.0, NIMY: 1.8, EEFFR: 90.0, // terrible earnings
       NCLNLSR: 5.0, NTLNLSR: 2.5, LNRESNCR: 40.0, // terrible asset quality
-      IDT1CER: 4.2, EQV: 4.5, IDT1RWAJR: 5.5, RBCRWAJ: 7.0, // weak capital
+      RBC1AAJ: 4.2, EQV: 4.5, IDT1RWAJR: 5.5, RBCRWAJ: 7.0, // weak capital
       LNLSDEPR: 110.0, BROR: 20.0, CHBALR: 1.5, COREDEP: 150000, // stressed liquidity
     };
     const result = assembleProxyAssessment({
@@ -122,7 +122,7 @@ describe("assembleProxyAssessment", () => {
       ASSET: 500000, DEP: 400000, DEPDOM: 380000,
       EQTOT: 35000, NETINC: 5000,
       // PCA: all four ratios above well-capitalized thresholds
-      IDT1CER: 6.0, IDT1RWAJR: 9.0, RBCT1J: 7.0, RBCRWAJ: 11.0,
+      RBC1AAJ: 6.0, IDT1RWAJR: 9.0, IDT1CER: 7.0, RBCRWAJ: 11.0,
       // Legacy: EQV below "Strong" (10) and "Satisfactory" (8) thresholds → legacy would rate 3 or 4
       EQV: 7.0,
       ROA: 1.0, ROAPTX: 1.2, ROE: 10.0, NIMY: 3.5, EEFFR: 58.0,
@@ -146,7 +146,7 @@ describe("assembleProxyAssessment", () => {
     const undercap: Record<string, unknown> = {
       ASSET: 500000, DEP: 400000, DEPDOM: 380000,
       EQTOT: 20000, NETINC: 2000,
-      IDT1CER: 3.5, IDT1RWAJR: 5.5, RBCT1J: 4.0, RBCRWAJ: 7.5,
+      RBC1AAJ: 3.5, IDT1RWAJR: 5.5, IDT1CER: 4.0, RBCRWAJ: 7.5,
       EQV: 4.0,
       ROA: 1.0, ROAPTX: 1.2, ROE: 10.0, NIMY: 3.5, EEFFR: 58.0,
       LNLSDEPR: 78.0, DEPDASTR: 76.0,
@@ -168,7 +168,7 @@ describe("assembleProxyAssessment", () => {
       rawFinancials: {
         ASSET: 500000, DEP: 400000, DEPDOM: 380000,
         EQTOT: 50000, NETINC: 5000,
-        IDT1CER: 9.5, IDT1RWAJR: 14.2, RBCT1J: 8.0, RBCRWAJ: 15.0, EQV: 10.0,
+        RBC1AAJ: 9.5, IDT1RWAJR: 14.2, IDT1CER: 8.0, RBCRWAJ: 15.0, EQV: 10.0,
         ROA: 1.0, ROAPTX: 1.2, ROE: 10.0, NIMY: 3.5, EEFFR: 58.0,
         LNLSDEPR: 78.0, DEPDASTR: 76.0,
         COREDEP: 350000, BROR: 3.0, CHBALR: 8.0,

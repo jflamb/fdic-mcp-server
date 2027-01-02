@@ -1,6 +1,7 @@
 import { asNumber } from "./queryUtils.js";
+import { extractCapitalRatios, reportedRatio } from "./capitalRatios.js";
 
-export const UBPR_FIELDS = "CERT,REPDTE,ASSET,ROA,ROE,ROAPTX,NIMY,EEFFR,INTINC,EINTEXP,NONII,NONIX,NETINC,ELNATRY,LNLSNET,LNRE,LNCI,LNCON,LNAG,DEP,COREDEP,DEPDOM,DEPFOR,BROR,FREPP,IDT1CER,IDT1RWAJR,EQV,EQTOT,LNLSDEPR,DEPDASTR,CHBALR,NPERFV,NCLNLSR,NTLNLSR,LNATRESR,LNRESNCR,SC";
+export const UBPR_FIELDS = "CERT,REPDTE,ASSET,ROA,ROE,ROAPTX,NIMY,EEFFR,INTINC,EINTEXP,NONII,NONIX,NETINC,ELNATRY,LNLSNET,LNRE,LNCI,LNCON,LNAG,DEP,COREDEP,DEPDOM,DEPFOR,BROR,FREPP,RBC1AAJ,IDT1RWAJR,RBC1RWAJ,RWAJ,EQV,EQTOT,LNLSDEPR,DEPDASTR,CHBALR,NPERFV,NCLNLSR,NTLNLSR,LNATRESR,LNRESNCR,SC";
 
 export interface UbprSummary {
   roa: number | null;
@@ -63,6 +64,7 @@ export function computeUbprRatios(raw: Record<string, unknown>): UbprRatioGroup 
   const coredep = asNumber(raw.COREDEP);
   const asset = asNumber(raw.ASSET);
   const eqtot = asNumber(raw.EQTOT);
+  const capital = extractCapitalRatios(raw);
 
   return {
     summary: {
@@ -79,9 +81,9 @@ export function computeUbprRatios(raw: Record<string, unknown>): UbprRatioGroup 
       ag_share: safePct(lnag, lnlsnet),
     },
     capital: {
-      tier1_leverage: asNumber(raw.IDT1CER),
-      tier1_rbc: asNumber(raw.IDT1RWAJR),
-      equity_ratio: safePct(eqtot, asset),
+      tier1_leverage: capital.leverage.value,
+      tier1_rbc: capital.tier1RiskBased.value,
+      equity_ratio: reportedRatio(safePct(eqtot, asset)),
     },
     liquidity: {
       loan_to_deposit: safePct(lnlsnet, dep),

@@ -1,3 +1,5 @@
+import { extractCapitalRatios } from "./capitalRatios.js";
+
 export type Rating = 1 | 2 | 3 | 4 | 5;
 
 export interface CamelsMetrics {
@@ -81,7 +83,7 @@ const RATING_LABELS: Record<Rating, string> = {
 
 export const CAMELS_FIELDS = [
   "CERT", "REPDTE", "ASSET",
-  "EQTOT", "EQV", "IDT1CER", "IDT1RWAJR",
+  "EQTOT", "EQV", "RBC1AAJ", "IDT1RWAJR", "RBC1RWAJ", "RWAJ",
   "NPERFV", "NCLNLSR", "NTLNLSR", "LNATRESR", "LNRESNCR", "ELNATRY",
   "ROA", "ROAPTX", "ROE", "NIMY", "EEFFR", "NETINC",
   "INTINC", "EINTEXP", "NONII", "NONIX",
@@ -102,6 +104,7 @@ export function computeCamelsMetrics(
   current: Record<string, unknown>,
   prior?: Record<string, unknown>[],
 ): CamelsMetrics {
+  const capital = extractCapitalRatios(current);
   const dep = safe(current.DEP);
   const asset = safe(current.ASSET);
   const coredep = safe(current.COREDEP);
@@ -124,9 +127,9 @@ export function computeCamelsMetrics(
     : null;
 
   return {
-    equity_ratio: safe(current.EQV),
-    tier1_leverage: safe(current.IDT1CER),
-    tier1_rbc: safe(current.IDT1RWAJR),
+    equity_ratio: capital.equityToAssets.value,
+    tier1_leverage: capital.leverage.value,
+    tier1_rbc: capital.tier1RiskBased.value,
     noncurrent_assets_ratio: safe(current.NPERFV),
     noncurrent_loans_ratio: safe(current.NCLNLSR),
     net_chargeoff_ratio: safe(current.NTLNLSR),
@@ -204,7 +207,7 @@ export function scoreComponent(
       label: rule.label,
       value,
       rating,
-      rating_label: RATING_LABELS[rating],
+      rating_label: value !== null ? RATING_LABELS[rating] : "Not rated",
       unit: rule.unit,
     });
 

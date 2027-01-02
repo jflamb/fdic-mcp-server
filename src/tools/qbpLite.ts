@@ -1,3 +1,4 @@
+import { cet1MeasureExists, reportedRatio } from "./shared/capitalRatios.js";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/server";
 import { CHARACTER_LIMIT, ENDPOINTS } from "../constants.js";
@@ -173,12 +174,13 @@ function weightedAverage(
   records: FinancialRecord[],
   valueField: string,
   weightField: string,
+  readValue: (value: unknown, record: FinancialRecord) => number | null = asNumber,
 ): number | null {
   let weightedSum = 0;
   let weightSum = 0;
 
   for (const record of records) {
-    const value = asNumber(record[valueField]);
+    const value = readValue(record[valueField], record);
     const weight = asNumber(record[weightField]);
     if (value !== null && weight !== null && weight > 0) {
       weightedSum += value * weight;
@@ -209,13 +211,22 @@ function sumRatioPct(
   numeratorField: string,
   denominatorField: string,
 ): number | null {
-  return dividePct(sumField(records, numeratorField), sumField(records, denominatorField));
+  // Banks that use the community bank leverage ratio report capital but no
+  // risk-weighted assets; counting their capital would inflate the ratio.
+  const reporting = records.filter(
+    (r) => asNumber(r[numeratorField]) !== null && (asNumber(r[denominatorField]) ?? 0) > 0,
+  );
+  return dividePct(sumField(reporting, numeratorField), sumField(reporting, denominatorField));
 }
+
+// Fallback averages only: a 0 here can mean the bank reports a sibling field.
+const nonzeroRatio = (value: unknown) => reportedRatio(value);
 
 export function aggregateFinancialRecords(records: FinancialRecord[]): AggregateMetrics {
   const totalAssets = sumField(records, "ASSET");
   const totalLoans = sumField(records, "LNLSNET");
   const equityCapital = sumField(records, "EQTOT");
+  const cet1Records = records.filter((r) => cet1MeasureExists(r.REPDTE));
 
   return {
     institution_count: records.length,
@@ -231,16 +242,16 @@ export function aggregateFinancialRecords(records: FinancialRecord[]): Aggregate
     net_interest_margin_pct: weightedAverage(records, "NIMY", "ERNAST"),
     noncurrent_loans_pct: weightedAverage(records, "NCLNLSR", "LNLSNET"),
     net_chargeoffs_pct: weightedAverage(records, "NTLNLSR", "LNLSNET"),
-    leverage_ratio_pct: weightedAverage(records, "RBC1AAJ", "ASSET"),
+    leverage_ratio_pct: weightedAverage(records, "RBC1AAJ", "ASSET", (v, r) => reportedRatio(v, r.RWAJ)),
     common_equity_tier1_ratio_pct:
-      sumRatioPct(records, "RBCT1C", "RWAJ") ??
-      weightedAverage(records, "RBCT1CER", "RWAJ"),
+      sumRatioPct(cet1Records, "RBCT1C", "RWAJ") ??
+      weightedAverage(cet1Records, "RBCT1CER", "RWAJ", nonzeroRatio),
     tier1_risk_based_ratio_pct:
       sumRatioPct(records, "RBCT1", "RWAJ") ??
-      weightedAverage(records, "IDT1RWAJR", "RWAJ"),
+      weightedAverage(records, "IDT1RWAJR", "RWAJ", nonzeroRatio),
     total_risk_based_ratio_pct:
       sumRatioPct(records, "RBC", "RWAJT") ??
-      weightedAverage(records, "RBCRWAJ", "RWAJT"),
+      weightedAverage(records, "RBCRWAJ", "RWAJT", nonzeroRatio),
   };
 }
 

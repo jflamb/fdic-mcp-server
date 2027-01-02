@@ -29,6 +29,7 @@ import {
   type Rating,
 } from "./shared/camelsScoring.js";
 import { CANONICAL_FIELDS } from "./shared/metricNormalization.js";
+import { reportedRatio } from "./shared/capitalRatios.js";
 import { assembleProxyAssessment } from "./shared/publicCamelsProxy.js";
 import { fetchHistoryEvents } from "./shared/historyFetch.js";
 
@@ -41,7 +42,7 @@ const COMPONENT_NAMES: Record<string, string> = {
 };
 
 const TREND_METRICS: { key: keyof CamelsMetrics; fdic_field: string; higher_is_better: boolean }[] = [
-  { key: "tier1_leverage", fdic_field: "IDT1CER", higher_is_better: true },
+  { key: "tier1_leverage", fdic_field: "RBC1AAJ", higher_is_better: true },
   { key: "noncurrent_loans_ratio", fdic_field: "NCLNLSR", higher_is_better: false },
   { key: "roa", fdic_field: "ROA", higher_is_better: true },
   { key: "nim", fdic_field: "NIMY", higher_is_better: true },
@@ -315,7 +316,10 @@ NOTE: Management (M) is omitted from component scoring — cannot be assessed fr
             for (const tm of TREND_METRICS) {
               const timeseries = allQuarters.map((q) => ({
                 repdte: String(q.REPDTE ?? ""),
-                value: typeof q[tm.fdic_field] === "number" ? (q[tm.fdic_field] as number) : null,
+                value:
+                  tm.key === "tier1_leverage"
+                    ? reportedRatio(q[tm.fdic_field], q.RWAJ)
+                    : typeof q[tm.fdic_field] === "number" ? (q[tm.fdic_field] as number) : null,
               }));
               timeseries.reverse();
               trends.push(analyzeTrend(String(tm.key), timeseries, tm.higher_is_better));
