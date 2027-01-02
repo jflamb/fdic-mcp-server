@@ -79,13 +79,17 @@ async function mcpRequest(method: string, params: Record<string, unknown> = {}) 
   return body.result;
 }
 
-function callTool(name: string, args: Record<string, unknown>) {
-  return mcpRequest("tools/call", { name, arguments: args });
+async function callTool(name: string, args: Record<string, unknown>) {
+  const result = await mcpRequest("tools/call", { name, arguments: args });
+  expect(result.isError, result.content?.[0]?.text).toBeFalsy();
+  return result;
 }
 
 describe("Live FDIC API smoke tests", () => {
   // Increase timeout — real API calls may take a few seconds
   const TIMEOUT = 30_000;
+  // The health tool has its own 90-second limit, so let it report a timeout itself.
+  const ASSESS_TIMEOUT = 100_000;
 
   describe("Institution search", () => {
     it(
@@ -247,20 +251,16 @@ describe("Live FDIC API smoke tests", () => {
         expect(sc.components).toBeDefined();
         expect(sc.proxy).toBeDefined();
       },
-      TIMEOUT,
+      ASSESS_TIMEOUT,
     );
   });
 
   // Published past quarters for banks whose filings exercise one FDIC field rule
   // each. These catch a misread field, which structure checks cannot.
   describe("Known bank results", () => {
-    // The tool has its own 90-second limit, so let it report a timeout itself.
-    const ASSESS_TIMEOUT = 100_000;
-
     async function assess(cert: number, repdte: string) {
-      const result = await callTool("fdic_analyze_bank_health", { cert, repdte, quarters: 1 });
-      expect(result.isError, result.content?.[0]?.text).toBeFalsy();
-      return result.structuredContent.proxy;
+      const args = { cert, repdte, quarters: 1 };
+      return (await callTool("fdic_analyze_bank_health", args)).structuredContent.proxy;
     }
     const codes = (proxy: { risk_signals: { code: string }[] }) =>
       proxy.risk_signals.map((s) => s.code);
@@ -296,11 +296,12 @@ describe("Live FDIC API smoke tests", () => {
     );
 
     it(
-      "flags a bank that reports a 0% leverage ratio",
+      "flags a bank that reports 0% capital ratios",
       async () => {
         // Rock River Bank, shortly before it failed: a real 0%, not a missing ratio.
         const proxy = await assess(15302, "20090630");
         expect(proxy.key_metrics.tier1LeveragePct).toBe(0);
+        expect(proxy.key_metrics.totalRiskBasedPct).toBe(0);
         expect(proxy.overall.band).toBe("high_risk");
         expect(codes(proxy)).toContain("capital_undercapitalized");
       },
