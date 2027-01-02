@@ -530,20 +530,25 @@ async function runSearch(
   const shouldIncludeBranches = shouldSearchBranches(normalized);
   const shouldIncludeSchemas = shouldSearchSchemas(normalized);
 
-  const institutionLookup = safeSearch(() => searchInstitutions(normalized, signal), signal);
+  const start = (lookup: typeof searchInstitutions) => {
+    const results = safeSearch(() => lookup(normalized, signal), signal);
+    // Not every lookup ends up awaited, and an unhandled rejection would stop the server.
+    results.catch(() => {});
+    return results;
+  };
   let failureLookup: Promise<SearchResult[]> | undefined;
   let branchLookup: Promise<SearchResult[]> | undefined;
-  const startFailures = () => (failureLookup ??= safeSearch(() => searchFailures(normalized, signal), signal));
-  const startBranches = () => (branchLookup ??= safeSearch(() => searchBranches(normalized, signal), signal));
+  const startFailures = () => (failureLookup ??= start(searchFailures));
+  const startBranches = () => (branchLookup ??= start(searchBranches));
+  const institutionLookup = start(searchInstitutions);
   if (shouldIncludeFailures) startFailures();
   if (shouldIncludeBranches) startBranches();
 
   // Failures and branches are also the fallback when no institution matches.
   // Start them early if the institution lookup is slow, so its retries do not delay them.
   const startFallback = () => {
-    // Not awaited if an institution matches after all.
-    startFailures().catch(() => {});
-    startBranches().catch(() => {});
+    startFailures();
+    startBranches();
   };
   const slowLookupTimer = setTimeout(startFallback, FALLBACK_DELAY_MS);
   const institutions = await institutionLookup.finally(() => clearTimeout(slowLookupTimer));

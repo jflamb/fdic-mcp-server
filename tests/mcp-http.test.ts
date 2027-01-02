@@ -291,6 +291,12 @@ describe("HTTP MCP server", () => {
       name: "fdic_analyze_bank_health",
       args: { cert: 3511, repdte: "20241231" },
     },
+    {
+      // Vitest fails the run if the second lookup's rejection goes unhandled.
+      label: "search with two lookups running",
+      name: "search",
+      args: { query: "branches in Austin" },
+    },
   ])("propagates client request cancellation to in-flight upstream FDIC calls ($label)", async ({ name, args }) => {
     const observedSignals: Array<AbortSignal | undefined> = [];
     let markRequestStarted!: () => void;
