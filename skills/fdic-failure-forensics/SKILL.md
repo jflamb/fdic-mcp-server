@@ -1,93 +1,117 @@
 ---
-name: fdic-portfolio-surveillance
+name: fdic-failure-forensics
 description: >
-  Comprehensive portfolio-level FDIC surveillance workflow. Screens a defined universe of institutions, ranks them by emerging risk and relative health, and produces a decision-ready watchlist grouped into Escalate, Monitor, and No Immediate Concern tiers.
+  Retrospective failure-forensics workflow for a single FDIC-insured institution. Reconstructs the pre-failure financial timeline from public FDIC data, identifies the earliest visible warning signals, and explains likely drivers of deterioration.
 allowed-tools:
   - mcp__plugin_fdic-mcp-server_fdic__fdic_search_institutions
   - mcp__fdic__fdic_search_institutions
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_get_institution_failure
+  - mcp__fdic__fdic_get_institution_failure
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_search_financials
+  - mcp__fdic__fdic_search_financials
   - mcp__plugin_fdic-mcp-server_fdic__fdic_detect_risk_signals
   - mcp__fdic__fdic_detect_risk_signals
-  - mcp__plugin_fdic-mcp-server_fdic__fdic_compare_peer_health
-  - mcp__fdic__fdic_compare_peer_health
-  - mcp__plugin_fdic-mcp-server_fdic__fdic_compare_bank_snapshots
-  - mcp__fdic__fdic_compare_bank_snapshots
   - mcp__plugin_fdic-mcp-server_fdic__fdic_analyze_bank_health
   - mcp__fdic__fdic_analyze_bank_health
+  - mcp__plugin_fdic-mcp-server_fdic__fdic_search_history
+  - mcp__fdic__fdic_search_history
   - mcp__plugin_fdic-mcp-server_fdic__fdic_analyze_funding_profile
   - mcp__fdic__fdic_analyze_funding_profile
   - mcp__plugin_fdic-mcp-server_fdic__fdic_analyze_credit_concentration
   - mcp__fdic__fdic_analyze_credit_concentration
-  - mcp__plugin_fdic-mcp-server_fdic__fdic_ubpr_analysis
-  - mcp__fdic__fdic_ubpr_analysis
   - mcp__plugin_fdic-mcp-server_fdic__fdic_regional_context
   - mcp__fdic__fdic_regional_context
 ---
 
 <!-- ⚠️ GENERATED FILE — DO NOT EDIT MANUALLY
-     Source: extensions/workflows/fdic-portfolio-surveillance/
+     Source: extensions/workflows/fdic-failure-forensics/
      Generator: scripts/extensions/build-adapters.mjs
      Edit the canonical extension definition and re-run: npm run extensions:build -->
 
-# FDIC Portfolio Surveillance Workflow
+# FDIC Failure Forensics Workflow
 
 ## Skill Type: RIGID
 
-Follow every phase in order. Do not produce output before completing Phase 3.
+Follow every phase in order. Do not skip phases. Do not produce any report output before completing Phase 3.
 
 ## Composition
 
 This workflow uses:
-- **Persona:** `fdic-skill-builder` — enforces FDIC data rules and three-outcome-state discipline
-- **Tools:** `fdic-core-mcp` + `fdic-analysis-mcp` — full FDIC data and analysis surface
+- **Persona:** `fdic-skill-builder` — enforces FDIC data rules, dependency-tier modeling, and three-outcome-state discipline
+- **Tools:** `fdic-core-mcp` + `fdic-analysis-mcp` — full FDIC data retrieval and analysis surface
 
 ## When to Activate
 
-- Screen, triage, or surveil a group of institutions
-- Build a watchlist for a state, asset tier, or peer cohort
-- Rank banks by risk, health, or deterioration across a portfolio
+- Analyze or reconstruct a bank failure
+- Review what public data showed before a specific institution failed
+- Perform a post-mortem or forensic review of a failed bank
+- Identify early warning signals that preceded a failure
 
-Do **not** activate for single-institution deep dives.
+Do **not** activate for active institution deep dives or multi-institution screening.
 
-## Phase 1 — Universe Construction
+## Phase 1 — Institution Resolution and Failure Confirmation
 
-### Step 1: Build the institution roster
-`fdic_search_institutions` with universe parameters:
-- State: `filters: "STALP:<XX> AND ACTIVE:1"`, fields: CERT,NAME,ASSET,DEP,STALP,BKCLASS,ACTIVE, sort: ASSET DESC, limit: 500
-- Asset range: `filters: "ACTIVE:1 AND ASSET:[<min> TO <max>]"`
-- CERT list: `filters: "CERT:(<cert1> OR <cert2> OR ...)"`
+### Step 1: Resolve to CERT
 
-Zero results = **hard-stop**.
+**Path A — CERT provided:** `fdic_search_institutions` with `filters: "CERT:<cert>"`.
+**Path B — Name provided:** Search with `filters: "NAME:\"<name>\""`, limit 10, include inactive. If multiple candidates, present disambiguation list and wait.
+**Zero results:** Stop and ask the user to refine or provide a CERT.
 
-### Step 2: Derive date parameters
-Record effective repdte and start_repdte from first tool response.
+### Step 2: Confirm failure
 
-## Phase 2 — Risk Screening (parallel)
+Call `fdic_get_institution_failure` with confirmed cert.
+If no failure record: **hard-stop.** Suggest using a deep-dive workflow instead.
+Extract: FAILDATE, RESTYPE, COST, QBFASSET, QBFDEP, BIDNAME, CHCLASS.
 
-### Step 3: Risk signals — `fdic_detect_risk_signals`, min_severity: warning
-### Step 4: Peer health — `fdic_compare_peer_health`, sort_by: composite
-### Step 5: Snapshots — `fdic_compare_bank_snapshots` for trend confirmation
+### Step 3: Derive date parameters
 
-## Phase 3 — Triage
+- `last_repdte`: last quarter-end on or before FAILDATE
+- `lookback_start`: quarter-end N quarters before last_repdte (default N=8)
 
-**Escalate:** critical signal OR proxy band high_risk/weak OR composite 3+ OR 3+ warnings OR persistent adverse trend.
-**Monitor:** 1-2 warnings without critical OR component 3+ in any dimension OR rapid growth + warning.
-**No Immediate Concern:** no signals, strong proxy, all components 1-2.
+**Hard Boundary:** Do NOT proceed without confirmed CERT with failure record and validated dates.
 
-Rank within tiers by severity. Every Escalate/Monitor institution gets explicit driver text.
+## Phase 2 — Data Collection
 
-## Phase 4 — Follow-Through (top 3 Escalate)
+### Step 4: Financial timeline (Hard)
+`fdic_search_financials` — cert, fields: CERT,REPDTE,ASSET,DEP,NETINC,ROA,ROE,NETNIM,EQ,LNLSNET, sort_by: REPDTE DESC, limit: lookback+2. Zero records = **hard-stop**.
 
-- `fdic_analyze_bank_health` for each
-- Domain follow-up based on signals (funding/credit/earnings)
-- `fdic_regional_context` once for the universe
+### Step 5: Risk signals (Hard)
+`fdic_detect_risk_signals` — certs: [cert], repdte: last_repdte, quarters: lookback, min_severity: warning. Zero signals = analytically significant finding.
 
-## Phase 5 — Report Assembly
+### Step 6: Health assessment (Soft)
+`fdic_analyze_bank_health` — cert, repdte, quarters. Failure → note and continue.
 
-1. **Universe Definition** — parameters, count, date basis
-2. **Screening Summary** — quantitative overview
-3. **Ranked Watchlist** — Escalate/Monitor/No Immediate Concern tables with driver text
-4. **Escalated Institution Follow-Through** — highlights and next steps
-5. **Caveats** — date basis, proxy disclaimer, peer limitations, staleness
+### Step 7: Structural history (Soft)
+`fdic_search_history` — cert, limit 20, sort PROCDATE DESC. Failure → note and continue.
+
+### Step 8: Domain follow-up (Conditional)
+- Funding stress OR deposits down >15% → `fdic_analyze_funding_profile`
+- Credit signals OR net loans up >20% with declining earnings → `fdic_analyze_credit_concentration`
+
+### Step 9: Regional context (Soft)
+`fdic_regional_context` — cert, repdte. Failure → omit section.
+
+## Phase 3 — Report Assembly
+
+Fixed 8-section order. Core sections (1-5, 8) always present. Sections 6-7 only if data collected.
+
+1. **Institution Identification** — name, CERT, location, assets/deposits at failure
+2. **Failure Event Summary** — FAILDATE, RESTYPE, acquirer, DIF cost, date range
+3. **Pre-Failure Financial Timeline** — quarterly table + trend narrative, inflection point
+4. **Earliest Warning Signals** — signals by severity, proxy summary if available; absence = key finding
+5. **Likely Failure Drivers** — every statement tagged [Observed], [Inferred], or [Unknown from public data]
+6. **Domain Analysis** (conditional) — funding and/or credit concentration
+7. **Regional Context** (if available)
+8. **Caveats and Limitations** — data source, temporal gap, proxy disclaimer, retrospective framing
+
+## Output Rules
+
+- Neutral, forensic, supervisory-safe tone
+- Every Section 5 statement must be tagged
+- Exact dates always
+- Three outcome states: No data / Not applicable / Tool failure
+- "the data showed" not "the bank should have"
+- No supervisory impersonation
 
 ## FDIC Data Context
 
@@ -249,5 +273,3 @@ Extensions must clearly attribute data sources and analytical methods.
 5. **Hindsight discipline.** Write "the data showed" not "the bank should have." Retrospective analysis is reconstruction, not prediction.
 
 6. **Report footer.** Include a standard footer attributing the data source and analytical model.
-
-$ARGUMENTS

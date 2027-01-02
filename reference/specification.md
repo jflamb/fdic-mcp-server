@@ -114,13 +114,17 @@ All three tools include `model: "public_camels_proxy_v1"` and `official_status` 
 
 **Important:** This is a public-data analytical proxy — not an official CAMELS rating or confidential supervisory conclusion. The Management (M) component is not scored directly; it appears only as a pattern-based overlay.
 
-## Claude Code Skills
+## Plugin Skills
 
-The repository ships one Claude Code slash command skill in `.claude/commands/`:
+The plugin ships four workflow skills and one conventions skill under `skills/`, for Claude Code and Codex:
 
-| Skill file | Command | Description |
-|------------|---------|-------------|
-| `fdic-bank-deep-dive.md` | `/fdic-bank-deep-dive` | Chains nine MCP tools into a ten-section narrative report for a single institution. Accepts a bank name or CERT number and an optional quarter-end `repdte`. For inactive institutions, derives the analysis date from the institution's last reported `REPDTE`. |
+| Skill | Description |
+|-------|-------------|
+| `fdic-bank-deep-dive` | Chains nine MCP tools into a ten-section narrative report for a single institution. Accepts a bank name or CERT number and an optional quarter-end `repdte`. For inactive institutions, derives the analysis date from the institution's last reported `REPDTE`. |
+| `fdic-examiner-overlay` | Layers examiner inputs onto the public CAMELS proxy baseline, with bounded adjustments and a confirmation step. |
+| `fdic-failure-forensics` | Reconstructs the pre-failure timeline of a failed institution. |
+| `fdic-portfolio-surveillance` | Screens a group of institutions into a ranked watchlist. |
+| `fdic-mcp-server` | FDIC date, unit, and identifier conventions for using the tools. |
 
 Skills are prompt documents — not server-side code — and are versioned alongside the MCP tools they depend on.
 

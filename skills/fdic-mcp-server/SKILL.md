@@ -60,13 +60,13 @@ Choose the narrowest tool surface that answers the user's question:
   - Quarterly Banking Profile aggregates: `fdic_qbp_lite_data` for industry-wide and community-bank QBP executive snapshots, trend series, credit quality, and capital ratios
 - **Retrieval aliases (`chatgpt-aliases` / `chatgpt` profile):**
   - `fdic_search` and `fdic_fetch` provide citation-style search and fetch across institutions, failures, branches, and schema docs.
-  - The Claude Code plugin configures `FDIC_MCP_PROFILE=core,analysis,chatgpt-aliases,prompts,resources`, exposing namespaced `fdic_search` and `fdic_fetch` (omitting un-prefixed `search`/`fetch` to avoid collisions with other connectors). Narrow or expand `FDIC_MCP_PROFILE` (`all`, `core`, `analysis`, `chatgpt`, `chatgpt-canonical`, `chatgpt-aliases`, `prompts`, `resources`) if a custom host configuration is needed.
+  - The plugin configures `FDIC_MCP_PROFILE=core,analysis,chatgpt-aliases,prompts,resources`, exposing namespaced `fdic_search` and `fdic_fetch` (omitting un-prefixed `search`/`fetch` to avoid collisions with other connectors). Narrow or expand `FDIC_MCP_PROFILE` (`all`, `core`, `analysis`, `chatgpt`, `chatgpt-canonical`, `chatgpt-aliases`, `prompts`, `resources`) if a custom host configuration is needed.
 
-## Bundled Slash Commands
+## Bundled Workflows
 
-Use the bundled Claude Code slash commands (or matching MCP Prompts) for structured multi-tool workflows:
+Use the plugin's workflow skills (or the matching, shorter MCP Prompts) for structured multi-tool reports. In Claude Code, type the `/` name below. In Codex, type `$` and choose the same name:
 
-| Slash Command | MCP Prompt | When to Use |
+| Workflow | MCP Prompt | When to Use |
 |---|---|---|
 | `/fdic-bank-deep-dive` | `bank_deep_dive` | Comprehensive single-institution report (health, UBPR, peers, credit, funding, securities, franchise, regional context) |
 | `/fdic-failure-forensics` | `failure_forensics` | Retrospective pre-failure timeline, earliest public-data warning signals, and failure drivers |

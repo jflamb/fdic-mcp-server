@@ -18,9 +18,10 @@ Bank Deep Dive produces a comprehensive single-institution report by combining n
 |--------|---------------|
 | Any client that supports MCP prompts | Choose the `bank_deep_dive` prompt |
 | Claude Code with the [plugin]({{ '/clients/#claude-code' | relative_url }}) | `/fdic-bank-deep-dive` |
+| Codex with the [plugin]({{ '/clients/#codex' | relative_url }}) | Type `$` and choose `fdic-bank-deep-dive` |
 | Any other MCP client | Describe the report you want, or ask for the [tools listed below](#under-the-hood) |
 
-The rest of this page describes the `/fdic-bank-deep-dive` version. The MCP prompt is shorter: it takes fewer inputs and may call different tools. For an inactive bank, give the prompt a report date; it doesn't find the last reported quarter for you.
+The rest of this page describes the plugin version. The MCP prompt is shorter: it takes fewer inputs and may call different tools. For an inactive bank, give the prompt a report date; it doesn't find the last reported quarter for you.
 
 ## When to Use It
 

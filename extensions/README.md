@@ -93,7 +93,7 @@ npm test                      # extension tests must pass
 
 ## Key Rules
 
-- **`extensions/` is the source of truth.** Do not hand-edit files under `adapters/` or workflow-generated `.claude/commands/` files.
+- **`extensions/` is the source of truth.** Do not hand-edit files under `adapters/` or workflow-generated `skills/` files.
 - **All extensions use canonical kind directories (`personas/`, `tools/`, `workflows/`).** The transitional `capabilities/` layout and `extension.schema.json` have been retired.
 - **Shared context and policies are not duplicated.** Reference them by relative path in manifests.
 - **Tool names must match real MCP tools.** The validator enforces this.

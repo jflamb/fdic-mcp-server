@@ -1,3 +1,9 @@
+---
+name: fdic-portfolio-surveillance
+description: >
+  Comprehensive portfolio-level FDIC surveillance workflow. Screens a defined universe of institutions, ranks them by emerging risk and relative health, and produces a decision-ready watchlist grouped into Escalate, Monitor, and No Immediate Concern tiers.
+---
+
 <!-- ⚠️ GENERATED FILE — DO NOT EDIT MANUALLY
      Source: extensions/workflows/fdic-portfolio-surveillance/
      Generator: scripts/extensions/build-adapters.mjs
@@ -39,22 +45,26 @@ Do **not** activate for single-institution deep dives.
 
 Zero results = **hard-stop**.
 
-### Step 2: Derive date parameters
-Record effective repdte and start_repdte from first tool response.
+### Step 2: Set parameters
+Use the values the user gives. Otherwise:
+- **repdte:** leave it out of Steps 3 and 4. Both tools default to the latest published quarter and return it as `report_date`. Use that value from then on.
+- **start_repdte:** the same quarter one year before repdte.
+- **Ranking emphasis:** overall. The alternatives are capital, earnings, funding, and growth.
+- **Limit:** 25 institutions in the ranked watchlist.
 
-## Phase 2 — Risk Screening (parallel)
+## Phase 2 — Risk Screening (Steps 3 and 4 in parallel, then Step 5)
 
 ### Step 3: Risk signals — `fdic_detect_risk_signals`, min_severity: warning
 ### Step 4: Peer health — `fdic_compare_peer_health`, sort_by: composite
-### Step 5: Snapshots — `fdic_compare_bank_snapshots` for trend confirmation
+### Step 5: Snapshots — `fdic_compare_bank_snapshots` with `start_repdte` and `end_repdte` (the repdte above) for trend confirmation
 
 ## Phase 3 — Triage
 
 **Escalate:** critical signal OR proxy band high_risk/weak OR composite 3+ OR 3+ warnings OR persistent adverse trend.
 **Monitor:** 1-2 warnings without critical OR component 3+ in any dimension OR rapid growth + warning.
-**No Immediate Concern:** no signals, strong proxy, all components 1-2.
+**No Immediate Concern:** none of the above: no signals, strong or satisfactory proxy, all components 1-2.
 
-Rank within tiers by severity. Every Escalate/Monitor institution gets explicit driver text.
+Rank within tiers by severity, putting signals that match the ranking emphasis first. Emphasis changes the order, never the tier. If the limit leaves institutions out, fill the list from the highest tier down and say how many were omitted from each tier. Every Escalate/Monitor institution gets explicit driver text.
 
 ## Phase 4 — Follow-Through (top 3 Escalate)
 

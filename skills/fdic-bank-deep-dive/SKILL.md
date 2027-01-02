@@ -32,7 +32,7 @@ allowed-tools:
   - mcp__fdic__fdic_regional_context
 ---
 
-# /fdic-bank-deep-dive
+# FDIC Bank Deep Dive
 
 ## Skill Type: RIGID
 

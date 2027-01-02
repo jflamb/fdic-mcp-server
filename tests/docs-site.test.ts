@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
@@ -79,7 +79,7 @@ describe("docs site review v2 follow-up", () => {
     expect(tryItPage).toContain("/getting-started/");
   });
 
-  it("distributes local MCP configuration and portable Claude Code plugin commands without a retired public remote", () => {
+  it("distributes local MCP configuration and portable plugin workflow skills without a retired public remote", () => {
     const registry = JSON.parse(readRepoFile("server.json"));
     const plugin = JSON.parse(readRepoFile(".claude-plugin/plugin.json"));
     const marketplace = JSON.parse(readRepoFile(".claude-plugin/marketplace.json"));
@@ -111,15 +111,27 @@ describe("docs site review v2 follow-up", () => {
     expect(plugin.skills).toBeUndefined();
     expect(readRepoFile("skills/fdic-mcp-server/SKILL.md")).toContain("---");
 
-    expect(plugin.commands).toEqual([
-      "./.claude/commands/fdic-bank-deep-dive.md",
-      "./.claude/commands/fdic-failure-forensics.md",
-      "./.claude/commands/fdic-portfolio-surveillance.md",
-      "./.claude/commands/fdic-examiner-overlay.md",
-    ]);
+    // Claude Code and Codex both discover skills/<name>/SKILL.md, so the plugin
+    // ships workflows there. Codex ignores Claude-only `commands` entries.
+    expect(plugin.commands).toBeUndefined();
 
-    for (const commandPath of plugin.commands as string[]) {
-      const content = readRepoFile(commandPath);
+    for (const workflow of [
+      "fdic-bank-deep-dive",
+      "fdic-examiner-overlay",
+      "fdic-failure-forensics",
+      "fdic-portfolio-surveillance",
+    ]) {
+      const content = readRepoFile(`skills/${workflow}/SKILL.md`);
+      const frontmatter = parseYaml(content.split("\n---\n")[0].slice(4)) as Record<string, unknown>;
+      expect(frontmatter.name).toBe(workflow);
+      expect(frontmatter.description).toEqual(expect.any(String));
+      // Pre-approve FDIC tools only, never shell or file access.
+      for (const tool of frontmatter["allowed-tools"] as string[]) {
+        expect(tool).toMatch(/^mcp__(plugin_fdic-mcp-server_)?fdic__fdic_/);
+      }
+      // Links that make the workflows available in a checkout of this repository.
+      expect(readlinkSync(path.join(repoRoot, ".claude/skills", workflow))).toBe(`../../skills/${workflow}`);
+      expect(content).not.toContain("$ARGUMENTS");
       expect(content.startsWith("---\n")).toBe(true);
       expect(content).toContain("allowed-tools:");
       expect(content).not.toContain("allowed_tools:");

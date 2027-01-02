@@ -14,7 +14,7 @@
  *               Gemini integration guide
  *
  *   workflow  → Claude/Codex SKILL.md (multi-step task guide)
- *               Claude Code slash command (.claude/commands/<id>.md, self-contained)
+ *               Plugin skill for Claude Code and Codex (skills/<id>/SKILL.md, self-contained)
  *               OpenAI prompt pack (with inlined shared context)
  *               Gemini agent guide (with inlined shared context)
  *               Gemini gem.yaml (Gemini Gem, YAML format)
@@ -23,7 +23,7 @@
  * Output is deterministic given the same inputs.
  *
  * CLI flags (optional — defaults write to the repository root):
- *   --out-dir <dir>   Write adapters/ and .claude/commands/ under <dir>
+ *   --out-dir <dir>   Write adapters/ and skills/ under <dir>
  *   --schemas <file>  Read tool schemas from <file> instead of extensions/shared/tool-schemas.json
  *
  * Tool function schemas are read from the pre-generated registry at
@@ -432,6 +432,7 @@ function buildWorkflowCodexSkill(manifest, dir, adaptersDir) {
   const instructions = loadInstructionsText(manifest, dir);
 
   const content = [
+    buildClaudeSkillFrontmatter(skillName, manifest.summary),
     generatedBanner('workflow', id),
     `# ${manifest.title}\n\n`,
     `> **Kind:** Workflow (Codex Skill)\n\n`,
@@ -554,10 +555,15 @@ function loadClaudePluginMcpNamespace() {
   return { pluginName, serverName };
 }
 
-function buildWorkflowClaudeCommand(manifest, dir, mcpNamespace, claudeCommandsDir) {
+/**
+ * Generates the plugin's copy of a workflow, read by both Claude Code and Codex.
+ * It has no $ARGUMENTS placeholder: Claude Code appends arguments itself, and
+ * Codex would show the placeholder as literal text.
+ */
+function buildWorkflowPluginSkill(manifest, dir, mcpNamespace, pluginSkillsDir) {
   const id = manifest.id;
-  const commandName = manifest.adapters?.claude?.skill_name;
-  if (!commandName) return null;
+  const skillName = manifest.adapters?.claude?.skill_name;
+  if (!skillName) return null;
 
   const instructions = loadInstructionsText(manifest, dir).trim();
   const inlinedContext = loadInlineRefs(manifest.instructions?.shared_context, dir).trim();
@@ -583,7 +589,7 @@ function buildWorkflowClaudeCommand(manifest, dir, mcpNamespace, claudeCommandsD
   }
 
   const frontmatter = buildClaudeSkillFrontmatter(
-    commandName,
+    skillName,
     manifest.summary,
     allowedToolLines.length ? ['allowed-tools:', ...allowedToolLines] : [],
   );
@@ -591,7 +597,6 @@ function buildWorkflowClaudeCommand(manifest, dir, mcpNamespace, claudeCommandsD
   const bodyParts = [instructions];
   if (inlinedContext) bodyParts.push(`## FDIC Data Context\n\n${inlinedContext}`);
   if (inlinedPolicies) bodyParts.push(`## Operating Policies\n\n${inlinedPolicies}`);
-  bodyParts.push('$ARGUMENTS');
 
   const content = [
     frontmatter,
@@ -600,7 +605,7 @@ function buildWorkflowClaudeCommand(manifest, dir, mcpNamespace, claudeCommandsD
     '\n',
   ].join('');
 
-  return { path: join(claudeCommandsDir, `${commandName}.md`), content };
+  return { path: join(pluginSkillsDir, skillName, 'SKILL.md'), content };
 }
 
 // ── Write output helper ───────────────────────────────────────────────────
@@ -622,7 +627,7 @@ export function buildAdapters({
   schemasExplicit = false,
 } = {}) {
   const adaptersDir = join(outDir, 'adapters');
-  const claudeCommandsDir = join(outDir, '.claude', 'commands');
+  const pluginSkillsDir = join(outDir, 'skills');
 
   console.log('Building adapters from canonical extensions...\n');
   let total = 0;
@@ -668,7 +673,7 @@ export function buildAdapters({
       const dir = dirname(mf);
       console.log(`  ${manifest.id}`);
       total += writeOutput(buildWorkflowClaudeSkill(manifest, dir, adaptersDir), 'Claude skill', outDir);
-      total += writeOutput(buildWorkflowClaudeCommand(manifest, dir, mcpNamespace, claudeCommandsDir), 'Claude command', outDir);
+      total += writeOutput(buildWorkflowPluginSkill(manifest, dir, mcpNamespace, pluginSkillsDir), 'Plugin skill', outDir);
       total += writeOutput(buildWorkflowCodexSkill(manifest, dir, adaptersDir), 'Codex skill', outDir);
       total += writeOutput(buildWorkflowOpenAIPromptPack(manifest, dir, adaptersDir), 'OpenAI prompt pack', outDir);
       total += writeOutput(buildWorkflowGeminiAgentGuide(manifest, dir, adaptersDir), 'Gemini agent guide', outDir);

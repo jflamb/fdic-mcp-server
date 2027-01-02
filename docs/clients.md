@@ -51,6 +51,13 @@ This gives you:
 - **Guided workflows**: `/fdic-bank-deep-dive`, `/fdic-examiner-overlay`, `/fdic-portfolio-surveillance`, and `/fdic-failure-forensics`
 - **Conventions skill**: FDIC date, unit, and identifier rules the model follows when it uses the tools
 
+To update an existing install, run these in a terminal, then restart Claude Code:
+
+```bash
+claude plugin marketplace update fdic-mcp-server
+claude plugin update fdic-mcp-server@fdic-mcp-server
+```
+
 The same plugin also installs in [Codex](#codex). See [Skills and Workflows]({{ '/skills/' | relative_url }}) for what each workflow does and how to run it in other clients.
 
 Manual local setup without the plugin:
@@ -92,9 +99,15 @@ codex plugin marketplace add jflamb/fdic-mcp-server
 codex plugin add fdic-mcp-server@fdic-mcp-server
 ```
 
-This gives you the MCP tools and the FDIC conventions skill. Start a new Codex session after installing.
+This gives you the MCP tools, the FDIC conventions skill, and the four guided workflows. Start a new Codex session after installing.
 
-The plugin does not yet add the four guided workflows to Codex. Until it does, describe the report you want and Codex can call the tools directly. See [Skills and Workflows]({{ '/skills/' | relative_url }}).
+To update an existing install, run this, then start a new session:
+
+```bash
+codex plugin marketplace upgrade fdic-mcp-server
+```
+
+To run a workflow, type `$` and choose it, such as `fdic-bank-deep-dive`, or describe the report you want. See [Skills and Workflows]({{ '/skills/' | relative_url }}).
 
 Manual local setup without the plugin:
 
