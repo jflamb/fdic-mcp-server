@@ -481,19 +481,27 @@ describe("fdicClient", () => {
     }
   });
 
-  it("keeps a newer cached result when an older request succeeds late", async () => {
-    const result = (total: number) => ({ data: { data: [], meta: { total } } });
-    const query = () => queryEndpoint("institutions", {}, { signal: new AbortController().signal });
-    let finishOld!: (value: unknown) => void;
-    getMock
-      .mockReturnValueOnce(new Promise((resolve) => { finishOld = resolve; }))
-      .mockResolvedValueOnce(result(2));
-    const old = query();
-    await query();
-    finishOld(result(1));
-    await old;
-    expect((await query()).meta.total).toBe(2);
-    expect(getMock).toHaveBeenCalledTimes(2);
+  it.each([
+    { finishesLast: "older", order: [1, 0] },
+    { finishesLast: "newer", order: [0, 1] },
+  ])("caches the newer request's result when the $finishesLast one finishes last", async ({ order }) => {
+    vi.useFakeTimers();
+    try {
+      const query = () => queryEndpoint("institutions", {}, { signal: new AbortController().signal });
+      const finish: Array<(value: unknown) => void> = [];
+      getMock.mockImplementation(() => new Promise((resolve) => { finish.push(resolve); }));
+      const requests = [query()];
+      await vi.advanceTimersByTimeAsync(1_000);
+      requests.push(query());
+      for (const i of order) {
+        finish[i]({ data: { data: [], meta: { total: i } } });
+        await requests[i];
+      }
+      expect((await query()).meta.total).toBe(1);
+      expect(getMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps a newer cached result when an older request fails late", async () => {
