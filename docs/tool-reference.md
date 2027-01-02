@@ -18,8 +18,8 @@ For guided multi-tool workflows available in Claude Code, see [Skills]({{ '/skil
 
 | Tool | Use It When | Notes |
 |------|-------------|-------|
-| `search` | ChatGPT needs citation-friendly retrieval results across institutions, failures, branches, or schema docs | Standard MCP retrieval shape for ChatGPT company knowledge and deep research compatibility |
-| `fetch` | ChatGPT needs full citation text for an item returned by `search` | Accepts ids such as `institution:<CERT>`, `failure:<CERT>`, `branch:<id>`, and `schema:<endpoint>` |
+| `search` / `fdic_search` | You need citation-friendly retrieval results across institutions, failures, branches, or schema docs | `search` matches ChatGPT's retrieval contract; `fdic_search` is the namespaced alias for multi-connector clients (selectable via `FDIC_MCP_PROFILE`) |
+| `fetch` / `fdic_fetch` | You need full citation text for an item returned by `search` / `fdic_search` | Accepts ids such as `institution:<CERT>`, `failure:<CERT>`, `branch:<UNINUM>`, and `schema:<endpoint>` |
 | `fdic_search_institutions` | You need institution search results by name, state, status, asset size, or other details | Good default entry point for bank discovery |
 | `fdic_get_institution` | You already know the FDIC `CERT` and need one institution record | Best for direct bank lookup |
 | `fdic_search_failures` | You need failed-bank records, failure dates, costs, or resolution details | Use when the question is specifically about bank failures |
@@ -89,6 +89,42 @@ These tools produce analytical assessments based on public financial data. They 
 | Tool | Use It When | Notes |
 |------|-------------|-------|
 | `fdic_regional_context` | You want macro/regional economic context for a bank's operating environment | Uses FRED data for unemployment and rate trends. Gracefully degrades if FRED is unavailable. |
+
+## MCP Prompts
+
+In addition to tools, the server registers four guided workflow prompts for any MCP client that supports MCP Prompts (enabled by default and controlled by the `prompts` profile token):
+
+| Prompt | Arguments | Purpose |
+|--------|-----------|---------|
+| `bank_deep_dive` | `bank` (required), `repdte` (optional `YYYYMMDD`) | Single-institution analysis chaining health, UBPR ratios, peers, credit, funding, securities, franchise, and regional context |
+| `failure_forensics` | `bank` (required), `lookback_quarters` (optional, default `12`) | Pre-failure financial timeline and earliest public-data warning signals for a failed institution |
+| `portfolio_surveillance` | `scope` (required: `state:XX`, `asset_min:...,asset_max:...`, or `certs:...`), `repdte` (optional) | Cohort screening and tiered watchlist (`Escalate`, `Monitor`, `No Immediate Concern`) |
+| `examiner_overlay` | `bank` (required), `qualitative_notes` (optional) | Blends qualitative analyst notes onto the `public_camels_proxy_v1` baseline with explicit provenance separation |
+
+## MCP Resources
+
+The server exposes machine-readable resources (enabled by default; schema resources are controlled by the `resources` profile token and the widget resource by `chatgpt` / `all`):
+
+| Resource | URI | Description |
+|----------|-----|-------------|
+| `fdic-schema-index` | `fdic://schemas/index` | Index of all 8 FDIC endpoint field catalogs exposed by the server |
+| `fdic-schema-<endpoint>` | `fdic://schemas/<endpoint>` | Field metadata and sort fields for each endpoint (`institutions`, `failures`, `locations`, `history`, `summary`, `financials`, `sod`, `demographics`) |
+| `fdic-bank-deep-dive-widget` | `ui://widget/fdic-bank-deep-dive-v1.html` | Embedded ChatGPT App dashboard widget used by `fdic_show_bank_deep_dive` |
+
+## Tool Profiles (`FDIC_MCP_PROFILE`)
+
+By default (`FDIC_MCP_PROFILE=all` or unset), the server registers all tools, prompts, and resources. Set `FDIC_MCP_PROFILE` to a comma-separated list of tokens to narrow the registered surface:
+
+| Token | Registers |
+|-------|-----------|
+| `all` | Everything (default when unset) |
+| `core` | Core FDIC dataset search/lookup tools (`fdic_search_*`, `fdic_get_*`) |
+| `analysis` | Multi-bank analysis, health, UBPR, concentration, market share, holding company, regional context, and QBP Lite tools |
+| `chatgpt` | Canonical `search`/`fetch`, namespaced `fdic_search`/`fdic_fetch`, `fdic_show_bank_deep_dive`, and the widget resource |
+| `chatgpt-canonical` | Un-prefixed `search` and `fetch` retrieval tools only |
+| `chatgpt-aliases` | Namespaced `fdic_search` and `fdic_fetch` aliases without un-prefixed `search`/`fetch` (used by the Claude Code plugin to avoid cross-connector collisions) |
+| `prompts` | Guided workflow MCP Prompts (`bank_deep_dive`, `failure_forensics`, `portfolio_surveillance`, `examiner_overlay`) |
+| `resources` | FDIC endpoint schema resources (`fdic://schemas/index` and `fdic://schemas/<endpoint>`) |
 
 ## Data Basis Reference
 

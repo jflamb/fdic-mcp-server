@@ -32,22 +32,22 @@ This section covers how to get the most from the FDIC BankFind MCP tools — pro
     <p>Quick reference for all 20+ MCP tools — what each does and when to use it.</p>
   </a>
   <a class="card" href="{{ '/skills/' | relative_url }}">
-    <span class="card__eyebrow">Claude Code</span>
-    <h3>Skills</h3>
-    <p>Guided analyst workflows that chain multiple tools into structured reports. Bank Deep Dive, Examiner Support, Portfolio Surveillance, and Failure Forensics. Claude Code only.</p>
+    <span class="card__eyebrow">Workflows</span>
+    <h3>Skills &amp; Prompts</h3>
+    <p>Guided analyst workflows that chain multiple tools into structured reports: Bank Deep Dive, Examiner Support, Portfolio Surveillance, and Failure Forensics. Available as Claude Code slash commands and MCP Prompts.</p>
   </a>
 </div>
 
-## MCP Tools vs Claude Code Skills
+## MCP Tools vs Guided Workflows
 
-| | MCP Tools | Claude Code Skills |
-|---|---|---|
-| **Works in** | Any MCP client | Claude Code only |
-| **Invoked by** | Natural-language prompts | Slash commands |
-| **Scope** | One dataset or analysis at a time | Multi-tool structured reports |
-| **Stability** | Stable tool contracts | Evolving conversational workflows |
+| | MCP Tools | MCP Prompts | Claude Code Skills |
+|---|---|---|---|
+| **Works in** | Any MCP client | Prompt-capable MCP clients | Claude Code (with plugin) |
+| **Invoked by** | Natural-language prompts | Client prompt picker (`bank_deep_dive`, etc.) | Slash commands (`/fdic-bank-deep-dive`) |
+| **Scope** | One dataset or analysis at a time | Guided multi-tool workflow prompt | Multi-tool structured report with rigid templates |
+| **Stability** | Stable tool contracts | Stable prompt arguments | Evolving conversational workflows |
 
-MCP tools are the foundation. Skills build on top of them. If you're not sure which to use, start with [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
+MCP tools are the foundation. MCP Prompts and Claude Code skills build structured workflows on top of them. If you're not sure which to use, start with [Choose a Workflow]({{ '/choose-a-workflow/' | relative_url }}).
 
 <section class="doc-callout doc-callout--hero">
   <h2>Try a prompt in your MCP client</h2>

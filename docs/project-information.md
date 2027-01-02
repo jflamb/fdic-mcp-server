@@ -41,11 +41,11 @@ Detailed architecture, specification, deployment, and planning notes now live in
   <a class="card" href="{{ '/privacy/' | relative_url }}">
     <span class="card__eyebrow">Legal</span>
     <h3>Privacy Policy</h3>
-    <p>What data the hosted service may receive, how it is used, and what changes if you self-host it.</p>
+    <p>What data applies to the docs site and retired project-operated services, and what changes if you self-host the server.</p>
   </a>
   <a class="card" href="{{ '/terms/' | relative_url }}">
     <span class="card__eyebrow">Legal</span>
     <h3>Terms of Service</h3>
-    <p>The usage rules, disclaimers, and service expectations for the hosted app and docs.</p>
+    <p>Usage rules, disclaimers, and expectations for the documentation site and retired project-operated services.</p>
   </a>
 </div>

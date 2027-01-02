@@ -37,13 +37,13 @@ body_class: overview-page
     </p>
   </section>
   <section class="hero-panel">
-    <h3>Claude Code Skills</h3>
+    <h3>Guided Workflows &amp; Skills</h3>
     <p>
-      Guided analyst workflows that run inside <strong>Claude Code only</strong>.
-      <a href="{{ '/skills/bank-deep-dive/' | relative_url }}">Bank Deep Dive</a> chains nine tools into a ten-section institution report.
-      <a href="{{ '/skills/examiner-support/' | relative_url }}">Examiner Support</a> layers qualitative examiner knowledge onto CAMELS proxy scores.
-      <a href="{{ '/skills/portfolio-surveillance/' | relative_url }}">Portfolio Surveillance</a> screens a bank universe and produces a ranked watchlist.
-      <a href="{{ '/skills/failure-forensics/' | relative_url }}">Failure Forensics</a> reconstructs pre-failure timelines for case-study review.
+      Four structured analyst workflows ship as <strong>Claude Code slash commands</strong> (via the plugin) and as native <strong>MCP Prompts</strong> for any prompt-capable MCP client:
+      <a href="{{ '/skills/bank-deep-dive/' | relative_url }}">Bank Deep Dive</a>,
+      <a href="{{ '/skills/examiner-support/' | relative_url }}">Examiner Support</a>,
+      <a href="{{ '/skills/portfolio-surveillance/' | relative_url }}">Portfolio Surveillance</a>, and
+      <a href="{{ '/skills/failure-forensics/' | relative_url }}">Failure Forensics</a>.
     </p>
   </section>
 </div>
@@ -102,9 +102,9 @@ body_class: overview-page
     <p>Quick reference for all 20+ MCP tools — what each does and when to use it. Works in any MCP client.</p>
   </a>
   <a class="card" href="{{ '/skills/' | relative_url }}">
-    <span class="card__eyebrow">Claude Code</span>
-    <h3>Skills</h3>
-    <p>Bank Deep Dive, Examiner Support, Portfolio Surveillance, and Failure Forensics. Guided multi-tool workflows. Claude Code only.</p>
+    <span class="card__eyebrow">Workflows</span>
+    <h3>Skills &amp; Prompts</h3>
+    <p>Bank Deep Dive, Examiner Support, Portfolio Surveillance, and Failure Forensics — as Claude Code slash commands and MCP Prompts.</p>
   </a>
   <a class="card" href="{{ '/prompting/' | relative_url }}">
     <span class="card__eyebrow">Prompting</span>

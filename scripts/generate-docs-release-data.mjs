@@ -82,13 +82,14 @@ async function fetchLatestRelease(repo) {
     }
 
     const release = await response.json();
+    const body = sanitizeReleaseBody(release.body || "");
 
     return mapRelease({
       source: "github",
       tagName: release.tag_name,
       url: release.html_url,
       publishedAt: release.published_at,
-      summary: summarizeReleaseBody(release.body),
+      summary: summarizeReleaseBody(body),
       releaseName: release.name,
     });
   } catch (error) {
@@ -120,14 +121,15 @@ async function fetchReleases(repo, count = 10) {
 
     return releases.map((release) => {
       const version = release.tag_name.replace(/^v/, "");
+      const body = sanitizeReleaseBody(release.body || "");
       return {
         tag_name: release.tag_name,
         version,
         display_name: `Version ${version}`,
         url: release.html_url,
         published_at: release.published_at,
-        body: release.body || "",
-        summary: summarizeReleaseBody(release.body),
+        body,
+        summary: summarizeReleaseBody(body),
       };
     });
   } catch (error) {
@@ -190,7 +192,60 @@ function mapRelease({ source, tagName, url, publishedAt = null, summary, release
   };
 }
 
-function summarizeReleaseBody(body) {
+export function sanitizeReleaseBody(rawBody) {
+  if (!rawBody) {
+    return "";
+  }
+
+  let body = rawBody.replace(/\r\n?/g, "\n").trim();
+
+  // Strip redundant semantic-release top heading (docs template already renders ## Version X.Y.Z).
+  body = body.replace(/^#{1,2}\s+\[?\d+\.\d+\.\d+[^\n]*\n+/, "");
+
+  // Drop collapsible Dependabot HTML blocks and HTML comments.
+  body = body
+    .replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, "")
+    .replace(/<!--[\s\S]*?-->/g, "");
+
+  // Convert common inline/block HTML fragments leaked from Dependabot bodies into safe Markdown.
+  if (/<\/?[a-z][^>]*>/i.test(body)) {
+    body = body
+      .replace(
+        /<a\s+[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi,
+        (_match, href, label) => `[${label.replace(/\s+/g, " ").trim()}](${href})`,
+      )
+      .replace(
+        /<code>([\s\S]*?)<\/code>/gi,
+        (_match, code) => `\`${code.replace(/\s+/g, " ").trim()}\``,
+      )
+      .replace(
+        /<strong>([\s\S]*?)<\/strong>/gi,
+        (_match, text) => `**${text.replace(/\s+/g, " ").trim()}**`,
+      )
+      .replace(
+        /<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi,
+        (_match, heading) => `\n#### ${heading.replace(/\s+/g, " ").trim()}\n`,
+      )
+      .replace(
+        /<li\b[^>]*>([\s\S]*?)<\/li>/gi,
+        (_match, item) => `\n* ${item.replace(/\s+/g, " ").trim()}\n`,
+      )
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/?[a-z][^>]*>/gi, "");
+  }
+
+  // Strip git sign-off/co-author trailers and demote any h1/h2 headings inside a release body.
+  body = body
+    .replace(/^(?:Signed-off-by|Co-authored-by):[^\n]*$/gim, "")
+    .replace(/^#{1,2}\s+/gm, "### ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  return body;
+}
+
+export function summarizeReleaseBody(body) {
   if (!body) {
     return "See the GitHub release notes for the latest published changes.";
   }
@@ -259,4 +314,10 @@ function stripMarkdown(text) {
     .trim();
 }
 
-await main();
+const isEntrypoint =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isEntrypoint) {
+  await main();
+}

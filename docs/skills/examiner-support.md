@@ -12,7 +12,7 @@ breadcrumbs:
 
 The `/fdic-examiner-overlay` command guides an experienced bank examiner or financial analyst through enriching a `public_camels_proxy_v1` baseline with qualitative knowledge not available from public Call Report data.
 
-This is a **Claude Code skill**, not an MCP tool. It requires Claude Code with the plugin installed. If you are using another MCP client, you can run `fdic_analyze_bank_health` to get the public-data baseline, but the structured overlay workflow is only available through this skill.
+This interactive slash command is a **Claude Code skill** packaged with the plugin. If you are using another prompt-capable MCP client, you can use the `examiner_overlay` MCP Prompt to blend qualitative notes onto the `fdic_analyze_bank_health` baseline (the multi-step interactive confirmation gate and bounded scoring worksheet are specific to the Claude Code skill).
 
 ## When to Use It
 
@@ -118,7 +118,7 @@ Adjusted component scores are weighted (Capital 0.30, Asset Quality 0.25, Earnin
 
 ## Key Caveats
 
-- **Claude Code only**: The interactive overlay workflow is not available in other MCP clients.
+- **Interactive overlay in Claude Code**: The multi-step confirmation gate and bounded scoring worksheet are specific to the Claude Code skill; other prompt-capable MCP clients can use the `examiner_overlay` MCP Prompt for a single-turn qualitative overlay.
 - **Examiner knowledge required**: The skill collects specific, structured inputs. Vague evidence will be re-prompted.
 - **Bounded adjustments**: No single domain can move a score by more than &#177;1.0. Low-confidence inputs are further capped.
 - **Confidential inputs**: Fields like classified asset trends and supervisory history may contain confidential supervisory information. The caveats section marks these. Handle the blended output according to your institution's information-sharing policies.

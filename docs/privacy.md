@@ -10,7 +10,7 @@ breadcrumbs:
     url: /project-information/
 ---
 
-This privacy policy applies to the public documentation site, project-operated services before retirement.
+This privacy policy applies to the public documentation site and project-operated services before retirement.
 
 Effective date: 2026-09-18
 

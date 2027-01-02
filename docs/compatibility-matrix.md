@@ -12,10 +12,11 @@ breadcrumbs:
 
 The public endpoint and website chatbot are retired. This matrix describes setup paths for the package; remote HTTP requires an endpoint supplied by you or your operator. Client capabilities below retain their original review date.
 
-Last reviewed: March 15, 2026.
+Last reviewed: January 1, 2027.
 
 | Host | Local Stdio | Remote HTTP | Support | Notes |
 |------|:-----------:|:-----------:|:-------:|-------|
+| Claude Code | ✓ | ✓ | Good | Plugin installs local stdio server and slash-command workflows; self-hosted HTTP also supported |
 | Claude Desktop | ✓ | ✓ | Good | Use local stdio; remote requires your own endpoint |
 | ChatGPT Developer Mode | ✗ | ✓ | Good | Requires reachable HTTPS MCP endpoint |
 | Gemini CLI | ✓ | ✓ | Good | Local trust settings can block startup |
@@ -34,6 +35,11 @@ Modern HTTP requests carry protocol metadata individually and do not require `MC
 - `Best effort`: likely compatible in principle, but not covered by host-specific instructions here
 
 ## Notes By Host
+
+### Claude Code
+
+- Install via the repository plugin to get the local stdio MCP server (`FDIC_MCP_PROFILE=core,analysis,chatgpt-aliases,prompts,resources`) plus slash-command workflows
+- Manual stdio (`claude mcp add fdic -- npx -y fdic-mcp-server`) and self-hosted Streamable HTTP (`--transport http`) are also supported
 
 ### Claude Desktop
 
