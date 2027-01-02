@@ -3483,6 +3483,7 @@ describe("HTTP MCP server", () => {
     });
     expect(last.proxy_score).toBeGreaterThan(first.proxy_score);
     expect(content[0].text).toContain("partial: not enough data to rate capital");
+    expect(content[0].text).toContain("Partial ratings are listed after complete ones");
     expect(content[0].text).toContain("C:n/a");
 
     // Ranked by capital, a bank with no capital rating has no rank.
@@ -3511,6 +3512,20 @@ describe("HTTP MCP server", () => {
       (metric: { name: string }) => metric.name === "equity_capital_ratio_pct",
     );
     expect(equity).toMatchObject({ subject: null, peer_median: 9, percentile: null });
+
+    // The reverse: the subject's own figure stays when no peer reports one.
+    const noPeerValue = await mcpPost({
+      jsonrpc: "2.0",
+      id: 110,
+      method: "tools/call",
+      params: {
+        name: "fdic_compare_peer_health",
+        arguments: { cert: 100, certs: [100, 200], repdte: "20241231" },
+      },
+    });
+    expect(noPeerValue.body.result.structuredContent.metrics).toContainEqual(
+      expect.objectContaining({ name: "equity_capital_ratio_pct", subject: 9, peer_median: null, percentile: null }),
+    );
   });
 
   it("does not show a foreign branch's placeholder zeros on the dashboard", async () => {

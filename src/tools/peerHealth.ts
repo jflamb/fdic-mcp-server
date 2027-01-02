@@ -666,9 +666,9 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
                       weightedEntries.push({ value: v, weight: w });
                     }
                   }
-                  if (peerValues.length === 0) continue;
+                  if (peerValues.length === 0 && subjectVal === null) continue;
                   let stats: PeerStats | null = null;
-                  if (subjectVal !== null) {
+                  if (subjectVal !== null && peerValues.length > 0) {
                     stats = computePeerStats(subjectVal, peerValues, {
                       higherIsBetter: pm.higherIsBetter,
                     });
@@ -726,6 +726,9 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
               ? ` (${entries.length - rankedCount} not ranked: no ${params.sort_by} rating)`
               : "";
             parts.push(`Peer Health Comparison — ${rankedCount} institutions ranked by ${params.sort_by}${unrankedNote}`);
+            if (params.sort_by === "composite" && entries.some((e) => e.unrated_components.length > 0)) {
+              parts.push("Partial ratings are listed after complete ones, whatever their score.");
+            }
             parts.push(`Report Date: ${params.repdte}`);
             parts.push("NOTE: Public off-site analytical proxy — not official supervisory ratings.");
             parts.push("");

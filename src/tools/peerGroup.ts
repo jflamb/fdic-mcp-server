@@ -357,7 +357,8 @@ function formatPeerGroupText(
           `  ${def.label.padEnd(28)} rank ${String(ranking.rank).padStart(2)} of ${String(ranking.of).padEnd(4)} (${pctLabel.padEnd(18)})  ${value.padStart(16)}  median: ${medianValue}`,
         );
       } else {
-        parts.push(`  ${def.label.padEnd(28)} n/a`);
+        const medianNote = (medians[key] ?? null) === null ? "" : `  median: ${medianValue}`;
+        parts.push(`  ${def.label.padEnd(28)} ${value}${medianNote}`);
       }
     }
   } else if (peerCount > 0) {

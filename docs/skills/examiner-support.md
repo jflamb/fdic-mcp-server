@@ -109,7 +109,7 @@ Certain field responses produce a minimum adjustment floor that cannot be dilute
 
 ### Management Path
 
-Management does not produce a component score adjustment. Instead, it modifies the management overlay state (`normal` / `watch` / `elevated_concern`). At `elevated_concern`, the final overall band is demoted one level.
+Management does not produce a component score adjustment. Instead, it modifies the management overlay state (`normal` / `watch` / `elevated_concern`). At `elevated_concern`, the overall band is lowered one level. A partial rating that was already limited to `satisfactory` is not lowered again.
 
 ### Recomputation
 

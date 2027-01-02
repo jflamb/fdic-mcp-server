@@ -612,7 +612,7 @@ function formatComparisonText(output: {
         `${base} | ` +
         `Asset CAGR: ${formatPercent(asNumber(comparison.asset_cagr))} | ` +
         `Streaks: asset ${formatInteger(asNumber(comparison.asset_growth_streak))}, ` +
-        `ROA decline ${formatInteger(asNumber(comparison.roa_decline_streak))}`
+        `ROA decline ${asNumber(comparison.roa_change) === null ? "n/a" : formatInteger(asNumber(comparison.roa_decline_streak))}`
       );
     }
 

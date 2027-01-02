@@ -326,7 +326,8 @@ NOTE: Management (M) is omitted from component scoring — cannot be assessed fr
                     : typeof q[tm.fdic_field] === "number" ? (q[tm.fdic_field] as number) : null,
               }));
               timeseries.reverse();
-              trends.push(analyzeTrend(String(tm.key), timeseries, tm.higher_is_better));
+              const trend = analyzeTrend(String(tm.key), timeseries, tm.higher_is_better);
+              if (trend.quarters_analyzed > 0) trends.push(trend);
             }
 
             const riskSignals = collectRiskSignals(metrics, components, trends);

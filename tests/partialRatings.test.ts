@@ -5,7 +5,7 @@ import {
   computeCamelsMetrics,
   scoreComponent,
 } from "../src/tools/shared/camelsScoring.js";
-import { aggregateFinancialRecords } from "../src/tools/qbpLite.js";
+import { aggregateFinancialRecords, buildPortfolioPerformance } from "../src/tools/qbpLite.js";
 import { buildSubsidiaryRecord } from "../src/tools/shared/holdingCompany.js";
 import { deriveMetrics } from "../src/tools/shared/financialMetrics.js";
 import { assessManagementOverlay } from "../src/tools/shared/managementOverlay.js";
@@ -85,12 +85,27 @@ describe("ratings with missing data", () => {
     expect(computeUbprRatios({ ...STRONG_BANK, NETINC: 0, ROA: 0 }).summary.roa).toBe(0);
   });
 
+  it("lists no trend for a figure the bank never reported", () => {
+    const trends = assembleProxyAssessment({
+      rawFinancials: FOREIGN_BRANCH,
+      priorQuarters: [{ ...FOREIGN_BRANCH, REPDTE: "20240930" }],
+      repdte: "20241231",
+    }).trend_insights.map((t) => t.metric);
+    expect(trends).toContain("noncurrent_loans");
+    expect(trends).not.toContain("roa");
+  });
+
   it("leaves a foreign branch's placeholder zeros out of group averages", () => {
     const bank = { ASSET: 100, ERNAST: 100, NETINC: 2, ROA: 2, NIMY: 4 };
     const branch = { ASSET: 100, ERNAST: 100, NETINC: null, ROA: 0, NIMY: 0 };
     expect(aggregateFinancialRecords([bank, branch])).toMatchObject({
       total_assets: 200, roa_pct: 2, net_interest_margin_pct: 4,
     });
+    const portfolio = (records: Record<string, unknown>[]) =>
+      buildPortfolioPerformance(records).find((p) => p.id === "commercial_industrial" || p.label.startsWith("Commercial"));
+    expect(portfolio([
+      { ...bank, LNCI: 50, NTCIR: 2, P3CIR: 1 }, { ...branch, LNCI: 50, NTCIR: 0, P3CIR: 0 },
+    ])).toMatchObject({ balance: 100, net_chargeoff_rate_pct: 2, noncurrent_rate_pct: 1 });
     expect(buildSubsidiaryRecord({}, branch).roa).toBeNull();
     expect(buildSubsidiaryRecord({}, bank).roa).toBe(2);
   });

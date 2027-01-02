@@ -287,7 +287,7 @@ export function assembleProxyAssessment(params: {
       const result = analyzeTrendEnhanced(trendDef.key, timeseries, trendDef.higherIsBetter, {
         historyEvents,
       });
-      trendInsights.push(result);
+      if (result.quarters_analyzed > 0) trendInsights.push(result);
     }
   }
 
