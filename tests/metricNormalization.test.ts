@@ -16,7 +16,7 @@ describe("extractCanonicalMetrics", () => {
       RBC1AAJ: 9.5, IDT1RWAJR: 14.2, EQV: 10.0,
       ROA: 1.0, ROE: 10.0, NIMY: 3.5, EEFFR: 60.0, ROAPTX: 1.2,
       LNLSDEPR: 80.0, DEPDASTR: 76.0,
-      COREDEP: 350000, BROR: 5.0, CHBALR: 8.0,
+      COREDEP: 350000, BRO: 20000, CHBALR: 8.0,
       NCLNLSR: 1.0, NTLNLSR: 0.3, NPERFV: 0.5, LNRESNCR: 120.0, ELNATRY: 0.4,
       SC: 100000,
     };

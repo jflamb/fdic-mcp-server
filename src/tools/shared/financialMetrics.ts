@@ -35,6 +35,16 @@ function safeRatioPositiveDenom(
   return numerator / denominator;
 }
 
+/**
+ * Brokered deposits as a percentage of total deposits. BankFind's BROR field is
+ * not this: it is brokered deposits divided by assets.
+ * Rounded to two decimals so a threshold message never contradicts its figure.
+ */
+export function brokeredDepositShare(raw: RawFinancials): number | null {
+  const ratio = safeRatioPositiveDenom(asNumber(raw.BRO), asNumber(raw.DEP));
+  return ratio === null ? null : Math.round(ratio * 10_000) / 100;
+}
+
 export function deriveMetrics(raw: RawFinancials): DerivedMetrics {
   const asset = asNumber(raw.ASSET);
   const dep = asNumber(raw.DEP);

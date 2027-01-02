@@ -6,6 +6,7 @@ import {
   qualifiesUnderCblr,
   type CapitalRatioValue,
 } from "./capitalRatios.js";
+import { brokeredDepositShare } from "./financialMetrics.js";
 import { reserveCoverage, type CamelsMetrics } from "./camelsScoring.js";
 
 // ---------------------------------------------------------------------------
@@ -98,7 +99,7 @@ export const CANONICAL_FIELDS = [
   "LNLSDEPR",
   "DEPDASTR",
   "COREDEP",
-  "BROR",
+  "BRO",
   "CHBALR",
   "NCLNLSR",
   "NTLNLSR",
@@ -271,7 +272,11 @@ export function extractCanonicalMetrics(
       () => safeDivPct(coredep, dep),
       "COREDEP / DEP * 100",
     ),
-    brokeredDepositsSharePct: direct("brokeredDepositsSharePct", "BROR"),
+    brokeredDepositsSharePct: derived(
+      "brokeredDepositsSharePct",
+      () => brokeredDepositShare(raw),
+      "BRO / DEP * 100",
+    ),
     cashAndDueToAssetsPct: direct("cashAndDueToAssetsPct", "CHBALR"),
 
     // Asset Quality

@@ -1,3 +1,4 @@
+import { brokeredDepositShare } from "./shared/financialMetrics.js";
 import { reportedRatio } from "./shared/capitalRatios.js";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -53,13 +54,7 @@ function collectDashboardRiskSignals(
   const tier1Leverage = reportedRatio(financials.RBC1AAJ, financials.RWAJ);
   const roa = asNumber(financials.ROA);
   const noncurrentLoans = asNumber(financials.NCLNLSR);
-  const brokeredDeposits = asNumber(financials.BRO);
-  const deposits = asNumber(financials.DEP);
-  // Rounded to the precision shown, so the warning never contradicts its figure.
-  const brokeredShare =
-    brokeredDeposits !== undefined && deposits !== undefined && deposits > 0
-      ? Math.round((brokeredDeposits / deposits) * 10_000) / 100
-      : undefined;
+  const brokeredShare = brokeredDepositShare(financials);
 
   if (tier1Leverage !== null && tier1Leverage < 5) {
     signals.push(
@@ -74,7 +69,7 @@ function collectDashboardRiskSignals(
       `Noncurrent loans ratio is elevated at ${noncurrentLoans.toFixed(2)}%.`,
     );
   }
-  if (brokeredShare !== undefined && brokeredShare > 15) {
+  if (brokeredShare !== null && brokeredShare > 15) {
     signals.push(
       `Brokered deposits are ${brokeredShare.toFixed(2)}% of total deposits, above the 15% review threshold.`,
     );

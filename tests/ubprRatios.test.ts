@@ -22,7 +22,7 @@ describe("computeUbprRatios", () => {
       LNAG: 15000,
       DEP: 400000,
       COREDEP: 320000,
-      BROR: 5.5,
+      BRO: 22000,
       CHBALR: 8.2,
       RBC1AAJ: 9.8,
       IDT1RWAJR: 12.5,
