@@ -464,7 +464,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
             }
 
             if (results.length > returned.length) {
-              parts.push(`Showing ${returned.length} of ${results.length} flagged institutions. Increase limit to see more.`);
+              parts.push(`Showing ${returned.length} of ${results.length} flagged institutions. ${params.limit < 100 ? "Increase limit" : "Narrow the scan"} to see more.`);
             }
 
             const text = truncateIfNeeded(parts.join("\n"), CHARACTER_LIMIT);

@@ -1,3 +1,4 @@
+import { reportedRatio } from "./capitalRatios.js";
 import { asNumber } from "./queryUtils.js";
 
 type RawFinancials = Record<string, unknown>;
@@ -77,7 +78,7 @@ export function deriveMetrics(rawFinancials: RawFinancials): DerivedMetrics {
       ? netInterestIncome + nonii
       : null;
 
-  const equityRatioRaw = safeRatio(eqtot, asset);
+  const equityRatioRaw = reportedRatio(safeRatio(eqtot, asset));
   const efficiencyRatioRaw = safeRatioPositiveDenom(nonix, revenueDenominator);
 
   return {

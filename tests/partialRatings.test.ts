@@ -5,6 +5,8 @@ import {
   computeCamelsMetrics,
   scoreComponent,
 } from "../src/tools/shared/camelsScoring.js";
+import { aggregateFinancialRecords } from "../src/tools/qbpLite.js";
+import { buildSubsidiaryRecord } from "../src/tools/shared/holdingCompany.js";
 import { deriveMetrics } from "../src/tools/shared/financialMetrics.js";
 import { assessManagementOverlay } from "../src/tools/shared/managementOverlay.js";
 import { assembleProxyAssessment } from "../src/tools/shared/publicCamelsProxy.js";
@@ -79,8 +81,18 @@ describe("ratings with missing data", () => {
     expect(computeUbprRatios(FOREIGN_BRANCH).summary).toEqual({
       roa: null, roe: null, nim: null, efficiency_ratio: null, pretax_roa: null,
     });
-    expect(deriveMetrics(FOREIGN_BRANCH).roa).toBeNull();
+    expect(deriveMetrics({ ...FOREIGN_BRANCH, EQTOT: 0 })).toMatchObject({ roa: null, equity_ratio: null });
     expect(computeUbprRatios({ ...STRONG_BANK, NETINC: 0, ROA: 0 }).summary.roa).toBe(0);
+  });
+
+  it("leaves a foreign branch's placeholder zeros out of group averages", () => {
+    const bank = { ASSET: 100, ERNAST: 100, NETINC: 2, ROA: 2, NIMY: 4 };
+    const branch = { ASSET: 100, ERNAST: 100, NETINC: null, ROA: 0, NIMY: 0 };
+    expect(aggregateFinancialRecords([bank, branch])).toMatchObject({
+      total_assets: 200, roa_pct: 2, net_interest_margin_pct: 4,
+    });
+    expect(buildSubsidiaryRecord({}, branch).roa).toBeNull();
+    expect(buildSubsidiaryRecord({}, bank).roa).toBe(2);
   });
 
   it("does not rate capital from leverage alone when the capital category is unknown", () => {

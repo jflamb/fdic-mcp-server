@@ -292,9 +292,12 @@ function sortComparisons(
 
   // Tie-break by CERT/name so repeated runs keep the same ranked order.
   return [...comparisons].sort((left, right) => {
-    const leftValue = asNumber(left[sortBy]) ?? Number.NEGATIVE_INFINITY;
-    const rightValue = asNumber(right[sortBy]) ?? Number.NEGATIVE_INFINITY;
-    const primary = (leftValue - rightValue) * direction;
+    const leftValue = asNumber(left[sortBy]);
+    const rightValue = asNumber(right[sortBy]);
+    // Missing values go last in either direction.
+    const primary = leftValue === null || rightValue === null
+      ? Number(leftValue === null) - Number(rightValue === null)
+      : (leftValue - rightValue) * direction;
     return primary !== 0
       ? primary
       : compareComparisonTieBreakers(left, right);

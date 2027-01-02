@@ -20,7 +20,7 @@ import {
 import { sendProgressNotification } from "./shared/progress.js";
 import { withRequestAbortScope } from "./shared/abortSignal.js";
 import { extractCanonicalMetrics, CANONICAL_FIELDS } from "./shared/metricNormalization.js";
-import { computePeerStats, computeWeightedAggregate, type PeerStats } from "./shared/peerEngine.js";
+import { computeMedian, computePeerStats, computeWeightedAggregate, type PeerStats } from "./shared/peerEngine.js";
 import { assembleProxyAssessment, partialNote, type OverallBand, type ProxyAssessment } from "./shared/publicCamelsProxy.js";
 import { fetchHistoryEvents } from "./shared/historyFetch.js";
 import {
@@ -682,7 +682,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
                     name: pm.name,
                     label: pm.label,
                     subject: subjectVal,
-                    peer_median: stats?.peer_median ?? null,
+                    peer_median: computeMedian(peerValues),
                     peer_weighted_avg: weighted !== null ? Math.round(weighted * 100) / 100 : null,
                     percentile: stats?.subject_percentile ?? null,
                     higher_is_better: pm.higherIsBetter,
@@ -772,7 +772,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
 
             if (entries.length > returned.length) {
               parts.push("");
-              parts.push(`Showing ${returned.length} of ${entries.length}. Increase limit to see more.`);
+              parts.push(`Showing ${returned.length} of ${entries.length}. ${params.limit < 100 ? "Increase limit" : "Narrow the comparison"} to see more.`);
             }
 
             const text = truncateIfNeeded(parts.join("\n"), CHARACTER_LIMIT);

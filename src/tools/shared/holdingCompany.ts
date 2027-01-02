@@ -1,3 +1,4 @@
+import { withoutPlaceholderRatios } from "./financialMetrics.js";
 import { asNumber } from "./queryUtils.js";
 
 export interface SubsidiaryRecord {
@@ -123,7 +124,7 @@ export function buildSubsidiaryRecord(
     hc_name: inst.NAMEHCR ? String(inst.NAMEHCR) : null,
     total_assets: typeof inst.ASSET === "number" ? inst.ASSET : 0,
     total_deposits: typeof inst.DEP === "number" ? inst.DEP : 0,
-    roa: financials ? asNumber(financials.ROA) : null,
+    roa: financials ? asNumber(withoutPlaceholderRatios(financials).ROA) : null,
     equity_ratio: financials ? asNumber(financials.EQV) : null,
     state: String(inst.STALP ?? ""),
     active: inst.ACTIVE === 1 || inst.ACTIVE === true,

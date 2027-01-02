@@ -2817,10 +2817,11 @@ describe("HTTP MCP server", () => {
     "draws no %s conclusion about profit for a foreign branch that reports none",
     async (analysis_mode) => {
       const rows: Record<string, object[]> = {
-        "/institutions": [{ CERT: 33648, NAME: "Foreign Branch", CITY: "New York", STALP: "NY" }],
-        "/financials": ["20250930", "20260930"].map((REPDTE, i) => ({
-          CERT: 33648, NAME: "Foreign Branch", REPDTE, ASSET: 100 + i * 37, DEP: 80, NETINC: null, ROA: 0, ROE: null,
-        })),
+        "/institutions": [{ CERT: 33648, NAME: "Foreign Branch" }, { CERT: 100, NAME: "Full Bank" }],
+        "/financials": ["20250930", "20260930"].flatMap((REPDTE, i) => [
+          { CERT: 33648, NAME: "Foreign Branch", REPDTE, ASSET: 100 + i * 37, DEP: 80, NETINC: null, ROA: 0, ROE: null },
+          { CERT: 100, NAME: "Full Bank", REPDTE, ASSET: 100, DEP: 80, NETINC: 2 - i, ROA: 2 - i, ROE: 10 },
+        ]),
       };
       getMock.mockImplementation(async (url: string, { params }: { params: { filters: string } }) => {
         const data = (rows[url] ?? []).filter(
@@ -2835,12 +2836,17 @@ describe("HTTP MCP server", () => {
         params: {
           name: "fdic_compare_bank_snapshots",
           arguments: {
-            certs: [33648], start_repdte: "20250930", end_repdte: "20260930", analysis_mode, include_demographics: false,
+            certs: [33648, 100], start_repdte: "20250930", end_repdte: "20260930", analysis_mode,
+            include_demographics: false, sort_by: "roa_change", sort_order: "ASC",
           },
         },
       });
       const { comparisons, insights } = response.body.result.structuredContent;
-      expect(comparisons[0]).toMatchObject({ asset_growth: 37, roa_change: null });
+      // A measured decline is listed before a bank with no figure.
+      expect(comparisons).toMatchObject([
+        { cert: 100, roa_change: -1 },
+        { cert: 33648, asset_growth: 37, roa_change: null },
+      ]);
       expect(insights.balance_sheet_growth_without_profitability).toEqual([]);
     },
   );
@@ -3500,6 +3506,32 @@ describe("HTTP MCP server", () => {
     const text = byCapital.body.result.content[0].text;
     expect(text).toContain("Not ranked (no capital rating)");
     expect(text).toContain("1 institutions ranked by capital (1 not ranked: no capital rating)");
+    // The peer's median is known even though the subject reports nothing to compare.
+    const equity = byCapital.body.result.structuredContent.metrics.find(
+      (metric: { name: string }) => metric.name === "equity_capital_ratio_pct",
+    );
+    expect(equity).toMatchObject({ subject: null, peer_median: 9, percentile: null });
+  });
+
+  it("does not show a foreign branch's placeholder zeros on the dashboard", async () => {
+    getMock.mockImplementation(async (url: string, { params }: { params: { fields: string } }) => {
+      const row: Record<string, unknown> = url === "/institutions"
+        ? { CERT: 33648, NAME: "Foreign Branch", ACTIVE: 1 }
+        : { CERT: 33648, REPDTE: "20241231", NETINC: null, ROA: 0, NIMY: 0, EEFFR: 0, NCLNLSR: 0 };
+      // Like FDIC, return only the fields that were requested.
+      const fields = params.fields.split(",");
+      const data = Object.fromEntries(Object.entries(row).filter(([key]) => fields.includes(key)));
+      return { data: { data: [{ data }], meta: { total: 1 } } };
+    });
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 109,
+      method: "tools/call",
+      params: { name: "fdic_show_bank_deep_dive", arguments: { cert: 33648, repdte: "20241231" } },
+    });
+    const { metrics } = response.body.result.structuredContent;
+    expect(metrics.noncurrent_loans).toBe("0.00%");
+    expect([metrics.roa, metrics.net_interest_margin, metrics.efficiency_ratio]).not.toContain("0.00%");
   });
 
   it("returns flat peer-health metrics and explicit institution name sources", async () => {

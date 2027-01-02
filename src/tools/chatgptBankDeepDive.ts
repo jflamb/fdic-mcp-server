@@ -1,4 +1,4 @@
-import { brokeredDepositShare } from "./shared/financialMetrics.js";
+import { brokeredDepositShare, withoutPlaceholderRatios } from "./shared/financialMetrics.js";
 import { reportedRatio } from "./shared/capitalRatios.js";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -236,7 +236,7 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
             {
               filters: `CERT:${rawParams.cert} AND REPDTE:${repdte}`,
               fields:
-                "CERT,REPDTE,ASSET,DEP,BRO,ROA,ROE,RBC1AAJ,RWAJ,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
+                "CERT,REPDTE,ASSET,DEP,BRO,NETINC,ROA,ROE,RBC1AAJ,RWAJ,NCLNLSR,LNLSDEPR,NIMY,EEFFR",
               limit: 1,
             },
             { signal: ctx.mcpReq.signal },
@@ -250,7 +250,7 @@ export function registerChatGptBankDeepDiveTool(server: McpServer): void {
           );
         }
 
-        const financials = extractRecords(financialsResponse)[0];
+        const [financials] = extractRecords(financialsResponse).map(withoutPlaceholderRatios);
         const warnings = financials
           ? []
           : [
