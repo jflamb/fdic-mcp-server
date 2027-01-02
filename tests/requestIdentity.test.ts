@@ -1,6 +1,14 @@
+import type { Request } from "express";
+import request from "supertest";
 import { describe, expect, it } from "vitest";
 
-import { isBlockedIp, parseBlockedIpRules } from "../src/requestIdentity.js";
+import { createApp } from "../src/index.js";
+import {
+  getRequestIp,
+  isBlockedIp,
+  parseBlockedIpRules,
+  parseTrustedProxyHops,
+} from "../src/requestIdentity.js";
 
 describe("IP block rules", () => {
   it("matches exact IPv4 and IPv6 addresses", () => {
@@ -76,6 +84,99 @@ describe("IP block rules", () => {
     );
     expect(() => parseBlockedIpRules("203.0.113.0/+24")).toThrow(
       "Invalid MCP_BLOCKED_IPS prefix: 203.0.113.0/+24",
+    );
+  });
+});
+
+function mockRequest(headers: Record<string, string | undefined>, ip?: string): Request {
+  return {
+    ip,
+    get(name: string) {
+      return headers[name.toLowerCase()];
+    },
+  } as unknown as Request;
+}
+
+describe("trusted proxy hops", () => {
+  it("parses valid MCP_TRUST_PROXY_HOPS values", () => {
+    expect(parseTrustedProxyHops(undefined)).toBeUndefined();
+    expect(parseTrustedProxyHops("")).toBeUndefined();
+    expect(parseTrustedProxyHops("   ")).toBeUndefined();
+    expect(parseTrustedProxyHops("0")).toBe(0);
+    expect(parseTrustedProxyHops("1")).toBe(1);
+    expect(parseTrustedProxyHops(" 2 ")).toBe(2);
+  });
+
+  it("rejects invalid MCP_TRUST_PROXY_HOPS values", () => {
+    expect(() => parseTrustedProxyHops("-1")).toThrow(
+      "Invalid MCP_TRUST_PROXY_HOPS value",
+    );
+    expect(() => parseTrustedProxyHops("1.5")).toThrow(
+      "Invalid MCP_TRUST_PROXY_HOPS value",
+    );
+    expect(() => parseTrustedProxyHops("1abc")).toThrow(
+      "Invalid MCP_TRUST_PROXY_HOPS value",
+    );
+    expect(() => parseTrustedProxyHops("+1")).toThrow(
+      "Invalid MCP_TRUST_PROXY_HOPS value",
+    );
+  });
+
+  it("extracts client IP according to trustedProxyHops", () => {
+    const spoofedReq = mockRequest(
+      { "x-forwarded-for": "198.51.100.1, 203.0.113.10, 10.0.0.5" },
+      "127.0.0.1",
+    );
+
+    // Default (unset) preserves legacy leftmost behavior.
+    expect(getRequestIp(spoofedReq)).toBe("198.51.100.1");
+    // 0 ignores X-Forwarded-For and uses the direct peer IP.
+    expect(getRequestIp(spoofedReq, 0)).toBe("127.0.0.1");
+    // 1 takes the rightmost proxy-appended IP.
+    expect(getRequestIp(spoofedReq, 1)).toBe("10.0.0.5");
+    // 2 skips 1 downstream proxy hop and takes the real client IP.
+    expect(getRequestIp(spoofedReq, 2)).toBe("203.0.113.10");
+    // Fewer entries than configured hops fails closed to the direct peer IP.
+    expect(getRequestIp(spoofedReq, 4)).toBe("127.0.0.1");
+  });
+
+  it("blocks a client spoofing an earlier X-Forwarded-For entry when trustedProxyHops is 1", async () => {
+    const app = createApp({
+      mcpBlockedIpRules: parseBlockedIpRules("203.0.113.0/24"),
+      trustedProxyHops: 1,
+    });
+
+    const response = await request(app)
+      .post("/mcp")
+      .set("content-type", "application/json")
+      .set("accept", "application/json, text/event-stream")
+      .set("x-forwarded-for", "198.51.100.99, 203.0.113.10")
+      .send({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.message).toBe("Forbidden client IP.");
+  });
+
+  it("ignores X-Forwarded-For when trustedProxyHops is 0 and blocks direct loopback peer via IPv4 rule", async () => {
+    const app = createApp({
+      mcpBlockedIpRules: parseBlockedIpRules("127.0.0.1"),
+      trustedProxyHops: 0,
+    });
+
+    const response = await request(app)
+      .post("/mcp")
+      .set("content-type", "application/json")
+      .set("accept", "application/json, text/event-stream")
+      .set("x-forwarded-for", "198.51.100.99")
+      .send({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.message).toBe("Forbidden client IP.");
+  });
+
+  it("rejects invalid programmatic trustedProxyHops in createApp", () => {
+    expect(() => createApp({ trustedProxyHops: -1 })).toThrow(
+      "Invalid MCP_TRUST_PROXY_HOPS value",
     );
   });
 });

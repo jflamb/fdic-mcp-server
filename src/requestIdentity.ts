@@ -8,9 +8,48 @@ export interface IpBlockRule {
   prefixLength: number;
 }
 
-export function getRequestIp(req: Request): string {
+export function parseTrustedProxyHops(
+  rawValue: string | undefined,
+): number | undefined {
+  if (rawValue === undefined || rawValue.trim().length === 0) {
+    return undefined;
+  }
+
+  const trimmed = rawValue.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(
+      `Invalid MCP_TRUST_PROXY_HOPS value: ${rawValue}. Expected a non-negative integer.`,
+    );
+  }
+
+  const hops = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(hops)) {
+    throw new Error(
+      `Invalid MCP_TRUST_PROXY_HOPS value: ${rawValue}. Expected a non-negative integer.`,
+    );
+  }
+
+  return hops;
+}
+
+export function getRequestIp(
+  req: Request,
+  trustedProxyHops?: number,
+): string {
+  if (trustedProxyHops === 0) {
+    return req.ip || "unknown";
+  }
+
   const forwarded = req.get("x-forwarded-for");
   if (forwarded) {
+    if (trustedProxyHops !== undefined && trustedProxyHops > 0) {
+      const entries = forwarded
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0);
+      return entries[entries.length - trustedProxyHops] || req.ip || "unknown";
+    }
+
     return forwarded.split(",")[0]?.trim() || req.ip || "unknown";
   }
 
