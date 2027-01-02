@@ -14,7 +14,7 @@ description: Contributor conventions for changing the fdic-mcp-server repository
 
 | Change | Edit | Also check |
 |---|---|---|
-| MCP tool | `src/tools/` | Shared logic in `src/tools/shared/`, schemas in `src/schemas/` |
+| MCP tool | `src/tools/` | Shared logic in `src/tools/shared/`, schemas in `src/schemas/`. After changing a name, description or input schema, run `npm run extensions:extract-schemas`, then `npm run extensions:build` |
 | FDIC requests, retries, errors | `src/services/fdicClient.ts` | Error codes returned to clients |
 | Persona, tool bundle or workflow | `extensions/` | Run `npm run extensions:build`; never edit `adapters/` by hand |
 | Plugin skill for end users | `skills/` | Some files are generated; look for the banner |
@@ -30,4 +30,4 @@ description: Contributor conventions for changing the fdic-mcp-server repository
 
 ## Commits
 
-Use Conventional Commits, and give the pull request the same kind of title. `fix:` and `feat:` publish a release. `docs:`, `ci:`, `test:`, `refactor:` and `chore:` do not. Never hide a behavior change under one of those.
+Use Conventional Commits, and give the pull request the same kind of title. `fix:`, `feat:` and `perf:` publish a release. `docs:`, `ci:`, `test:`, `refactor:` and `chore:` do not. Never hide a behavior change under one of those.

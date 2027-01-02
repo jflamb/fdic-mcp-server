@@ -324,4 +324,4 @@ npm test
 
 The `validate` job in `.github/workflows/ci.yml` runs `npm run extensions:validate`, then `npm test`. `tests/extensions/adapter-build.test.ts` builds into a temporary directory and compares the result with the committed files byte for byte.
 
-Pull requests fail CI if an extension manifest is invalid, or if `adapters/` or a generated `skills/` file is stale, missing or left over from a removed extension. To fix a stale file, run `npm run extensions:build` and commit the result.
+Pull requests fail CI if an extension manifest is invalid, or if `adapters/` or a generated `skills/` file is stale, missing or left over from a removed extension. To fix a stale file, run `npm run extensions:build` and commit the result. If you changed a tool's name, description or input schema in `src/tools/`, run `npm run extensions:extract-schemas` first.
