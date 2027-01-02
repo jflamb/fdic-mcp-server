@@ -79,7 +79,7 @@ describe("docs site review v2 follow-up", () => {
     expect(tryItPage).toContain("/getting-started/");
   });
 
-  it("distributes local MCP configuration and portable Claude Code plugin commands without a retired public remote", () => {
+  it("distributes local MCP configuration and portable plugin workflow skills without a retired public remote", () => {
     const registry = JSON.parse(readRepoFile("server.json"));
     const plugin = JSON.parse(readRepoFile(".claude-plugin/plugin.json"));
     const marketplace = JSON.parse(readRepoFile(".claude-plugin/marketplace.json"));
@@ -111,15 +111,20 @@ describe("docs site review v2 follow-up", () => {
     expect(plugin.skills).toBeUndefined();
     expect(readRepoFile("skills/fdic-mcp-server/SKILL.md")).toContain("---");
 
-    expect(plugin.commands).toEqual([
-      "./.claude/commands/fdic-bank-deep-dive.md",
-      "./.claude/commands/fdic-failure-forensics.md",
-      "./.claude/commands/fdic-portfolio-surveillance.md",
-      "./.claude/commands/fdic-examiner-overlay.md",
-    ]);
+    // Claude Code and Codex both discover skills/<name>/SKILL.md, so the plugin
+    // ships workflows there. Codex ignores Claude-only `commands` entries.
+    expect(plugin.commands).toBeUndefined();
 
-    for (const commandPath of plugin.commands as string[]) {
-      const content = readRepoFile(commandPath);
+    for (const workflow of [
+      "fdic-bank-deep-dive",
+      "fdic-examiner-overlay",
+      "fdic-failure-forensics",
+      "fdic-portfolio-surveillance",
+    ]) {
+      const content = readRepoFile(`skills/${workflow}/SKILL.md`);
+      expect(content).toContain(`name: ${workflow}\n`);
+      expect(content).toContain("description:");
+      expect(content).not.toContain("$ARGUMENTS");
       expect(content.startsWith("---\n")).toBe(true);
       expect(content).toContain("allowed-tools:");
       expect(content).not.toContain("allowed_tools:");

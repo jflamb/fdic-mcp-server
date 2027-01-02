@@ -2,16 +2,11 @@
 name: fdic-examiner-overlay
 description: Guided examiner workflow that layers qualitative analyst knowledge onto a public_camels_proxy_v1 baseline. Produces a blended assessment with explicit provenance separating public-data findings from examiner overlay inputs. Use when the analyst wants to enrich a bank health assessment with examination-grade qualitative context.
 allowed-tools:
-  - Bash
-  - Read
-  - Write
-  - Grep
-  - Glob
   - mcp__plugin_fdic-mcp-server_fdic__fdic_analyze_bank_health
   - mcp__fdic__fdic_analyze_bank_health
 ---
 
-# /fdic-examiner-overlay
+# FDIC Examiner Overlay
 
 ## Skill Type: RIGID
 

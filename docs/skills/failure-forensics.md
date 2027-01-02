@@ -18,9 +18,10 @@ Failure Forensics reconstructs the pre-failure financial timeline for a single f
 |--------|---------------|
 | Any client that supports MCP prompts | Choose the `failure_forensics` prompt |
 | Claude Code with the [plugin]({{ '/clients/#claude-code' | relative_url }}) | `/fdic-failure-forensics` |
+| Codex with the [plugin]({{ '/clients/#codex' | relative_url }}) | Type `$` and choose `fdic-failure-forensics` |
 | Any other MCP client | Describe the report you want, or ask for the [tools listed below](#under-the-hood) |
 
-The rest of this page describes the `/fdic-failure-forensics` version. The MCP prompt is shorter: it takes fewer inputs and may call different tools. It looks back 12 quarters by default, not 8.
+The rest of this page describes the plugin version. The MCP prompt is shorter: it takes fewer inputs and may call different tools. It looks back 12 quarters by default, not 8.
 
 ## When to Use It
 

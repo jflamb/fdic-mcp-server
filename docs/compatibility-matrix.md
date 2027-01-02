@@ -17,7 +17,7 @@ Last reviewed: January 1, 2027.
 | Host | Local Stdio | Remote HTTP | Support | Notes |
 |------|:-----------:|:-----------:|:-------:|-------|
 | Claude Code | ✓ | ✓ | Good | Plugin installs local stdio server and slash-command workflows; self-hosted HTTP also supported |
-| Codex | ✓ | ✓ | Good | The same plugin installs the local stdio server and FDIC conventions skill |
+| Codex | ✓ | ✓ | Good | The same plugin installs the local stdio server, guided workflows, and conventions skill |
 | Claude Desktop | ✓ | ✓ | Good | Use local stdio; remote requires your own endpoint |
 | ChatGPT | ✗ | ✓ | Good | Requires reachable HTTPS MCP endpoint |
 | Gemini CLI | ✓ | ✓ | Good | Local trust settings can block startup |
@@ -44,8 +44,7 @@ Modern HTTP requests carry protocol metadata individually and do not require `MC
 
 ### Codex
 
-- Install the repository plugin to get the local stdio MCP server and the FDIC conventions skill
-- The guided workflows are not in the Codex plugin yet
+- Install the repository plugin to get the local stdio MCP server, the four guided workflows, and the FDIC conventions skill
 - Manual stdio (`codex mcp add fdic -- npx -y fdic-mcp-server`) and self-hosted Streamable HTTP (`--url`) are also supported
 
 ### Claude Desktop

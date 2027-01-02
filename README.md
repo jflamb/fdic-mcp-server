@@ -270,7 +270,7 @@ By default (`FDIC_MCP_PROFILE=all` or unset), the server registers all tools, pr
 
 ## Skills and Workflows
 
-The repository plugin sets up the local FDIC MCP server (`FDIC_MCP_PROFILE=core,analysis,chatgpt-aliases,prompts,resources`) and an FDIC conventions skill in Claude Code and Codex.
+The repository plugin sets up the local FDIC MCP server (`FDIC_MCP_PROFILE=core,analysis,chatgpt-aliases,prompts,resources`), an FDIC conventions skill, and four guided workflows in Claude Code and Codex.
 
 Claude Code:
 
@@ -286,12 +286,12 @@ codex plugin marketplace add jflamb/fdic-mcp-server
 codex plugin add fdic-mcp-server@fdic-mcp-server
 ```
 
-Four guided workflows combine several tools into one report. Any client that supports MCP prompts can run them from the prompt picker. In Claude Code, the plugin also adds them as commands:
+Four guided workflows combine several tools into one report. Any client that supports MCP prompts can run them from the prompt picker. With the plugin, type the `/` command in Claude Code, or type `$` in Codex and choose the same name:
 
 | Workflow | Command | MCP Prompt | Description |
 |----------|---------|------------|-------------|
 | Bank Deep Dive | `/fdic-bank-deep-dive` | `bank_deep_dive` | Comprehensive ten-section single-institution report covering health assessment, UBPR ratios, peer benchmarking, credit concentration, funding profile, securities portfolio, franchise footprint, and economic context. |
-| Examiner Support | `/fdic-examiner-overlay` | `examiner_overlay` | Guided examiner workflow that layers qualitative analyst inputs onto the `public_camels_proxy_v1` baseline and keeps the two visibly separate. The command version also limits how far your inputs can move each score. |
+| Examiner Support | `/fdic-examiner-overlay` | `examiner_overlay` | Guided examiner workflow that layers qualitative analyst inputs onto the `public_camels_proxy_v1` baseline and keeps the two visibly separate. The plugin version also limits how far your inputs can move each score. |
 | Portfolio Surveillance | `/fdic-portfolio-surveillance` | `portfolio_surveillance` | Screens a cohort of institutions (by state, asset range, or CERT list) and produces a ranked watchlist grouped into `Escalate`, `Monitor`, and `No Immediate Concern` tiers. |
 | Failure Forensics | `/fdic-failure-forensics` | `failure_forensics` | Retrospective post-mortem for a failed FDIC-insured institution reconstructing its pre-failure financial timeline, earliest warning signals, and likely failure drivers. |
 

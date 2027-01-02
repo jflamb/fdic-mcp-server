@@ -1,6 +1,6 @@
 {
   "name": "fdic-mcp-server",
-  "description": "FDIC BankFind MCP tools and conventions skill \u2014 search institutions, financials, branches, failures, and run peer analysis.",
+  "description": "FDIC BankFind MCP tools, guided bank-analysis workflows, and a conventions skill. Search institutions, financials, branches, and failures, and run peer analysis.",
   "author": {
     "name": "jflamb"
   },
@@ -17,11 +17,5 @@
         "FDIC_MCP_PROFILE": "core,analysis,chatgpt-aliases,prompts,resources"
       }
     }
-  },
-  "commands": [
-    "./.claude/commands/fdic-bank-deep-dive.md",
-    "./.claude/commands/fdic-failure-forensics.md",
-    "./.claude/commands/fdic-portfolio-surveillance.md",
-    "./.claude/commands/fdic-examiner-overlay.md"
-  ]
+  }
 }

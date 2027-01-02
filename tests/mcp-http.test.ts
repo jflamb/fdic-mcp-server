@@ -1054,6 +1054,20 @@ describe("HTTP MCP server", () => {
     );
   });
 
+  it("tiers portfolio_surveillance by proxy bands the server actually returns", async () => {
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 1014,
+      method: "prompts/get",
+      params: { name: "portfolio_surveillance", arguments: { scope: "state:WY" } },
+    });
+
+    expect(response.status).toBe(200);
+    const text = response.body.result.messages[0].content.text as string;
+    expect(text).toContain("Escalate: critical risk signals or proxy band 'high_risk' or 'weak'.");
+    expect(text).not.toMatch(/'unsatisfactory'|'fair'/);
+  });
+
   it("renders the bank_deep_dive prompt with the bank argument", async () => {
     const response = await mcpPost({
       jsonrpc: "2.0",

@@ -12,7 +12,7 @@ import {
 
 const ROOT = resolve(__dirname, '..', '..');
 const COMMITTED_ADAPTERS_DIR = resolve(ROOT, 'adapters');
-const COMMITTED_COMMANDS_DIR = resolve(ROOT, '.claude', 'commands');
+const COMMITTED_PLUGIN_SKILLS_DIR = resolve(ROOT, 'skills');
 const COMMITTED_SCHEMAS_PATH = resolve(ROOT, 'extensions', 'shared', 'tool-schemas.json');
 
 function listFilesRecursive(dir: string, baseDir = dir): string[] {
@@ -108,14 +108,14 @@ describe('Adapter build', () => {
   let tmpSchemasPath = '';
   let tmpOutDir = '';
   let tmpAdaptersDir = '';
-  let tmpCommandsDir = '';
+  let tmpPluginSkillsDir = '';
 
   beforeAll(() => {
     tmpRoot = mkdtempSync(join(tmpdir(), 'fdic-adapter-build-'));
     tmpSchemasPath = join(tmpRoot, 'tool-schemas.json');
     tmpOutDir = join(tmpRoot, 'run-1');
     tmpAdaptersDir = join(tmpOutDir, 'adapters');
-    tmpCommandsDir = join(tmpOutDir, '.claude', 'commands');
+    tmpPluginSkillsDir = join(tmpOutDir, 'skills');
 
     // Extract tool schemas and build adapters strictly into a temp directory so
     // `npm test` never mutates the working tree. Invoke node directly with
@@ -244,10 +244,10 @@ describe('Adapter build', () => {
         expect(typeof frontmatter.description).toBe('string');
       });
 
-      it('generates self-contained portable Claude Code command with workflow source and portable allowed-tools', () => {
-        const commandPath = resolve(tmpCommandsDir, `${id}.md`);
-        expect(existsSync(commandPath)).toBe(true);
-        const content = readFileSync(commandPath, 'utf-8');
+      it('generates a self-contained plugin skill with workflow source and portable allowed-tools', () => {
+        const pluginSkillPath = resolve(tmpPluginSkillsDir, id, 'SKILL.md');
+        expect(existsSync(pluginSkillPath)).toBe(true);
+        const content = readFileSync(pluginSkillPath, 'utf-8');
         const frontmatter = extractFrontmatter(content);
         expect(frontmatter.name).toBe(id);
         expect(Array.isArray(frontmatter['allowed-tools'])).toBe(true);
@@ -262,13 +262,15 @@ describe('Adapter build', () => {
         expect(content).toContain('fdic://schemas/index');
         expect(content).toContain('fdic://schemas/<endpoint>');
         expect(content).not.toContain('src/fdicEndpointMetadata.ts');
-        expect(content.trimEnd().endsWith('$ARGUMENTS')).toBe(true);
+        // Codex does not substitute $ARGUMENTS, so it would reach the model as literal text.
+        expect(content).not.toContain('$ARGUMENTS');
       });
 
       it('generates Codex skill', () => {
         const path = resolve(tmpAdaptersDir, 'codex', 'skills', id, 'SKILL.md');
         expect(existsSync(path)).toBe(true);
         const content = readFileSync(path, 'utf-8');
+        expect(extractFrontmatter(content).name).toBe(id);
         expect(content).toContain(`extensions/workflows/${id}/`);
       });
 
@@ -367,24 +369,24 @@ describe('Adapter build', () => {
     }
   });
 
-  it('committed workflow .claude/commands/ files match freshly generated output byte-for-byte with no orphaned generated commands', () => {
-    const generatedCommands = listFilesRecursive(tmpCommandsDir);
-    expect(generatedCommands.length).toBeGreaterThan(0);
+  it('committed plugin workflow skills match freshly generated output byte-for-byte with no orphaned generated skills', () => {
+    const generatedSkills = listFilesRecursive(tmpPluginSkillsDir);
+    expect(generatedSkills.length).toBeGreaterThan(0);
 
-    for (const relPath of generatedCommands) {
-      const committedPath = join(COMMITTED_COMMANDS_DIR, relPath);
-      expect(existsSync(committedPath), `Missing committed command: .claude/commands/${relPath}`).toBe(true);
-      const fresh = readFileSync(join(tmpCommandsDir, relPath), 'utf-8');
+    for (const relPath of generatedSkills) {
+      const committedPath = join(COMMITTED_PLUGIN_SKILLS_DIR, relPath);
+      expect(existsSync(committedPath), `Missing committed skill: skills/${relPath}`).toBe(true);
+      const fresh = readFileSync(join(tmpPluginSkillsDir, relPath), 'utf-8');
       const committed = readFileSync(committedPath, 'utf-8');
-      expect(committed, `Drift detected in .claude/commands/${relPath}`).toBe(fresh);
+      expect(committed, `Drift detected in skills/${relPath}`).toBe(fresh);
     }
 
-    const committedGeneratedCommands = listFilesRecursive(COMMITTED_COMMANDS_DIR).filter((relPath) =>
-      readFileSync(join(COMMITTED_COMMANDS_DIR, relPath), 'utf-8').includes(
+    const committedGeneratedSkills = listFilesRecursive(COMMITTED_PLUGIN_SKILLS_DIR).filter((relPath) =>
+      readFileSync(join(COMMITTED_PLUGIN_SKILLS_DIR, relPath), 'utf-8').includes(
         '⚠️ GENERATED FILE — DO NOT EDIT MANUALLY',
       ),
     );
-    expect(committedGeneratedCommands).toEqual(generatedCommands);
+    expect(committedGeneratedSkills).toEqual(generatedSkills);
   });
 
   // ── Determinism ──────────────────────────────────────────────────────────

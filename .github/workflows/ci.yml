@@ -70,8 +70,8 @@ jobs:
       - name: Check generated extension adapters
         run: |
           npm run extensions:build
-          git diff --exit-code adapters/ .claude/commands/
-          untracked="$(git ls-files --others --exclude-standard adapters/ .claude/commands/)"
+          git diff --exit-code adapters/ skills/
+          untracked="$(git ls-files --others --exclude-standard adapters/ skills/)"
           if [ -n "$untracked" ]; then
             echo "Untracked generated extension files detected:"
             echo "$untracked"

@@ -92,9 +92,9 @@ codex plugin marketplace add jflamb/fdic-mcp-server
 codex plugin add fdic-mcp-server@fdic-mcp-server
 ```
 
-This gives you the MCP tools and the FDIC conventions skill. Start a new Codex session after installing.
+This gives you the MCP tools, the FDIC conventions skill, and the four guided workflows. Start a new Codex session after installing.
 
-The plugin does not yet add the four guided workflows to Codex. Until it does, describe the report you want and Codex can call the tools directly. See [Skills and Workflows]({{ '/skills/' | relative_url }}).
+To run a workflow, type `$` and choose it, such as `fdic-bank-deep-dive`, or describe the report you want. See [Skills and Workflows]({{ '/skills/' | relative_url }}).
 
 Manual local setup without the plugin:
 

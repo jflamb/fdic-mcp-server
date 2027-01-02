@@ -41,7 +41,7 @@ Each workflow combines several MCP tools into one structured report with consist
 |--------|---------------|
 | Any client that supports MCP prompts | Choose `bank_deep_dive`, `examiner_overlay`, `portfolio_surveillance`, or `failure_forensics` from the prompt picker |
 | Claude Code | [Install the plugin]({{ '/clients/#claude-code' | relative_url }}), then run `/fdic-bank-deep-dive`, `/fdic-examiner-overlay`, `/fdic-portfolio-surveillance`, or `/fdic-failure-forensics` |
-| Codex | [Install the plugin]({{ '/clients/#codex' | relative_url }}), then describe the report you want. The plugin adds the tools and conventions skill, but not the workflows yet |
+| Codex | [Install the plugin]({{ '/clients/#codex' | relative_url }}), then type `$` and choose the workflow, such as `fdic-bank-deep-dive` |
 | Any other MCP client | Describe the report you want. Each workflow page lists the tools to ask for |
 
 The plugin workflows follow a fixed report template with set inputs, tool calls, and fallbacks. The MCP prompts are shorter versions: they take fewer inputs, may call different tools, and leave the layout to the model. Any client connected to the server with the default settings has the prompts, including a manual setup without the plugin.

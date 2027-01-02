@@ -249,5 +249,3 @@ Extensions must clearly attribute data sources and analytical methods.
 5. **Hindsight discipline.** Write "the data showed" not "the bank should have." Retrospective analysis is reconstruction, not prediction.
 
 6. **Report footer.** Include a standard footer attributing the data source and analytical model.
-
-$ARGUMENTS

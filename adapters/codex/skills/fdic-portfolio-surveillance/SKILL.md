@@ -1,3 +1,9 @@
+---
+name: fdic-portfolio-surveillance
+description: >
+  Comprehensive portfolio-level FDIC surveillance workflow. Screens a defined universe of institutions, ranks them by emerging risk and relative health, and produces a decision-ready watchlist grouped into Escalate, Monitor, and No Immediate Concern tiers.
+---
+
 <!-- ⚠️ GENERATED FILE — DO NOT EDIT MANUALLY
      Source: extensions/workflows/fdic-portfolio-surveillance/
      Generator: scripts/extensions/build-adapters.mjs
