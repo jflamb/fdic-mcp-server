@@ -17,9 +17,14 @@ const STRONG_BANK = {
   ROA: 1.5, ROE: 14, NIMY: 4, EEFFR: 50, LNLSDEPR: 70, CHBALR: 10,
   NCLNLSR: 0.2, NTLNLSR: 0.05, NPERFV: 0.1, LNRESNCR: 250,
 };
-// A foreign bank's U.S. branch files no capital data.
-const FOREIGN_BRANCH = {
+// Reports everything except capital.
+const NO_CAPITAL = {
   ...STRONG_BANK, RWAJ: null, RBC1AAJ: 0, IDT1CER: 0, IDT1RWAJR: 0, RBCRWAJ: 0, EQV: null,
+};
+// A foreign bank's U.S. branch also files no income or reserves. BankFind shows 0 for those ratios.
+const FOREIGN_BRANCH = {
+  ...NO_CAPITAL, NETINC: null, INTINC: null, COREDEP: null, BRO: null,
+  ROA: 0, ROAPTX: 0, ROE: null, NIMY: 0, EEFFR: 0, NTLNLSR: 0, NPERFV: 0, LNATRESR: 0, LNRESNCR: 0,
 };
 
 const proxy = (rawFinancials: Record<string, unknown>) =>
@@ -36,7 +41,7 @@ describe("ratings with missing data", () => {
   });
 
   it("does not rate capital for a bank that reports none", () => {
-    const { overall, component_assessment: c, management_overlay } = proxy(FOREIGN_BRANCH);
+    const { overall, component_assessment: c, management_overlay } = proxy(NO_CAPITAL);
     expect(c.capital).toMatchObject({ score: null, label: "Not rated", legacy_rating: null });
     expect(overall.unrated_components).toEqual(["capital"]);
     expect(management_overlay.level).toBe("normal");
@@ -48,12 +53,24 @@ describe("ratings with missing data", () => {
   });
 
   it("never calls a partially rated bank strong", () => {
-    const { overall } = proxy(FOREIGN_BRANCH);
+    const { overall } = proxy(NO_CAPITAL);
     expect(overall.score).toBeGreaterThanOrEqual(3.25);
     expect(overall.band).toBe("satisfactory");
-    expect(composite(FOREIGN_BRANCH)).toMatchObject({
+    expect(composite(NO_CAPITAL)).toMatchObject({
       rating: 2, label: "Satisfactory", unrated_components: ["C"],
     });
+  });
+
+  it("does not read a foreign branch's placeholder zeros as results", () => {
+    const { overall, component_assessment: c, risk_signals } = proxy(FOREIGN_BRANCH);
+    expect(overall.unrated_components).toEqual(["capital", "earnings"]);
+    expect(c.earnings).toMatchObject({ score: null, label: "Not rated", flags: [] });
+    expect(c.asset_quality.key_metrics.noncurrent_loans_ratio.value).toBe(0.2);
+    expect(risk_signals).toEqual([]);
+    expect(composite(FOREIGN_BRANCH).unrated_components).toEqual(["C", "E"]);
+    // A bank that files income keeps a real 0.
+    expect(proxy({ ...STRONG_BANK, NETINC: 0, INTINC: 9000, ROA: 0 }).component_assessment.earnings.score)
+      .not.toBeNull();
   });
 
   it("does not rate capital from leverage alone when the capital category is unknown", () => {
@@ -69,10 +86,10 @@ describe("ratings with missing data", () => {
 
   it("lowers a partial rating only once when management concern is elevated", () => {
     const worsening = ["20260630", "20260331", "20251231", "20250930"].map((date, i) => ({
-      ...FOREIGN_BRANCH, REPDTE: date, ROA: 1.7 + i * 0.3, NIMY: 4.2 + i * 0.3, EEFFR: 48 - i * 3,
+      ...NO_CAPITAL, REPDTE: date, ROA: 1.7 + i * 0.3, NIMY: 4.2 + i * 0.3, EEFFR: 48 - i * 3,
     }));
     const { overall, management_overlay } = assembleProxyAssessment({
-      rawFinancials: FOREIGN_BRANCH, priorQuarters: worsening, repdte: REPDTE,
+      rawFinancials: NO_CAPITAL, priorQuarters: worsening, repdte: REPDTE,
     });
     expect(management_overlay.caps_band).toBe(true);
     expect(overall.score).toBeGreaterThanOrEqual(3.25);
@@ -90,7 +107,7 @@ describe("ratings with missing data", () => {
 
   it("still reports weakness in a partially rated bank", () => {
     const weak = {
-      ...FOREIGN_BRANCH, ROA: -2, ROE: -15, NIMY: 1, EEFFR: 120,
+      ...NO_CAPITAL, ROA: -2, ROE: -15, NIMY: 1, EEFFR: 120,
       NCLNLSR: 8, NTLNLSR: 3, NPERFV: 6, LNRESNCR: 20,
       LNLSDEPR: 120, CHBALR: 0.5, COREDEP: 100000, BRO: 200000,
     };
@@ -111,13 +128,13 @@ describe("ratings with missing data", () => {
   });
 
   it("marks unreported metrics as unrated and says so in the text", () => {
-    const metrics = computeCamelsMetrics(FOREIGN_BRANCH);
+    const metrics = computeCamelsMetrics(NO_CAPITAL);
     const components = COMPONENTS.map((c) => scoreComponent(c, metrics));
     for (const m of components.flatMap((c) => c.metrics)) {
       expect(m.rating === null).toBe(m.value === null);
       expect(m.rating_label === "Not rated").toBe(m.value === null);
     }
-    const { overall } = proxy(FOREIGN_BRANCH);
+    const { overall } = proxy(NO_CAPITAL);
     const text = formatHealthSummaryText({
       institution: {
         cert: 1, name: "Branch", city: "New York", state: "NY", charter_class: "OI",

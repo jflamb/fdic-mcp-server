@@ -12,6 +12,7 @@ import {
   type MetricExtractionResult,
 } from "./metricNormalization.js";
 import { extractCapitalRatios } from "./capitalRatios.js";
+import { withoutPlaceholderRatios } from "./financialMetrics.js";
 import { classifyCapital, type CapitalClassification } from "./capitalClassification.js";
 import { analyzeTrendEnhanced, type EnhancedTrendResult } from "./trendEngine.js";
 import { assessManagementOverlay, type ManagementOverlay } from "./managementOverlay.js";
@@ -169,7 +170,7 @@ function safe(v: unknown): number | null {
 function trendValue(record: Record<string, unknown>, field: string): number | null {
   if (field === "RBC1AAJ") return extractCapitalRatios(record).leverage.value;
   if (field === "EQV") return extractCapitalRatios(record).equityToAssets.value;
-  return safe(record[field]);
+  return safe(withoutPlaceholderRatios(record)[field]);
 }
 
 function buildComponentAssessment(
@@ -229,7 +230,7 @@ export function assembleProxyAssessment(params: {
   const canonicalMetrics = extractionResult.metrics;
 
   // 2. NIM 4Q change for legacy bridge
-  const nimNow = safe(rawFinancials.NIMY);
+  const nimNow = canonicalMetrics.netInterestMarginPct;
   const nim4qAgo = priorQuarters && priorQuarters.length >= 4
     ? safe(priorQuarters[3]?.NIMY)
     : null;

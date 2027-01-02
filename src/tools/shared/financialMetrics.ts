@@ -40,6 +40,20 @@ function safeRatioPositiveDenom(
  * not this: it is brokered deposits divided by assets.
  * Rounded to two decimals so a threshold message never contradicts its figure.
  */
+const INCOME_AND_RESERVE_RATIOS = [
+  "ROA", "ROAPTX", "NIMY", "EEFFR", "NTLNLSR", "NPERFV", "LNATRESR", "LNRESNCR",
+];
+
+/**
+ * U.S. branches of foreign banks file no income statement or loan loss reserve.
+ * BankFind leaves their amounts empty but returns 0 for the ratios built on them.
+ * This removes those zeros so that they are not read as results.
+ */
+export function withoutPlaceholderRatios(raw: Record<string, unknown>): Record<string, unknown> {
+  if (raw.NETINC !== null || raw.INTINC !== null) return raw;
+  return { ...raw, ...Object.fromEntries(INCOME_AND_RESERVE_RATIOS.map((field) => [field, null])) };
+}
+
 export function brokeredDepositShare(raw: RawFinancials): number | null {
   const ratio = safeRatioPositiveDenom(asNumber(raw.BRO), asNumber(raw.DEP));
   return ratio === null ? null : Math.round(ratio * 10_000) / 100;

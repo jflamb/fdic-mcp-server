@@ -30,6 +30,7 @@ import {
 } from "./shared/camelsScoring.js";
 import { CANONICAL_FIELDS } from "./shared/metricNormalization.js";
 import { reportedRatio } from "./shared/capitalRatios.js";
+import { withoutPlaceholderRatios } from "./shared/financialMetrics.js";
 import { assembleProxyAssessment, partialNote } from "./shared/publicCamelsProxy.js";
 import { fetchHistoryEvents } from "./shared/historyFetch.js";
 
@@ -314,7 +315,7 @@ NOTE: Management (M) is omitted from component scoring — cannot be assessed fr
 
             await sendProgressNotification(ctx.mcpReq, progressToken, 0.8, "Analyzing trends");
 
-            const allQuarters = [currentFinancials, ...priorQuarters];
+            const allQuarters = [currentFinancials, ...priorQuarters].map(withoutPlaceholderRatios);
             const trends: TrendAnalysis[] = [];
             for (const tm of TREND_METRICS) {
               const timeseries = allQuarters.map((q) => ({

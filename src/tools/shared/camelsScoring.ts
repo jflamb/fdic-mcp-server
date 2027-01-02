@@ -1,6 +1,6 @@
 import { classifyCapital } from "./capitalClassification.js";
 import { extractCapitalRatios } from "./capitalRatios.js";
-import { brokeredDepositShare } from "./financialMetrics.js";
+import { brokeredDepositShare, withoutPlaceholderRatios } from "./financialMetrics.js";
 
 export type Rating = 1 | 2 | 3 | 4 | 5;
 
@@ -121,9 +121,10 @@ export function reserveCoverage(raw: Record<string, unknown>): number | null {
 }
 
 export function computeCamelsMetrics(
-  current: Record<string, unknown>,
+  rawCurrent: Record<string, unknown>,
   prior?: Record<string, unknown>[],
 ): CamelsMetrics {
+  const current = withoutPlaceholderRatios(rawCurrent);
   const capital = extractCapitalRatios(current);
   const dep = safe(current.DEP);
   const asset = safe(current.ASSET);

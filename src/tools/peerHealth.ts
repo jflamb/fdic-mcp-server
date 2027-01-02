@@ -621,9 +621,13 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
               return (b.total_assets ?? 0) - (a.total_assets ?? 0);
             });
 
-            const subjectRank = params.cert
-              ? entries.findIndex((e) => e.cert === params.cert) + 1
-              : null;
+            // A bank without the rating being compared has no rank.
+            const rankOf = (entry: (typeof entries)[number]) =>
+              sortComponent && entry.component_ratings[sortComponent] === null
+                ? null
+                : entries.indexOf(entry) + 1;
+            const subjectEntry = entries.find((e) => e.cert === params.cert);
+            const subjectRank = subjectEntry ? rankOf(subjectEntry) : null;
 
             // Compute peer percentile context for the subject institution
             let peerContext: {
@@ -727,9 +731,11 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
               parts.push("");
             }
 
-            if (subjectRank && subjectRank > 0 && params.cert) {
-              const subj = entries[subjectRank - 1];
-              parts.push(`Subject: ${subj.name} (CERT ${subj.cert}) — Rank ${subjectRank} of ${entries.length}, Assessment: ${formatAssessment(subj)}`);
+            if (subjectEntry) {
+              const rankText = subjectRank === null
+                ? `Not ranked (no ${params.sort_by} rating)`
+                : `Rank ${subjectRank} of ${entries.filter((e) => rankOf(e) !== null).length}`;
+              parts.push(`Subject: ${subjectEntry.name} (CERT ${subjectEntry.cert}) — ${rankText}, Assessment: ${formatAssessment(subjectEntry)}`);
               if (peerContext && Object.keys(peerContext.subject_percentiles).length > 0) {
                 const pctParts: string[] = [];
                 for (const [metric, stats] of Object.entries(peerContext.subject_percentiles)) {
@@ -742,7 +748,7 @@ NOTE: Public off-site analytical proxy — not official supervisory ratings.`,
 
             for (let i = 0; i < returned.length; i++) {
               const e = returned[i];
-              const rank = entries.indexOf(e) + 1;
+              const rank = rankOf(e) ?? "–";
               const marker = params.cert && e.cert === params.cert ? " ◄ SUBJECT" : "";
               const location = [e.city, e.state].filter(Boolean).join(", ");
               const compStr = (["C", "A", "E", "L", "S"] as const)

@@ -81,7 +81,7 @@ A fixed-section report:
 |------|----------|
 | **Escalate** | Critical risk signals, weak health scores, persistent adverse trends |
 | **Monitor** | Warning-level signals without critical issues, deteriorating but not yet critical, or too little data to rate a category |
-| **No Immediate Concern** | Strong or satisfactory health, no signals, stable or improving trends |
+| **No Immediate Concern** | Strong or satisfactory health with every category rated, no signals, stable or improving trends |
 
 Each placement includes explicit reason codes — never opaque scores.
 

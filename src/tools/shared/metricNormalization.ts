@@ -6,7 +6,7 @@ import {
   qualifiesUnderCblr,
   type CapitalRatioValue,
 } from "./capitalRatios.js";
-import { brokeredDepositShare } from "./financialMetrics.js";
+import { brokeredDepositShare, withoutPlaceholderRatios } from "./financialMetrics.js";
 import { reserveCoverage, type CamelsMetrics } from "./camelsScoring.js";
 
 // ---------------------------------------------------------------------------
@@ -144,8 +144,9 @@ function safeDivPct(
 // ---------------------------------------------------------------------------
 
 export function extractCanonicalMetrics(
-  raw: Record<string, unknown>,
+  rawFinancials: Record<string, unknown>,
 ): MetricExtractionResult {
+  const raw = withoutPlaceholderRatios(rawFinancials);
   const provenance: MetricProvenance = {};
   const dataGaps: DataGap[] = [];
 

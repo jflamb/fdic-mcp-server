@@ -3446,6 +3446,26 @@ describe("HTTP MCP server", () => {
     expect(last.proxy_score).toBeGreaterThan(first.proxy_score);
     expect(content[0].text).toContain("partial: not enough data to rate capital");
     expect(content[0].text).toContain("C:n/a");
+
+    // Ranked by capital, a bank with no capital rating has no rank.
+    getMock.mockReset();
+    getMock
+      .mockResolvedValueOnce(reply([branch, fullBank]))
+      .mockResolvedValue(reply([
+        { CERT: 100, NAME: "Full Bank", CITY: "Raleigh", STALP: "NC", ASSET: 1_000_000 },
+        { CERT: 200, NAME: "Foreign Branch", CITY: "New York", STALP: "NY", ASSET: 1_000_000 },
+      ]));
+    const byCapital = await mcpPost({
+      jsonrpc: "2.0",
+      id: 109,
+      method: "tools/call",
+      params: {
+        name: "fdic_compare_peer_health",
+        arguments: { cert: 200, certs: [100, 200], repdte: "20241231", sort_by: "capital" },
+      },
+    });
+    expect(byCapital.body.result.structuredContent.subject_rank).toBeNull();
+    expect(byCapital.body.result.content[0].text).toContain("Not ranked (no capital rating)");
   });
 
   it("returns flat peer-health metrics and explicit institution name sources", async () => {
