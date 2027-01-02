@@ -6,9 +6,11 @@ import {
 } from "../constants.js";
 import { validateEndpointQueryParams } from "./fdicSchema.js";
 
+const REQUEST_TIMEOUT_MS = 30_000;
+
 const apiClient = axios.create({
   baseURL: FDIC_API_BASE_URL,
-  timeout: 30_000,
+  timeout: REQUEST_TIMEOUT_MS,
   headers: {
     Accept: "application/json",
     "User-Agent": `fdic-mcp-server/${VERSION}`,
@@ -141,7 +143,8 @@ export function validateFdicResponseShape(
 // the cap; past that, the caller gets the error and can decide when to retry.
 const RETRY_DELAYS_MS = [500, 1_500];
 const MAX_RETRY_AFTER_MS = 5_000;
-// No retry is scheduled past this point, which leaves room for one after a 30-second timeout.
+// Retries must finish by this point. MCP clients often give up after 60 seconds,
+// and a tool may need time for another lookup after this one fails.
 const RETRY_WINDOW_MS = 35_000;
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 const TIMEOUT_CODES = new Set(["ECONNABORTED", "ETIMEDOUT"]);
@@ -220,13 +223,14 @@ function awaitWithSignal<T>(
 }
 
 async function getWithRetry(url: string, config: AxiosRequestConfig, signal?: AbortSignal) {
-  const startedAt = Date.now();
+  const deadline = Date.now() + RETRY_WINDOW_MS;
   for (let attempt = 0; ; attempt++) {
     try {
-      return await apiClient.get(url, { ...config, signal });
+      const timeout = Math.min(REQUEST_TIMEOUT_MS, deadline - Date.now());
+      return await apiClient.get(url, { ...config, timeout, signal });
     } catch (err) {
       const delay = signal?.aborted ? null : getRetryDelayMs(err, attempt);
-      if (delay === null || Date.now() - startedAt + delay > RETRY_WINDOW_MS) throw err;
+      if (delay === null || Date.now() + delay >= deadline) throw err;
       await sleep(delay, signal);
     }
   }

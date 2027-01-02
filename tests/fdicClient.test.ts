@@ -446,17 +446,19 @@ describe("fdicClient", () => {
     }
   });
 
-  it("starts no retry once the retry window has passed", async () => {
+  it("finishes retrying within 35 seconds, including the last attempt", async () => {
     vi.useFakeTimers();
     try {
-      getMock.mockImplementation(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 30_000));
+      const startedAt = Date.now();
+      getMock.mockImplementation(async (_url: string, config: { timeout: number }) => {
+        await new Promise((resolve) => setTimeout(resolve, config.timeout));
         throw failure({ code: "ECONNABORTED" });
       });
       const assertion = expect(queryEndpoint("institutions", {})).rejects.toThrow("timed out");
       await vi.runAllTimersAsync();
       await assertion;
       expect(getMock).toHaveBeenCalledTimes(2);
+      expect(Date.now() - startedAt).toBe(35_000);
     } finally {
       vi.useRealTimers();
     }
