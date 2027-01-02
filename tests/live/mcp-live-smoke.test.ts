@@ -302,6 +302,9 @@ describe("Live FDIC API smoke tests", () => {
         const proxy = await assess(15302, "20090630");
         expect(proxy.key_metrics.tier1LeveragePct).toBe(0);
         expect(proxy.key_metrics.totalRiskBasedPct).toBe(0);
+        // Both fields behind Jonah's empty reserve coverage are read here.
+        expect(proxy.key_metrics.reserveCoveragePct).toBeCloseTo(29.91, 1);
+        expect(proxy.key_metrics.noncurrentLoansPct).toBeCloseTo(11.58, 1);
         expect(proxy.overall.band).toBe("high_risk");
         expect(codes(proxy)).toContain("capital_undercapitalized");
       },
