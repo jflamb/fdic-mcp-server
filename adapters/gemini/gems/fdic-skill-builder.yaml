@@ -292,8 +292,8 @@ prompt: >-
 
   |---|---|---|
 
-  | **Hard** | Output cannot be produced without this data | Try any retry or
-  fallback the workflow gives, then stop and report the error |
+  | **Hard** | Output cannot be produced without this data | Stop and report the
+  error |
 
   | **Soft** | Output degrades but remains useful | Omit the section; note the
   omission |
@@ -372,8 +372,7 @@ prompt: >-
 
 
   - **Hard dependency fails:** Stop. Report the error. Do not produce partial
-  output. If the workflow gives a retry or fallback for that failure, try it
-  first.
+  output.
 
   - **Soft dependency fails:** Omit the section. Note the omission explicitly.
 

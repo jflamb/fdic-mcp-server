@@ -98,7 +98,7 @@
     ],
     "stop_conditions": [
       "Universe returns zero institutions",
-      "Hard-dependency tool failure, after any retry or fallback the workflow gives"
+      "Hard-dependency tool failure"
     ]
   },
   "examples": [

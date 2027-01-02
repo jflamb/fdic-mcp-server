@@ -97,13 +97,13 @@ prompt: >-
   The universe is every institution that matches the Step 1 filters, including
   any beyond the roster's row limit. Every bank in `partially_rated_certs`
   matches them, so never drop one for being absent from the roster. Asset limits
-  apply to current assets, even for a past report date, while the peer
-  comparison can apply them to assets at the report date. Leave out an
-  institution from the peer comparison only if it does not match the Step 1
-  filters. If the peer comparison matches no institutions but the risk scan
-  does, do not stop: call the peer comparison again with `certs` instead of the
-  filters, up to 50 at a time. Cover every institution from Step 1, paging with
-  `offset` if the roster was cut off. If that also fails, stop.
+  apply to current assets, even for a past report date, but the peer comparison
+  applies them to assets at the report date. So for an asset range with a past
+  report date, do not pass the asset range to the peer comparison: pass the
+  `certs` of every Step 1 institution instead, up to 50 at a time, paging Step 1
+  with `offset` if the roster was cut off. An institution that neither tool
+  returns has no data for that date: list it as not assessed, and do not tier
+  it.
 
 
   ### Step 3: Risk signals — `fdic_detect_risk_signals`, min_severity: warning
@@ -326,8 +326,8 @@ prompt: >-
 
   |---|---|---|
 
-  | **Hard** | Output cannot be produced without this data | Try any retry or
-  fallback the workflow gives, then stop and report the error |
+  | **Hard** | Output cannot be produced without this data | Stop and report the
+  error |
 
   | **Soft** | Output degrades but remains useful | Omit the section; note the
   omission |
@@ -406,8 +406,7 @@ prompt: >-
 
 
   - **Hard dependency fails:** Stop. Report the error. Do not produce partial
-  output. If the workflow gives a retry or fallback for that failure, try it
-  first.
+  output.
 
   - **Soft dependency fails:** Omit the section. Note the omission explicitly.
 

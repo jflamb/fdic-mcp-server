@@ -157,7 +157,7 @@ Every tool in an extension's workflow must have an assigned tier:
 
 | Tier | Definition | On Failure |
 |---|---|---|
-| **Hard** | Output cannot be produced without this data | Try any retry or fallback the workflow gives, then stop and report the error |
+| **Hard** | Output cannot be produced without this data | Stop and report the error |
 | **Soft** | Output degrades but remains useful | Omit the section; note the omission |
 | **Context** | Enriches output; not load-bearing | Silently omit if unavailable |
 
@@ -202,7 +202,7 @@ Distinguish these in output — they have different meanings and must never be c
 
 ## Tier-Based Degradation
 
-- **Hard dependency fails:** Stop. Report the error. Do not produce partial output. If the workflow gives a retry or fallback for that failure, try it first.
+- **Hard dependency fails:** Stop. Report the error. Do not produce partial output.
 - **Soft dependency fails:** Omit the section. Note the omission explicitly.
 - **Context dependency fails:** Silently omit or note briefly. Preserve all analytical results.
 

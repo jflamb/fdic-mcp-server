@@ -47,7 +47,7 @@ Do **not** activate for single-institution deep dives — use the `fdic-bank-dee
 |---|---|---|---|
 | `fdic_search_institutions` | **Hard** | Build the screening universe roster | **Hard-stop.** Cannot determine cohort. |
 | `fdic_detect_risk_signals` | **Hard** | Surface critical and warning-level signals per institution | **Hard-stop.** Cannot rank by risk. |
-| `fdic_compare_peer_health` | **Hard** | Rank institutions by proxy composite and component scores | **Hard-stop**, unless it only matched no institutions and the risk scan did match some (see Phase 2). Cannot produce peer-relative health context. |
+| `fdic_compare_peer_health` | **Hard** | Rank institutions by proxy composite and component scores | **Hard-stop.** Cannot produce peer-relative health context. |
 | `fdic_compare_bank_snapshots` | **Hard** | Confirm trends via two-point financial comparison | **Hard-stop.** Cannot validate trend persistence. |
 | `fdic_analyze_bank_health` | **Soft** | Detailed CAMELS-proxy assessment for escalated institutions | Note "detailed assessment unavailable" for that institution; preserve watchlist placement. |
 | `fdic_analyze_funding_profile` | **Context** | Funding composition for escalated institutions flagged with funding-domain signals | Note "funding follow-up unavailable"; preserve triage result. |
@@ -87,7 +87,7 @@ For Steps 3 and 4: both tools return at most 100 institutions, so set `limit: 10
 
 The peer comparison ranks partially rated banks last, so they are cut off first. The risk scan selects institutions the way Step 1 does, and names every partially rated one in `partially_rated_certs`, flagged or not. If that list is not empty, call both tools again with only those `certs`, up to 50 at a time, and use those results for these banks. Then tier them like any other bank. An unrated component puts a bank in Monitor at least.
 
-The universe is every institution that matches the Step 1 filters, including any beyond the roster's row limit. Every bank in `partially_rated_certs` matches them, so never drop one for being absent from the roster. Asset limits apply to current assets, even for a past report date, while the peer comparison can apply them to assets at the report date. Leave out an institution from the peer comparison only if it does not match the Step 1 filters. If the peer comparison matches no institutions but the risk scan does, do not stop: call the peer comparison again with `certs` instead of the filters, up to 50 at a time. Cover every institution from Step 1, paging with `offset` if the roster was cut off. If that also fails, stop.
+The universe is every institution that matches the Step 1 filters, including any beyond the roster's row limit. Every bank in `partially_rated_certs` matches them, so never drop one for being absent from the roster. Asset limits apply to current assets, even for a past report date, but the peer comparison applies them to assets at the report date. So for an asset range with a past report date, do not pass the asset range to the peer comparison: pass the `certs` of every Step 1 institution instead, up to 50 at a time, paging Step 1 with `offset` if the roster was cut off. An institution that neither tool returns has no data for that date: list it as not assessed, and do not tier it.
 
 ### Step 3: Detect risk signals
 
@@ -290,7 +290,7 @@ Always include:
 
 | Condition | Action |
 |---|---|
-| Hard-dependency tool fails | Hard-stop, unless the peer comparison only matched no institutions and the risk scan did match some (see Phase 2). Report the error. Do not produce partial output. |
+| Hard-dependency tool fails | Hard-stop. Report the error. Do not produce partial output. |
 | Soft-dependency tool fails | Omit the section. Note the omission explicitly in the report. |
 | Context-dependency tool fails | Silently omit or note briefly. Preserve all triage results. |
 | Universe returns zero institutions | Report "No institutions matched the screening criteria" and stop. |
