@@ -539,12 +539,13 @@ async function runSearch(
       : Promise.resolve([]),
   ]);
 
+  // Fall back to the searches that were skipped above.
   const fallbackFailures =
-    failures.length === 0 && institutions.length === 0
+    !shouldIncludeFailures && institutions.length === 0
       ? await safeSearch(() => searchFailures(normalized, signal), signal)
       : [];
   const fallbackBranches =
-    branches.length === 0 && institutions.length === 0
+    !shouldIncludeBranches && institutions.length === 0
       ? await safeSearch(() => searchBranches(normalized, signal), signal)
       : [];
   const schemas = shouldIncludeSchemas ? schemaSearchResults(normalized) : [];

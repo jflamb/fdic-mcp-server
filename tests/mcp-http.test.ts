@@ -1295,6 +1295,34 @@ describe("HTTP MCP server", () => {
     ]);
   });
 
+  it("does not repeat a branch search that found nothing", async () => {
+    getMock.mockResolvedValue({ data: { data: [], meta: { total: 0 } } });
+    await mcpPost({
+      jsonrpc: "2.0",
+      id: 107,
+      method: "tools/call",
+      params: { name: "search", arguments: { query: "branches in Austin" } },
+    });
+    expect(getMock.mock.calls.filter(([url]) => url === "/locations")).toHaveLength(1);
+  });
+
+  it("stops the dashboard's other request when one fails", async () => {
+    let signal!: AbortSignal;
+    getMock.mockImplementation((url: string, config: { signal: AbortSignal }) => {
+      if (url === "/institutions") return Promise.reject(new Error("bad filter"));
+      signal = config.signal;
+      return new Promise(() => {});
+    });
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 107,
+      method: "tools/call",
+      params: { name: "fdic_show_bank_deep_dive", arguments: { cert: 3511 } },
+    });
+    expect(response.body.result.isError).toBe(true);
+    expect(signal.aborted).toBe(true);
+  });
+
   it("matches the LEI field only as a whole word in schema search", async () => {
     getMock.mockResolvedValue({ data: { data: [], meta: { total: 0 } } });
 
