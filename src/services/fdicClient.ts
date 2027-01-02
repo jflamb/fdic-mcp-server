@@ -172,12 +172,18 @@ function parseRetryAfterMs(header: unknown): number {
   return ms > 0 ? ms : 0;
 }
 
+/** FDIC answers over TLS, so an error that arrived on a plain socket is a proxy refusing to connect. */
+function isProxyRefusal(err: AxiosError): boolean {
+  const socket = err.response?.request?.socket;
+  return Boolean(socket && !socket.encrypted);
+}
+
 /** Delay before retrying a failed request, or null if it should not be retried. */
 function getRetryDelayMs(err: unknown, attempt: number): number | null {
   const base = RETRY_DELAYS_MS[attempt];
   if (base === undefined || !(err instanceof AxiosError)) return null;
   if (isTimeout(err) || isNetworkFailure(err)) return base;
-  if (!RETRYABLE_STATUSES.has(err.response?.status ?? 0)) return null;
+  if (!RETRYABLE_STATUSES.has(err.response?.status ?? 0) || isProxyRefusal(err)) return null;
   const retryAfterMs = parseRetryAfterMs(err.response?.headers?.["retry-after"]);
   return retryAfterMs <= MAX_RETRY_AFTER_MS ? Math.max(base, retryAfterMs) : null;
 }

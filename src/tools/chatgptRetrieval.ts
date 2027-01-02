@@ -536,12 +536,9 @@ async function runSearch(
     shouldIncludeFailures ? lookUp(searchFailures) : [],
     shouldIncludeBranches ? lookUp(searchBranches) : [],
   ]);
-  if (institutions.length === 0) {
-    // An empty result may hide a failed lookup, so try those again too.
-    [failures, branches] = await Promise.all([
-      failures.length > 0 ? failures : lookUp(searchFailures),
-      branches.length > 0 ? branches : lookUp(searchBranches),
-    ]);
+  if (institutions.length + failures.length + branches.length === 0) {
+    // An empty result may hide a failed lookup, so this also repeats any that already ran.
+    [failures, branches] = await Promise.all([lookUp(searchFailures), lookUp(searchBranches)]);
   }
   const schemas = shouldIncludeSchemas ? schemaSearchResults(normalized) : [];
 

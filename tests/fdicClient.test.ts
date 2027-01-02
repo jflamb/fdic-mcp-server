@@ -410,6 +410,16 @@ describe("fdicClient", () => {
     expect(getMock).toHaveBeenCalledTimes(calls);
   });
 
+  it.each([
+    { source: "a proxy", socket: {}, calls: 1 },
+    { source: "FDIC", socket: { encrypted: true }, calls: 3 },
+  ])("sends a request $calls time(s) when the 503 comes from $source", async ({ socket, calls }) => {
+    const error = createMockAxiosError("Unavailable", { status: 503, request: { socket } } as { status: number });
+    getMock.mockRejectedValue(error);
+    await expectRejection("FDIC API server error");
+    expect(getMock).toHaveBeenCalledTimes(calls);
+  });
+
   it("waits as long as a short Retry-After asks", async () => {
     vi.useFakeTimers();
     try {

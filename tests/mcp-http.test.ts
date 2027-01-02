@@ -1375,6 +1375,24 @@ describe("HTTP MCP server", () => {
     expect(payload.results.map((result: { id: string }) => result.id)).toEqual(["branch:9"]);
   });
 
+  it("returns a requested branch without waiting for other lookups", async () => {
+    getMock.mockImplementation(async (url: string) => {
+      const data = url === "/locations"
+        ? [{ data: { UNINUM: 9, CERT: 3511, NAME: "Example Bank", CITY: "Austin", STALP: "TX" } }]
+        : [];
+      return { data: { data, meta: { total: data.length } } };
+    });
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 109,
+      method: "tools/call",
+      params: { name: "search", arguments: { query: "branches 3511" } },
+    });
+    const payload = JSON.parse(response.body.result.content[0].text);
+    expect(payload.results.map((result: { id: string }) => result.id)).toEqual(["branch:9"]);
+    expect(getMock.mock.calls.map(([url]) => url)).not.toContain("/failures");
+  });
+
   it("does not start the fallback when an institution matches", async () => {
     getMock.mockResolvedValue({
       data: { data: [{ data: { CERT: 3511, NAME: "Wells Fargo Bank" } }], meta: { total: 1 } },
