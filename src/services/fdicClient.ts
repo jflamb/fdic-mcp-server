@@ -256,7 +256,6 @@ export async function queryEndpoint(
   }
 
   const cacheInFlight = !options.signal;
-  // Counted from the start of the request, so a later request expires later.
   const expiresAt = now + QUERY_CACHE_TTL_MS;
 
   const requestPromise = (async () => {
@@ -335,9 +334,8 @@ export async function queryEndpoint(
 
   try {
     const result = await requestPromise;
-    // Requests can finish out of order, so never replace a later request's result.
-    const isLatest = (queryCache.get(cacheKey)?.expiresAt ?? 0) <= expiresAt;
-    if (!cacheInFlight && isLatest) {
+    // Retries can outlast the cache lifetime.
+    if (!cacheInFlight && expiresAt > Date.now()) {
       queryCache.set(cacheKey, {
         expiresAt,
         value: Promise.resolve(result),

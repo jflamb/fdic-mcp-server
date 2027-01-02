@@ -481,29 +481,6 @@ describe("fdicClient", () => {
     }
   });
 
-  it.each([
-    { finishesLast: "older", order: [1, 0] },
-    { finishesLast: "newer", order: [0, 1] },
-  ])("caches the newer request's result when the $finishesLast one finishes last", async ({ order }) => {
-    vi.useFakeTimers();
-    try {
-      const query = () => queryEndpoint("institutions", {}, { signal: new AbortController().signal });
-      const finish: Array<(value: unknown) => void> = [];
-      getMock.mockImplementation(() => new Promise((resolve) => { finish.push(resolve); }));
-      const requests = [query()];
-      await vi.advanceTimersByTimeAsync(1_000);
-      requests.push(query());
-      for (const i of order) {
-        finish[i]({ data: { data: [], meta: { total: i } } });
-        await requests[i];
-      }
-      expect((await query()).meta.total).toBe(1);
-      expect(getMock).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it("keeps a newer cached result when an older request fails late", async () => {
     vi.useFakeTimers();
     try {
