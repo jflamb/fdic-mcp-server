@@ -96,6 +96,7 @@ interface WorkflowStep {
   name?: string;
   if?: string;
   run?: string;
+  env?: Record<string, string>;
   uses?: string;
   with?: Record<string, unknown>;
   "continue-on-error"?: boolean;
@@ -116,6 +117,15 @@ describe("release workflow failure isolation", () => {
     expect(steps.find((s) => s.id === "semantic")?.if).toContain("inputs.recover_version == ''");
     expect(steps.find((s) => s.id === "publication")?.run).toBe('node scripts/prepare-publication.mjs "$RELEASE_VERSION"');
     expect(workflow.jobs.publish["timeout-minutes"]).toBe(15);
+  });
+  it("installs a pinned MCP Registry publisher and verifies it before unpacking", () => {
+    const install = steps.find((s) => s.id === "registry_install");
+    expect(install?.env?.PUBLISHER_VERSION).toMatch(/^v\d+\.\d+\.\d+$/);
+    expect(install?.env?.PUBLISHER_SHA256).toMatch(/^[a-f0-9]{64}$/);
+    expect(install?.run).not.toContain("/latest/");
+    const verify = install?.run?.indexOf("sha256sum -c") ?? -1;
+    expect(verify).toBeGreaterThan(-1);
+    expect(install?.run?.indexOf("tar -xzf")).toBeGreaterThan(verify);
   });
   it("runs release setup-node steps on a Node major version compatible with semantic-release", () => {
     const srPkg = JSON.parse(fs.readFileSync("node_modules/semantic-release/package.json", "utf8"));

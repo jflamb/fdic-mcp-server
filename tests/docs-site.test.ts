@@ -195,6 +195,8 @@ describe("docs site review v2 follow-up", () => {
     expect(contributorSkill).toContain("name: fdic-mcp-server-conventions");
     expect(contributorSkill).not.toContain("sync-source: skills/fdic-mcp-server/SKILL.md");
     expect(contributorSkill).toContain("sync-source: .agents/skills/fdic-mcp-server/SKILL.md");
+    const withoutComments = contributorSkill.replace(/\n(?:<!-- .* -->\n)+/, "");
+    expect(withoutComments).toBe(readRepoFile(".agents/skills/fdic-mcp-server/SKILL.md"));
 
     const eccTools = JSON.parse(readRepoFile(".claude/ecc-tools.json")) as {
       managedFiles: string[];
