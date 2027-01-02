@@ -507,6 +507,19 @@ describe("fdicClient", () => {
     }
   });
 
+  it.each([
+    { statusCode: 500, retryable: true },
+    { statusCode: undefined, retryable: true }, // disconnected before answering
+    { statusCode: 407, retryable: false },
+  ])("marks a tunnel refused with $statusCode as retryable: $retryable", async ({ statusCode, retryable }) => {
+    getMock.mockRejectedValue(
+      Object.assign(createMockAxiosError("Failed to establish tunnel"), { code: "ERR_PROXY_TUNNEL", cause: { statusCode } }),
+    );
+    const error = await queryEndpoint("institutions", {}, { retry: false }).catch((err: unknown) => err);
+    expect(formatToolError(error).structuredContent.retryable).toBe(retryable);
+    expect(getMock).toHaveBeenCalledTimes(1);
+  });
+
   it("reports a cancellation during a retry as canceled, not timed out", async () => {
     vi.useFakeTimers();
     try {

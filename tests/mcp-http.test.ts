@@ -1,3 +1,4 @@
+import { AxiosError } from "axios";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
@@ -1299,6 +1300,21 @@ describe("HTTP MCP server", () => {
         url: "https://jflamb.github.io/fdic-mcp-server/tool-reference/#fdic_search_locations",
       },
     ]);
+  });
+
+  it("does not retry search lookups, which have their own fallbacks", async () => {
+    getMock.mockRejectedValue(
+      Object.assign(new AxiosError("unavailable"), { response: { status: 503, headers: {} } }),
+    );
+    const response = await mcpPost({
+      jsonrpc: "2.0",
+      id: 107,
+      method: "tools/call",
+      params: { name: "search", arguments: { query: "financials schema" } },
+    });
+    expect(response.body.result.structuredContent.results[0].id).toBe("schema:financials");
+    // One institution lookup, then one failed-bank and one branch fallback.
+    expect(getMock.mock.calls.map(([url]) => url)).toEqual(["/institutions", "/failures", "/locations"]);
   });
 
   it("stops the dashboard's other request when one fails", async () => {

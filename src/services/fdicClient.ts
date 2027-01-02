@@ -28,6 +28,7 @@ interface QueryParams {
 
 interface QueryOptions {
   signal?: AbortSignal;
+  retry?: boolean; // default true
 }
 
 interface FdicResponse {
@@ -144,7 +145,7 @@ export function validateFdicResponseShape(
 const RETRY_DELAYS_MS = [500, 1_500];
 const MAX_RETRY_AFTER_MS = 5_000;
 // Retries must finish this long after the first attempt began. MCP clients often give up
-// after 60 seconds, and `search` can run three lookups in a row.
+// after 60 seconds.
 const RETRY_WINDOW_MS = 15_000;
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 const TIMEOUT_CODES = new Set(["ECONNABORTED", "ETIMEDOUT"]);
@@ -164,6 +165,11 @@ function isTimeout(err: AxiosError): boolean {
 function isNetworkFailure(err: AxiosError): boolean {
   // With a 200 response, the connection dropped partway through the body.
   if (err.response && err.response.status !== 200) return false;
+  // Node's built-in proxy support was refused a tunnel. Only a status like 407 is permanent.
+  if (err.code === "ERR_PROXY_TUNNEL") {
+    const status = (err.cause as { statusCode?: number } | undefined)?.statusCode;
+    return status === undefined || RETRYABLE_STATUSES.has(status);
+  }
   return NETWORK_ERROR_CODES.has(err.code ?? "") || err.message === "stream has been aborted";
 }
 
@@ -222,10 +228,10 @@ function awaitWithSignal<T>(
   });
 }
 
-async function getWithRetry(url: string, config: AxiosRequestConfig, signal?: AbortSignal) {
+async function getWithRetry(url: string, config: AxiosRequestConfig, { signal, retry = true }: QueryOptions) {
   // A stalled connection cannot be closed when Node's built-in proxy support is on, so
   // retrying there could pile them up.
-  if ((https.globalAgent.options as { proxyEnv?: object }).proxyEnv) {
+  if (!retry || (https.globalAgent.options as { proxyEnv?: object }).proxyEnv) {
     return apiClient.get(url, { ...config, signal });
   }
   const deadline = Date.now() + RETRY_WINDOW_MS;
@@ -295,7 +301,7 @@ export async function queryEndpoint(
         maxContentLength: resolveFdicMaxResponseBytes(
           process.env.FDIC_MAX_RESPONSE_BYTES,
         ),
-      }, options.signal);
+      }, options);
       return validateFdicResponseShape(endpoint, response.data);
     } catch (err) {
       if (
