@@ -41,8 +41,8 @@ interface CacheEntry {
   value: Promise<FdicResponse>;
 }
 
-const QUERY_CACHE_TTL_MS = 60_000;
-const QUERY_CACHE_MAX_ENTRIES = 500;
+export const DEFAULT_FDIC_CACHE_TTL_MS = 60_000;
+export const DEFAULT_FDIC_CACHE_MAX_ENTRIES = 500;
 const queryCache = new Map<string, CacheEntry>();
 
 function pruneExpiredQueryCache(now: number): void {
@@ -53,8 +53,8 @@ function pruneExpiredQueryCache(now: number): void {
   }
 }
 
-function evictOverflowQueryCache(): void {
-  while (queryCache.size > QUERY_CACHE_MAX_ENTRIES) {
+function evictOverflowQueryCache(maxEntries: number): void {
+  while (queryCache.size > maxEntries) {
     const oldestKey = queryCache.keys().next().value;
     if (oldestKey === undefined) {
       break;
@@ -81,6 +81,50 @@ export function clearQueryCache(): void {
 
 export function getQueryCacheSize(): number {
   return queryCache.size;
+}
+
+function resolveNonNegativeIntegerEnv(
+  rawValue: string | undefined,
+  defaultValue: number,
+  envName: string,
+): number {
+  if (rawValue === undefined || rawValue.trim().length === 0) {
+    return defaultValue;
+  }
+
+  const trimmed = rawValue.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(
+      `Invalid ${envName} value: ${rawValue}. Expected a non-negative integer.`,
+    );
+  }
+
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(parsed)) {
+    throw new Error(
+      `Invalid ${envName} value: ${rawValue}. Expected a non-negative integer.`,
+    );
+  }
+
+  return parsed;
+}
+
+export function resolveFdicCacheTtlMs(rawValue: string | undefined): number {
+  return resolveNonNegativeIntegerEnv(
+    rawValue,
+    DEFAULT_FDIC_CACHE_TTL_MS,
+    "FDIC_CACHE_TTL_MS",
+  );
+}
+
+export function resolveFdicCacheMaxEntries(
+  rawValue: string | undefined,
+): number {
+  return resolveNonNegativeIntegerEnv(
+    rawValue,
+    DEFAULT_FDIC_CACHE_MAX_ENTRIES,
+    "FDIC_CACHE_MAX_ENTRIES",
+  );
 }
 
 export function resolveFdicMaxResponseBytes(rawValue: string | undefined): number {
@@ -278,20 +322,27 @@ export async function queryEndpoint(
     throw new Error("FDIC API request was canceled before it started.");
   }
 
+  const cacheTtlMs = resolveFdicCacheTtlMs(process.env.FDIC_CACHE_TTL_MS);
+  const cacheMaxEntries = resolveFdicCacheMaxEntries(
+    process.env.FDIC_CACHE_MAX_ENTRIES,
+  );
+  const cachingEnabled = cacheTtlMs > 0 && cacheMaxEntries > 0;
+
   const now = Date.now();
   pruneExpiredQueryCache(now);
 
   const cacheKey = getCacheKey(endpoint, params);
-  const cached = queryCache.get(cacheKey);
-
-  if (cached && cached.expiresAt > now) {
-    return options.signal
-      ? awaitWithSignal(cached.value, options.signal)
-      : cached.value;
+  if (cachingEnabled) {
+    const cached = queryCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      return options.signal
+        ? awaitWithSignal(cached.value, options.signal)
+        : cached.value;
+    }
   }
 
-  const cacheInFlight = !options.signal;
-  const expiresAt = now + QUERY_CACHE_TTL_MS;
+  const cacheInFlight = cachingEnabled && !options.signal;
+  const expiresAt = now + cacheTtlMs;
 
   const requestPromise = (async () => {
     try {
@@ -367,18 +418,18 @@ export async function queryEndpoint(
       expiresAt,
       value: requestPromise,
     });
-    evictOverflowQueryCache();
+    evictOverflowQueryCache(cacheMaxEntries);
   }
 
   try {
     const result = await requestPromise;
     // Retries can outlast the cache lifetime.
-    if (!cacheInFlight && expiresAt > Date.now()) {
+    if (cachingEnabled && !cacheInFlight && expiresAt > Date.now()) {
       queryCache.set(cacheKey, {
         expiresAt,
         value: Promise.resolve(result),
       });
-      evictOverflowQueryCache();
+      evictOverflowQueryCache(cacheMaxEntries);
     }
     return result;
   } catch (error) {
