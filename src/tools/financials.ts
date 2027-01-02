@@ -21,23 +21,17 @@ const FinancialQuerySchema = CommonQuerySchema.extend({
   sort_order: z
     .enum(["ASC", "DESC"])
     .default("DESC")
-    .describe(
-      "Sort direction: DESC (descending, default for most recent first) or ASC (ascending)",
-    ),
+    .describe("Sort direction (default DESC, most recent first)."),
   cert: z
     .number()
     .int()
     .positive()
     .optional()
-    .describe(
-      "Filter by FDIC Certificate Number to get financials for a specific institution",
-    ),
+    .describe("Filter by FDIC Certificate Number."),
   repdte: z
     .string()
     .optional()
-    .describe(
-      "Filter by Report Date (REPDTE) in YYYYMMDD format (quarter-end: 0331, 0630, 0930, 1231). If omitted, returns all available dates (sorted most recent first).",
-    ),
+    .describe("Quarter-end REPDTE (YYYYMMDD: 0331/0630/0930/1231). Empty = all dates."),
 });
 
 const SummaryQuerySchema = CommonQuerySchema.extend({

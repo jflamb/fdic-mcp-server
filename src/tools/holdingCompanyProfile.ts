@@ -104,17 +104,13 @@ const HoldingCompanyProfileSchema = z.object({
   hc_name: z
     .string()
     .optional()
-    .describe(
-      'Holding company name (e.g., "JPMORGAN CHASE & CO"). Uses NAMEHCR field.',
-    ),
+    .describe('Holding company name (NAMEHCR, e.g., "JPMORGAN CHASE & CO").'),
   cert: z
     .number()
     .int()
     .positive()
     .optional()
-    .describe(
-      "CERT of any subsidiary — looks up its holding company, then profiles the entire HC.",
-    ),
+    .describe("Subsidiary CERT; resolves its holding company and profiles all subsidiaries."),
 });
 
 export function registerHoldingCompanyProfileTools(server: McpServer): void {
@@ -123,14 +119,8 @@ export function registerHoldingCompanyProfileTools(server: McpServer): void {
     "fdic_holding_company_profile",
     {
       title: "Holding Company Profile",
-      description: `Profile a bank holding company by grouping its FDIC-insured subsidiaries and aggregating financial metrics. Look up by holding company name or by any subsidiary's CERT number.
-
-Output includes:
-  - Consolidated summary with total assets, deposits, and asset-weighted ROA/equity ratio
-  - List of all FDIC-insured subsidiaries with individual metrics
-  - Structured JSON for programmatic consumption
-
-NOTE: This is an analytical tool based on public financial data.`,
+      description:
+        "Profile a bank holding company (by hc_name or any subsidiary cert) with consolidated assets, deposits, asset-weighted ROA/equity, and per-subsidiary metrics.",
       inputSchema: HoldingCompanyProfileSchema.meta({ additionalProperties: false }),
       outputSchema: FdicAnalysisOutputSchema,
       annotations: {

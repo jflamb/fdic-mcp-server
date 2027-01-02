@@ -167,68 +167,50 @@ export const PeerGroupInputSchema = z
       .int()
       .positive()
       .optional()
-      .describe(
-        "Subject institution CERT number. When provided, auto-derives peer criteria and ranks this bank against peers.",
-      ),
+      .describe("Subject CERT; auto-derives peer criteria and ranks bank against peers."),
     repdte: z
       .string()
       .regex(/^\d{8}$/)
       .optional()
-      .describe(
-        "Report Date (REPDTE) in YYYYMMDD format. FDIC data is published quarterly on: March 31, June 30, September 30, and December 31. Example: 20231231 for Q4 2023. If omitted, defaults to the most recent quarter-end date likely to have published data (~90-day lag).",
-      ),
+      .describe("Quarter-end REPDTE (YYYYMMDD: 0331/0630/0930/1231). Defaults to latest published quarter."),
     asset_min: z
       .number()
       .positive()
       .optional()
-      .describe(
-        "Minimum total assets ($thousands) for peer selection. Defaults to 50% of subject's report-date assets when cert is provided.",
-      ),
+      .describe("Min total assets ($thousands); defaults to 50% of subject's assets when cert given."),
     asset_max: z
       .number()
       .positive()
       .optional()
-      .describe(
-        "Maximum total assets ($thousands) for peer selection. Defaults to 200% of subject's report-date assets when cert is provided.",
-      ),
+      .describe("Max total assets ($thousands); defaults to 200% of subject's assets when cert given."),
     charter_classes: z
       .array(z.string())
       .optional()
-      .describe(
-        'Charter class codes to include (e.g., ["N", "SM"]). Defaults to the subject\'s charter class when cert is provided.',
-      ),
+      .describe('Charter classes (e.g., ["N", "SM"]); defaults to subject\'s charter when cert given.'),
     state: z
       .string()
       .regex(/^[A-Z]{2}$/)
       .optional()
-      .describe('Two-letter state code (e.g., "NC", "TX").'),
+      .describe('Two-letter state code (e.g., "NC").'),
     raw_filter: z
       .string()
       .optional()
-      .describe(
-        "Advanced: raw ElasticSearch query string appended to peer selection criteria with AND.",
-      ),
+      .describe("Extra ElasticSearch filter appended with AND."),
     active_only: z
       .boolean()
       .default(true)
-      .describe(
-        "Limit to institutions where ACTIVE:1 (currently operating, FDIC-insured).",
-      ),
+      .describe("Active institutions only (ACTIVE:1)."),
     extra_fields: z
       .array(z.string())
       .optional()
-      .describe(
-        "Additional FDIC field names to include as raw values in the response. Does not affect peer selection.",
-      ),
+      .describe("Extra raw FDIC fields to include (does not affect selection)."),
     limit: z
       .number()
       .int()
       .min(1)
       .max(500)
       .default(50)
-      .describe(
-        "Max peer records returned in the response. All matched peers are used for ranking regardless of this limit.",
-      ),
+      .describe("Max peers returned (all matched peers are ranked)."),
   });
 
 type PeerGroupParams = z.infer<typeof PeerGroupInputSchema>;
@@ -396,27 +378,8 @@ export function registerPeerGroupTools(server: McpServer): void {
     "fdic_peer_group_analysis",
     {
       title: "Peer Group Analysis",
-      description: `Build a peer group for an FDIC-insured institution and rank it against peers on financial and efficiency metrics at a single report date.
-
-Three usage modes:
-  - Subject-driven: provide cert and repdte — auto-derives peer criteria from the subject's asset size and charter class
-  - Explicit criteria: provide repdte plus asset_min/asset_max, charter_classes, state, or raw_filter
-  - Subject with overrides: provide cert plus explicit criteria to override auto-derived defaults
-
-Metrics ranked (fixed order):
-  - Total Assets, Total Deposits, ROA, ROE, Net Interest Margin
-  - Equity Capital Ratio, Efficiency Ratio, Loan-to-Deposit Ratio
-  - Deposits-to-Assets Ratio, Non-Interest Income Share
-
-Rankings use competition rank (1, 2, 2, 4). Rank, denominator, and percentile all use the same comparison set: matched peers plus the subject institution.
-
-Output includes:
-  - Subject rankings and percentiles (when cert provided)
-  - Peer group medians
-  - Peer list with CERTs (pass to fdic_compare_bank_snapshots for trend analysis)
-  - Metric definitions with directionality metadata
-
-Override precedence: cert derives defaults, then explicit params override them.`,
+      description:
+        "Build a peer group at a single report date (auto-derived from subject cert, explicit asset/charter/state/filter criteria, or cert with overrides) and rank 10 financial/efficiency metrics using competition rank, percentiles, and peer medians.",
       inputSchema: PeerGroupInputSchema.meta({ additionalProperties: false }),
       outputSchema: FdicAnalysisOutputSchema,
       annotations: {
