@@ -39,7 +39,9 @@ Use the values the user gives. Otherwise:
 
 For Steps 3 and 4: both tools return at most 100 institutions, so set `limit: 100`. If more match in either step, say in the report how many were left out.
 
-The peer comparison ranks partially rated banks last, so they are cut off first. Both tools name all the ones they found in `partially_rated_certs`. Combine the two lists, because the tools can select slightly different banks for a past date. For every bank on them that has no row in Step 4, get its ratings before triage: call `fdic_compare_peer_health` again with those `certs`, up to 50 at a time. Then tier each one like any other bank. An unrated component puts it in Monitor at least.
+The peer comparison ranks partially rated banks last, so they are cut off first. The risk scan selects institutions the way Step 1 does, and names every partially rated one in `partially_rated_certs`, flagged or not. If that list is not empty, call both tools again with only those `certs`, up to 50 at a time, and use those results for these banks. Then tier them like any other bank. An unrated component puts a bank in Monitor at least.
+
+Triage only institutions in the Step 1 universe. Asset limits there apply to current assets, even for a past report date, while the peer comparison can apply them to assets at the report date. Leave out any institution that only the peer comparison selected.
 
 ### Step 3: Risk signals — `fdic_detect_risk_signals`, min_severity: warning
 ### Step 4: Peer health — `fdic_compare_peer_health`, sort_by: composite

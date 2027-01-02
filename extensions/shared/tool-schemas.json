@@ -1402,14 +1402,6 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
-          "partially_rated_certs": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "minimum": -9007199254740991,
-              "maximum": 9007199254740991
-            }
-          },
           "subject_cert": {
             "anyOf": [
               {
@@ -1759,7 +1751,6 @@
           "sort_by",
           "total_institutions",
           "returned_count",
-          "partially_rated_certs",
           "subject_cert",
           "subject_rank",
           "metrics",
